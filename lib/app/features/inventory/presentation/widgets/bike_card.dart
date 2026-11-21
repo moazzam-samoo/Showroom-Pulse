@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/core/services/file_service.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter/services.dart';
@@ -100,7 +101,7 @@ class _BikeCardState extends State<BikeCard> {
               Stack(
                 children: [
                   AppBikeImage(
-                    imagePath: widget.bike.imageFilename,
+                    imagePath: FileService.bikeMedia(widget.bike.imageFilename),
                     height: 150,
                     borderRadius: 16,
                     heroTag: 'bike_${widget.bike.engineNumber}',

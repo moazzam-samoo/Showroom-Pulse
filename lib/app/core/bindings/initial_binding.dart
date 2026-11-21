@@ -1,6 +1,7 @@
 import 'package:get/get.dart';
 import '../services/file_service.dart';
 import '../services/isar_service.dart';
+import '../services/media_path_repair.dart';
 import '../services/theme_service.dart';
 import '../../features/auth/presentation/controllers/login_controller.dart';
 import '../../features/auth/data/auth_service.dart';
@@ -29,6 +30,10 @@ Future<bool> initializeAsyncServices() async {
   // Initialize IsarService (database)
   final isarService = await IsarService().init();
   Get.put(isarService);
+
+  // Fix media paths saved by older versions (absolute paths, witness photos
+  // that were never copied into the app folder).
+  await MediaPathRepair(isarService.isar, fileService).run();
   
   // Initialize Settings (depends on IsarService)
   final settingsRepo = SettingsRepository(isarService);

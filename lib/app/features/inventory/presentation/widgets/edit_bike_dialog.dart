@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:tahir_showroom/app/core/widgets/blinking_focus_builder.dart';
 import 'package:tahir_showroom/app/core/utils/thousands_separator_input_formatter.dart';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/core/services/file_service.dart';
 import 'package:tahir_showroom/app/features/settings/presentation/controllers/settings_controller.dart';
 import 'package:tahir_showroom/app/core/utils/phone_number_input_formatter.dart';
 import 'package:tahir_showroom/app/core/utils/cnic_input_formatter.dart';
@@ -177,7 +178,7 @@ class _EditBikeDialogState extends State<EditBikeDialog> {
     
     _selectedColor = widget.bike.color;
     _selectedCondition = widget.bike.condition;
-    _existingImagePath = widget.bike.imageFilename;
+    _existingImagePath = FileService.bikeMedia(widget.bike.imageFilename);
     _isDealerPapersCollected = widget.bike.isDealerPapersCollected;
     _dealerPapersPromisedDate = widget.bike.dealerPapersPromisedDate;
   }

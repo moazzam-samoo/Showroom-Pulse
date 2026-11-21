@@ -8,7 +8,6 @@ import 'package:tahir_showroom/app/data/models/customer.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
 import 'package:tahir_showroom/app/features/investment/presentation/controllers/investment_controller.dart';
-import 'package:collection/collection.dart'; // For firstWhereOrNull
 
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
 

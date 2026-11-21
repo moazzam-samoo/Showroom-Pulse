@@ -176,7 +176,7 @@ class _TransactionDetailsDialogState extends State<TransactionDetailsDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _buildImageThumb(
-                            transaction.bike.imageFilename,
+                            FileService.bikeMedia(transaction.bike.imageFilename),
                             isDark,
                             primaryColor,
                             isBike: true),

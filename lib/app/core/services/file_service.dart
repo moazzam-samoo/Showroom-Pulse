@@ -241,15 +241,20 @@ class FileService extends GetxService {
     return filename;
   }
 
-  /// Save a witness image
+  /// Save a witness CNIC image (side = 'front' | 'back') into
+  /// Media/Customers/<cnic>/Witness/. [tag] keeps files of different sales
+  /// to the same customer apart.
   Future<String> saveWitnessImage(
     File sourceFile,
     String customerCnic,
-    int witnessIndex,
-  ) async {
+    int witnessIndex, {
+    String side = 'front',
+    String? tag,
+  }) async {
     final witnessPath = await getWitnessMediaPath(customerCnic);
     final compressed = await _compressImage(sourceFile);
-    final filename = 'witness${witnessIndex}_cnic.jpg';
+    final unique = tag ?? DateTime.now().millisecondsSinceEpoch.toString();
+    final filename = 'witness_${unique}_${witnessIndex}_$side.jpg';
     final destPath = p.join(witnessPath, filename);
     
     await compressed.copy(destPath);
@@ -350,7 +355,6 @@ class FileService extends GetxService {
     final sanitized = supplierName.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
     final path = p.join(suppliersMediaPath, sanitized);
     
-    final directory = Directory(path);
     if (!await Directory(path).exists()) {
       await Directory(path).create(recursive: true);
     }
@@ -505,9 +509,32 @@ class FileService extends GetxService {
     }
   }
 
-  /// Get full path to a bike image from just the filename
+  /// Resolves a stored media reference inside [dir].
+  ///
+  /// The DB should hold bare filenames, but older versions stored absolute
+  /// paths (which break after the data folder is renamed or restored on
+  /// another PC). An absolute path that still exists is used as-is;
+  /// otherwise its file name is looked up in [dir].
+  String resolveMediaIn(String dir, String stored) {
+    final looksLikePath =
+        p.isAbsolute(stored) || stored.contains(r'\') || stored.contains('/');
+    if (looksLikePath) {
+      if (File(stored).existsSync()) return stored;
+      return p.join(dir, p.windows.basename(stored));
+    }
+    return p.join(dir, stored);
+  }
+
+  /// Full path for a stored bike media reference (image or purchaser CNIC),
+  /// or null when nothing is stored. Use this in widgets.
+  static String? bikeMedia(String? stored) {
+    if (stored == null || stored.isEmpty) return null;
+    return Get.find<FileService>().getBikeImagePath(stored);
+  }
+
+  /// Get full path to a bike image from its stored filename
   String getBikeImagePath(String filename) {
-    return p.join(bikesMediaPath, filename);
+    return resolveMediaIn(bikesMediaPath, filename);
   }
 
   /// Alias for consistency in the UI
@@ -516,13 +543,13 @@ class FileService extends GetxService {
   /// Get full path to a customer profile image from filename and CNIC
   String getCustomerProfileImagePath(String filename, String cnic) {
     final sanitizedCnic = cnic.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
-    return p.join(customersMediaPath, sanitizedCnic, filename);
+    return resolveMediaIn(p.join(customersMediaPath, sanitizedCnic), filename);
   }
 
   /// Get full path to a witness CNIC image from filename and customer CNIC
   String getWitnessCnicImagePath(String filename, String customerCnic) {
     final sanitizedCnic = customerCnic.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
-    return p.join(customersMediaPath, sanitizedCnic, 'Witness', filename);
+    return resolveMediaIn(p.join(customersMediaPath, sanitizedCnic, 'Witness'), filename);
   }
 
   /// Get full path to a supplier profile image synchronously

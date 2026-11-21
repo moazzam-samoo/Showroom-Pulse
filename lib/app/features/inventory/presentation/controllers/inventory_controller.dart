@@ -107,18 +107,9 @@ class InventoryController extends GetxController {
         bikes.assignAll(loadedBikes);
       }
       
-      // Update image paths to full paths
-      for (var bike in bikes) {
-        if (bike.imageFilename != null && !bike.imageFilename!.contains('\\') && !bike.imageFilename!.contains('/')) {
-          bike.imageFilename = _fileService.getBikeImagePath(bike.imageFilename!);
-        }
-        if (bike.purchaserCnicFrontFilename != null && !bike.purchaserCnicFrontFilename!.contains('\\') && !bike.purchaserCnicFrontFilename!.contains('/')) {
-          bike.purchaserCnicFrontFilename = _fileService.getBikeImagePath(bike.purchaserCnicFrontFilename!);
-        }
-        if (bike.purchaserCnicBackFilename != null && !bike.purchaserCnicBackFilename!.contains('\\') && !bike.purchaserCnicBackFilename!.contains('/')) {
-          bike.purchaserCnicBackFilename = _fileService.getBikeImagePath(bike.purchaserCnicBackFilename!);
-        }
-      }
+      // Image fields stay as stored filenames; widgets resolve them with
+      // FileService.bikeMedia(). Never rewrite them on the model — the
+      // same objects are saved back to the DB.
     } catch (e) {
       errorMessage.value = 'Failed to load inventory: $e';
       AppNotificationDialog.showError(title: 'Error', message: errorMessage.value);
@@ -337,7 +328,7 @@ class InventoryController extends GetxController {
         // Delete old image if exists
         if (bike.imageFilename != null && bike.imageFilename!.isNotEmpty) {
           try {
-            final oldFile = File(bike.imageFilename!);
+            final oldFile = File(_fileService.getBikeImagePath(bike.imageFilename!));
             if (await oldFile.exists()) {
               await oldFile.delete();
             }

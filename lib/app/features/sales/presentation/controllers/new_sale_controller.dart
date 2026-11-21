@@ -460,18 +460,10 @@ class NewSaleController extends GetxController {
 
   Future<void> loadAvailableBikes() async {
     final service = Get.find<IsarService>();
-    final fileService = Get.find<FileService>();
     final bikes = await service.isar.bikes
         .filter()
         .statusEqualTo(BikeStatusEnum.available)
         .findAll();
-
-    // Convert image filenames to full paths
-    for (var bike in bikes) {
-      if (bike.imageFilename != null) {
-        bike.imageFilename = fileService.getBikeImagePath(bike.imageFilename!);
-      }
-    }
 
     availableBikes.assignAll(bikes);
   }
@@ -695,6 +687,26 @@ class NewSaleController extends GetxController {
       int? installmentContractId;
       int? saleId;
 
+      // Copy all photos into Media/ BEFORE the transaction: image
+      // compression is slow and must not hold the DB write lock.
+      final fileService = Get.find<FileService>();
+      final cnicForMedia = customerCnicController.text;
+      Future<String?> saveCustomer(String? path, String type) async =>
+          path == null ? null : fileService.saveCustomerImage(File(path), cnicForMedia, type);
+      Future<String?> saveWitness(String? path, int index, String side, String tag) async =>
+          path == null
+              ? null
+              : fileService.saveWitnessImage(File(path), cnicForMedia, index, side: side, tag: tag);
+
+      final mediaTag = DateTime.now().millisecondsSinceEpoch.toString();
+      final profileFile = await saveCustomer(customerProfileImagePath.value, 'profile');
+      final cnicFrontFile = await saveCustomer(customerCnicFrontPath.value, 'cnic_front');
+      final cnicBackFile = await saveCustomer(customerCnicBackPath.value, 'cnic_back');
+      final w1Front = await saveWitness(witness1CnicFrontPath.value, 1, 'front', mediaTag);
+      final w1Back = await saveWitness(witness1CnicBackPath.value, 1, 'back', mediaTag);
+      final w2Front = await saveWitness(witness2CnicFrontPath.value, 2, 'front', mediaTag);
+      final w2Back = await saveWitness(witness2CnicBackPath.value, 2, 'back', mediaTag);
+
       await _isarService.isar.writeTxn(() async {
         // A. Create/Get Customer
         Customer? customer;
@@ -729,35 +741,9 @@ class NewSaleController extends GetxController {
             ..dateRegistered = DateTime.now();
         }
 
-        // Save customer images if any are provided
-        final fileService = Get.find<FileService>();
-
-        if (customerProfileImagePath.value != null) {
-          final profileFile = File(customerProfileImagePath.value!);
-          customer.profileImageFilename = await fileService.saveCustomerImage(
-            profileFile,
-            customer.cnicNumber,
-            'profile',
-          );
-        }
-
-        if (customerCnicFrontPath.value != null) {
-          final cnicFrontFile = File(customerCnicFrontPath.value!);
-          customer.cnicFrontFilename = await fileService.saveCustomerImage(
-            cnicFrontFile,
-            customer.cnicNumber,
-            'cnic_front',
-          );
-        }
-
-        if (customerCnicBackPath.value != null) {
-          final cnicBackFile = File(customerCnicBackPath.value!);
-          customer.cnicBackFilename = await fileService.saveCustomerImage(
-            cnicBackFile,
-            customer.cnicNumber,
-            'cnic_back',
-          );
-        }
+        if (profileFile != null) customer.profileImageFilename = profileFile;
+        if (cnicFrontFile != null) customer.cnicFrontFilename = cnicFrontFile;
+        if (cnicBackFile != null) customer.cnicBackFilename = cnicBackFile;
 
         await _isarService.isar.customers.put(customer);
 
@@ -867,8 +853,8 @@ class NewSaleController extends GetxController {
             ..address = witness1AddressController.text.isNotEmpty
                 ? witness1AddressController.text
                 : null
-            ..cnicFrontFilename = witness1CnicFrontPath.value
-            ..cnicBackFilename = witness1CnicBackPath.value
+            ..cnicFrontFilename = w1Front
+            ..cnicBackFilename = w1Back
             ..contractId = witnessContractId
             ..isPrimary = true;
 
@@ -887,8 +873,8 @@ class NewSaleController extends GetxController {
             ..address = witness2AddressController.text.isNotEmpty
                 ? witness2AddressController.text
                 : null
-            ..cnicFrontFilename = witness2CnicFrontPath.value
-            ..cnicBackFilename = witness2CnicBackPath.value
+            ..cnicFrontFilename = w2Front
+            ..cnicBackFilename = w2Back
             ..contractId = witnessContractId
             ..isPrimary = false;
 
