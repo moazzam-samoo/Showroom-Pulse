@@ -266,6 +266,45 @@ class FileService extends GetxService {
     }
   }
 
+  /// Get the Profile media folder (creating it if needed)
+  Future<Directory> _getProfileMediaDir() async {
+    final directory = Directory(profileMediaPath);
+    if (!await directory.exists()) {
+      await directory.create(recursive: true);
+    }
+    return directory;
+  }
+
+  /// Save the owner's profile picture. Uses a unique, timestamped filename
+  /// per upload for the same reason as [saveShowroomLogo]. Pass
+  /// [previousPath] to clean up the old picture after a successful save.
+  Future<String?> saveOwnerProfilePicture(File sourceFile, {String? previousPath}) async {
+    try {
+      final profileDir = await _getProfileMediaDir();
+      final ext = p.extension(sourceFile.path).isNotEmpty
+          ? p.extension(sourceFile.path)
+          : '.jpg';
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      final destPath = p.join(profileDir.path, 'profile_$timestamp$ext');
+
+      final savedFile = await sourceFile.copy(destPath);
+
+      if (previousPath != null && previousPath != savedFile.path) {
+        final oldFile = File(previousPath);
+        if (await oldFile.exists()) {
+          try {
+            await oldFile.delete();
+          } catch (_) {}
+        }
+      }
+
+      return savedFile.path;
+    } catch (e) {
+      debugPrint('Error saving owner profile picture: $e');
+      return null;
+    }
+  }
+
   // --- Supplier Media ---
 
   String get suppliersMediaPath => p.join(mediaPath, 'Suppliers');

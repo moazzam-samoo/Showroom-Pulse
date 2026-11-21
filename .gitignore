@@ -71,3 +71,6 @@ download_firebase.py
 *.p12
 *.pem
 *.key
+
+# Claude Code local skills
+.claude/skills/

@@ -6,7 +6,6 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../auth/data/auth_service.dart';
-import '../../../dashboard/presentation/controllers/dashboard_controller.dart';
 import '../controllers/settings_controller.dart';
 
 class ProfileSettingsView extends GetView<SettingsController> {
@@ -115,7 +114,7 @@ class ProfileSettingsView extends GetView<SettingsController> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 8),
                     ),
-                    onPressed: () => _handleProfilePicUpload(settings),
+                    onPressed: _handleProfilePicUpload,
                   ),
                 ],
               ),
@@ -427,19 +426,9 @@ class ProfileSettingsView extends GetView<SettingsController> {
     );
   }
 
-  Future<void> _handleProfilePicUpload(settings) async {
-    final dashboardController = Get.find<DashboardController>();
-    final success = await dashboardController.uploadProfilePicture();
-
-    if (success) {
-      // Keep SettingsController's copy in sync so this screen's Obx reflects it too
-      settings.ownerProfilePicPath = dashboardController.ownerProfilePicPath.value;
-      controller.settings.refresh();
-      AppToast.showSuccess(
-          title: 'Profile Updated',
-          message: 'Profile picture saved successfully');
-    }
-    // uploadProfilePicture() already shows its own error snackbar on failure
+  Future<void> _handleProfilePicUpload() async {
+    // Success/error feedback is shown by uploadOwnerProfilePicture() itself.
+    await controller.uploadOwnerProfilePicture();
   }
 
   Widget _buildSettingInputRow({

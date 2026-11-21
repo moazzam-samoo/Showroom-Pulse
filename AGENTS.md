@@ -1,0 +1,243 @@
+# AGENTS.md — Showroom Pulse (tahir_showroom)
+
+Guide for AI agents and developers working in this repo. Read this before changing code.
+Known defects are tracked in [BUG_REPORT.md](BUG_REPORT.md). Check it before you "fix" something, because many odd-looking behaviours are documented there.
+
+---
+
+## 1. What this app is
+
+A **Windows desktop** Flutter app for a Pakistani motorcycle showroom. It runs fully offline on a local Isar database. It covers:
+
+- **Procurement**: suppliers and purchase batches (dealer stock).
+- **Inventory**: individual bikes, new or used, with dealer and customer paper tracking.
+- **Sales**: cash and installment sales, with a customer, witnesses and a payment plan.
+- **Installments**: contracts, EMI collection, discounts, admin completion.
+- **Customers**: profiles with full transaction history.
+- **Investment**: a capital ledger with personal, partnership, other and loan pools, plus returns and profit.
+- **Reports**: profit by model, trends, expense tracker, PDF export.
+- **Settings**: profile, financial defaults, inventory lists, backup/restore, checkpoints.
+
+The brand was renamed from "Tahir Showroom" to **"Showroom Pulse"**. The package name is still `tahir_showroom`.
+
+## 2. Stack & commands
+
+| Item | Value |
+|---|---|
+| Flutter SDK | `>=3.2.0 <4.0.0`, desktop **Windows only** (`Platform.isWindows` checks throughout) |
+| State / DI / routing | **GetX** `get ^4.7.2` |
+| DB | **Isar 3.1.0+1** (generated `*.g.dart`, do not hand-edit) |
+| PDF | `pdf`, `printing` |
+| Charts | `fl_chart` |
+| Desktop | `window_manager`, `tray_manager`, `local_notifier`, `windows_single_instance` |
+| Licensing | `firebase_core` + `cloud_firestore` (collection `allowed_devices`) |
+
+```bash
+flutter pub get
+dart run build_runner build --delete-conflicting-outputs   # after editing any @collection model
+flutter analyze            # baseline: ~380 issues, mostly deprecated withOpacity
+flutter test               # only test/unit/installment_calculator_test.dart is real
+flutter run -d windows
+```
+The installer script is `installer/` and `docs/altahir_setup.iss` (Inno Setup).
+
+## 3. Startup sequence (`lib/main.dart`)
+
+1. `localNotifier.setup` → `Firebase.initializeApp` → `WindowsSingleInstance.ensureSingleInstance("ShowroomPulseInstance")` → `windowManager` (1280×720, min 800×600, `setPreventClose(true)`).
+2. `LicenseGateApp` → `DeviceLicense.isDeviceAuthorized()`:
+   - Device id = motherboard UUID via PowerShell `Win32_ComputerSystemProduct`.
+   - Online: reads Firestore `allowed_devices/{uuid}.active` and caches the bool in SharedPreferences (`device_license_authorized`).
+   - Offline: uses the cache. With no cache it shows `UnauthorizedApp` (`core/license/unauthorized_screen.dart`).
+   - Re-checks on every `AppLifecycleState.resumed`, throttled to once per 10 s.
+3. `TahirShowroomApp` uses a manual `MaterialApp` with `navigatorKey: Get.key` instead of `GetMaterialApp`, so it can set `themeAnimationDuration: Duration.zero`. It registers all `GetPage`s and sets up the tray menu (Show App / Exit). Closing the window calls `exit(0)`.
+4. `SplashScreen` → `initializeAsyncServices()` (`core/bindings/initial_binding.dart`), in this order:
+   `FileService` → `IsarService` → `SettingsRepository` + `SettingsController (permanent)` → `CheckpointService.autoCheckpoint()` → `AuthService` → `WalkthroughService` → `ensureDefaultUser()` (creates **admin / admin123** on an empty DB) → `NotificationService (permanent)` + first `checkAndNotify()` + 6h timer → `ReportPdfService` → `CustomerExportService`.
+5. Routing: a fresh DB goes to `/walkthrough`. If the walkthrough is not done it also goes to `/walkthrough`. A saved session goes to `/dashboard`, otherwise `/login`.
+
+## 4. Routes (`main.dart`)
+
+| Route | View | Binding |
+|---|---|---|
+| `/login` | `LoginView` | `LoginBinding` (LoginController) |
+| `/dashboard` | `DashboardView` | `DashboardBinding` (view also does `Get.put(DashboardController())`) |
+| `/procurement` | `ProcurementView` | `ProcurementBinding` |
+| `/inventory/add` | `AddStockView` | `ProcurementBinding` |
+| `/inventory` | `InventoryView` | `InventoryBinding` |
+| `/sales` | `SalesView` | `SalesBinding` |
+| `/sales/new` | `NewSaleView` | `NewSaleBinding` |
+| `/installments` | `InstallmentsView` | `InstallmentsBinding` (view also `Get.put`s) |
+| `/customers` | `CustomersView` | `CustomersBinding` (view also `Get.put`s) |
+| `/reports` | `ReportsView` | `ReportsBinding` |
+| `/investment` | `InvestmentView` | `InvestmentBinding` |
+| `/settings` | `SettingsView` | `SettingsBinding` |
+| `/walkthrough` | `WalkthroughView` | `WalkthroughBinding` |
+
+Navigation between modules goes through `core/widgets/sidebar_navigation.dart` using `Get.offNamed`, so screens are replaced, not stacked.
+
+## 5. Folder layout
+
+```
+lib/
+  main.dart                      app entry, license gate, tray, splash, routes
+  firebase_options.dart
+  app/
+    core/
+      bindings/initial_binding.dart   async service bootstrap
+      constants/                      AppColors, AppTypography, AppSpacing, AppRadius, AppShadows, AppAssets
+      license/                        device_license.dart, unauthorized_screen.dart
+      services/                       file, isar, backup, checkpoint, notification, report_pdf, statement,
+                                      customer_export, theme, walkthrough
+      theme/app_theme.dart            light + dark ThemeData
+      utils/                          calculators, input formatters, DataRefresher, FormNavigationManager
+      widgets/                        shared UI (see §9)
+    data/models/                      Isar @collection models + *.g.dart
+    features/<feature>/
+      data/repositories/  or  domain/<x>_service.dart     DB access
+      presentation/{bindings,controllers,views,widgets}
+```
+
+## 6. On-disk data layout (`FileService`)
+
+The root is `Documents/ShowroomPulse/`. On first launch after the rebrand, the legacy folder `Documents/TahirShowroom/` is renamed to it. If the rename fails, the app stays on the legacy folder.
+
+```
+ShowroomPulse/
+  Database/default.isar            Isar DB (name: 'default')
+  Checkpoints/checkpoint_*.isar    weekly auto snapshots (max 2)
+  RestoreStaging/database/         written by checkpoint restore (see BUG_REPORT C4)
+  Media/
+    Bikes/bike_<engine>.jpg, purchaser_cnic_<front|back>_<engine>.jpg
+    Customers/<cnic>/profile.jpg, cnic_front.jpg, cnic_back.jpg, Witness/
+    Suppliers/<sanitizedName>/Profile/profile.jpg, CNIC/cnic.jpg, <YYYY-MM-DD>/inv_<id>.jpg
+    Settings/logo_<ts>.<ext>       (stored as ABSOLUTE path in AppSettings)
+    Profile/profile_<ts>.<ext>     (stored as ABSOLUTE path in AppSettings)
+```
+Images are compressed to max 1200 px wide, JPEG q75 (`_compressImage`).
+**Convention:** the DB should store **filenames only** and rebuild paths with the `FileService.get*Path` helpers. Several places break this rule (BUG_REPORT C6).
+
+## 7. Data model (`lib/app/data/models`)
+
+| Collection | Key fields | Relations |
+|---|---|---|
+| `Bike` | unique `engineNumber`, unique `chassisNumber`, `model`, `brand`, `color`, `modelYear`, `purchasePrice`, `cashSalePrice`, `status` (available/sold/installment), `condition` (newBike/usedBike), `fundedByPersonal/Partnership/Other/Loan`, `investmentAmount`, purchaser* (used bikes), dealer/customer paper flags & promised dates, `dateAdded`, `dateSold` (never set) | `batch` → `PurchaseBatch` |
+| `Customer` | unique `cnicNumber`, `fullName`, `fatherName`, `phoneNumber`, image filenames | none |
+| `Sale` | `saleType` (cash/installment), `bikeId`, `customerId`, `totalAmount`, `receivedAmount`, `installmentContractId?`, `discountAmount/Percentage` | id refs only |
+| `InstallmentContract` | `bikeId`, `customerId`, `cashPrice`, `markupType` (percentage/fixed), `markupValue`, `totalMarkupAmount`, `totalAmount`, `downPayment`, `months`, `monthlyEMI`, `firstDueDate`, `dayOfMonth`, `nextDueDate`, `status` (active/partiallyPaid/overdue/completed/defaulted), `totalPaid`, `paymentsMade`, `discountAmount`, `isWaived` | id refs |
+| `Payment` | `contractId` (0 for cash sale), `amount`, `paymentDate`, `method`, `isDownPayment` | id refs |
+| `Witness` | `contractId` = contract id for installments, **`-saleId` for cash sales** | id refs |
+| `Supplier` | `name`, **unique `cnic` with `replace: true`**, `phone` | backlink `batches` |
+| `PurchaseBatch` | `purchaseDate`, `totalAmount`, `totalUnits`, `billImageFilename` | `supplier` link, backlink `bikes` |
+| `Expense` | `category`, `amount`, `date` | none |
+| `Investment` | `type` (capitalInjection/bikePurchase/withdrawal/bikeSale/installmentPayment), `category`, `amount`, `profitAmount`, `bikeId?`, `purchaseBatchId?`, `saleId?`, `installmentContractId?`, `returnPersonal/Partnership/Other/Loan` | id refs |
+| `AppSettings` | singleton row: markup default, late fee, showroom info, currency, date format, EMI rounding (unused), expense categories, owner, brand/model/year lists | none |
+| `User` | unique `username` (lower-cased), `passwordHash` (SHA-256, unsalted) | none |
+| `NotificationAlert` | plain class, not persisted | none |
+
+### ⚠️ Naming inversion: Bike.model vs Bike.brand
+In the UI and controllers, **`Bike.model` holds the MAKER** (Honda, Suzuki…) and **`Bike.brand` holds the HORSE POWER / variant** (CG125, CD70…).
+See `InventoryController.addBike`: `model = data['maker']`, `brand = data['horsePower']`. Display strings are usually `'${bike.model} ${bike.brand}'` → "Honda CG125". Some labels get this backwards (BUG_REPORT M8). Do not "fix" one side without migrating the data.
+
+## 8. Business rules & formulas
+
+- **Installment calculation** (`core/utils/installment_calculator.dart`):
+  `markup = percentage ? cashPrice×v/100 : v`; `grandTotal = cashPrice + markup`; `loan = max(0, grandTotal − down)`; `EMI = round(loan/months / 100) × 100`.
+  Here `cashPrice` = `bike.cashSalePrice − discount`. The setting `AppSettings.emiRounding` is **ignored**. The default markup type in the New Sale form is **Fixed**.
+- **Contract creation** (`NewSaleController._executeSale`): `firstDueDate = now + 30 days`, `dayOfMonth = firstDue.day`, `totalPaid = downPayment`, `paymentsMade = 1`. A `Payment(isDownPayment: true)` is written. The bike status becomes `installment` (or `sold` for cash).
+- **Payment** (`InstallmentRepository.recordPayment`): `totalPaid += amt`, `paymentsMade += 1`. The contract becomes `completed` when `totalPaid >= totalAmount` (and `months = paymentsMade`), otherwise `partiallyPaid`. Then `nextDueDate = DateTime(lastPayment.year, lastPayment.month+1, dayOfMonth)`.
+- **Overdue**: `updateOverdueContracts()` flips any contract with `nextDueDate < now` to `overdue` on each Installments load.
+- **Legacy repair**: `repairLegacyData()` + `fixOverpaymentAndRounding()` run on **every** Installments load. They rewrite EMI, totals and counts. See BUG_REPORT C7 before touching them.
+- **Profit (Investment module)** uses cost recovery. An installment payment counts as profit only after cumulative `totalPaid` exceeds `bike.purchasePrice`. A cash sale's profit is `saleAmount − purchasePrice`.
+- **Profit (Reports module)** uses a **different** formula: `cashSalePrice − purchasePrice − discount` (+ `totalMarkupAmount` for completed contracts). The two modules disagree (BUG_REPORT H3).
+- **Capital pools**: `InvestmentService.getCategoryFinancials` computes `available = injected − withdrawn − Σbike.fundedBy<pool> + returns<pool>`. Funding is allocated in this priority: Personal → Partnership → Other → Loan (`InventoryController.addBike`, `SupplierController._allocateFundingForBikes`). Sale and installment revenue is split back to the pools in proportion to the bike's `fundedBy*`.
+- **Cash-sale witnesses** use `Witness.contractId = -sale.id`.
+- **Notifications**: alerts are critical when overdue or due today, and warning when due in 1–3 days. Up to 3 Windows toasts fire per check, at startup and every 6 h.
+- **Papers**: dealer papers are collected from the supplier, customer papers are delivered to the buyer. `DashboardController.checkOverduePapers` shows an OS toast and a snackbar.
+
+## 9. Shared widgets (`lib/app/core/widgets`)
+
+| Widget | Purpose |
+|---|---|
+| `AppButton`, `AppCard` (hover state), `AppTextField`, `AppDialog` (Enter=submit/Esc=cancel intents) | base UI kit |
+| `AppNotificationDialog` (static: showError/showWarning/showConfirmation/showOptionalFieldsWarning) | modal messages; "optional fields" dialog lets the user proceed with missing data |
+| `AppToast` (static: showSuccess/showError/showInfo/showFinancial) | snackbar toasts |
+| `AppProgressBar`, `StatusBadge`, `AppBikeImage`, `AppShowroomLogo`, `BlinkingFocusBuilder`, `ColorSkinSelector` | misc |
+| `SidebarNavigation` | left nav; routes via `Get.offNamed` |
+
+Note: a second `StatusBadge` class exists in `features/installments/presentation/widgets/progress_ring.dart`, so watch your imports.
+
+## 10. Features: controllers, state, widgets
+
+State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that call `Get.find`/`Get.put`. Cross-screen refresh goes through `core/utils/data_refresher.dart` (`DataRefresher.refreshAll()`) and direct `Get.find<X>().load…()` calls.
+
+### auth
+- `AuthService` (GetxService): `currentUser: Rx<User?>`; `login`, `logout`, `checkSavedSession` (prefs `keep_logged_in`, `logged_in_user_id`), `updateCredentials`, `ensureDefaultUser`.
+- `LoginController`: `isLoading`, `keepMeLoggedIn`, `obscurePassword`, `errorMessage`.
+- Widgets: `LoginView`, `LoginCard`.
+
+### dashboard
+- `DashboardController`, state: `ownerName`, `ownerProfilePicPath`, `showroomName/Address/Phone`, `isLoading`, `totalDailySales`, `dailyGrowth`, `pendingInstallments`, `overdueInstallments`, `activeContracts`, `newContractsMonth`, `monthlyRevenue`, `revenueOnTrack`, `weeklySalesData`, `todaySalesCount`, `newModels*/preOwned*`, `totalAssetValue`, `totalAssetGrowth`, `totalInvestment`, `allocatedInvestment`, `availableInvestment`, `unitsInStock`, `lowStockAlert`, `totalInstallmentValue`, `netProfit`, `upcomingInstallments`.
+  Methods: `loadAllDashboardData`, `loadKPIData`, `loadUpcomingInstallments`, `checkOverduePapers`, `uploadProfilePicture` / `removeProfilePicture` (these duplicate the Settings implementation).
+- Data comes from `SalesService.calculateDashboardStats`, `getWeeklySalesData`, `getStockAllocation`, `getLowStockAlert` and `InvestmentService`.
+- Widgets: `DashboardView`, `KpiSection`/`KpiCard`, `kpi_detail_dialogs.dart` (functions), `PerformanceChart`, `StockAllocationChart`, `InvestmentSnapshotWidget`, `QuickActionsRow`, `LiveTransactionFeed`, `UpcomingInstallmentsWidget`.
+
+### procurement (suppliers & batches)
+- `SupplierService` (`domain/supplier_service.dart`): supplier CRUD, `savePurchaseBatch`, `updateFullPurchaseBatch`, `deletePurchaseBatch` (also deletes the batch's bikes), `deleteSupplier` (cascade), `deleteSupplierOnly` (unlinks bikes).
+- `SupplierController`: `suppliers`, `selectedSupplier`, `searchQuery`, `isNewSupplier`, `newSupplierProfilePic/CnicPic`, `editingBatch`, `purchaseDate`, `billImage`, `bikeEntries: RxList<BikeEntry>`, `totalBatchCost`. Also handles PDF export of suppliers.
+- Widgets: `ProcurementView`, `AddStockView` (batch entry grid), `SupplierHistoryView` (+ private `_BikeDetailDialog`).
+- Batch bikes are created with `cashSalePrice = 0`. The price must be set later in Inventory.
+
+### inventory
+- `InventoryService` (`domain/`): CRUD with duplicate engine/chassis checks.
+- `InventoryController`: `bikes`, `isLoading`, `errorMessage`, filters `selectedBrand`, `selectedCC`, `selectedStatus` (default **'Available'**), `selectedCondition`, `selectedColor`, `selectedSkin`, `selectedDealerPapers`, `minPrice`, `maxPrice`, and `searchController`. The computed getter is `filteredBikes`.
+  `loadBikes()` also runs a **brand/model swap "migration"** and rewrites image fields to absolute paths **in memory** (BUG_REPORT C6/C12).
+- Widgets: `InventoryView`, `BikeCard`, `BikeFilterBar`, `AddBikeDialog` (single bike, with optional capital use), `EditBikeDialog`, `BikeDetailDialog`.
+
+### sales
+- `SalesService` (`domain/`): `getAllSales` → `SaleCardData` (defined in `widgets/sale_card.dart`), dashboard stats, `deleteSaleWithCascade`.
+- `SalesController`: `allSales`, `isLoading`, `selectedDateRange`, `selectedStatus`, `selectedCustomerPapers`, `searchQuery`.
+- `NewSaleController` (about 1400 lines): `currentStep`, `selectedBike`, `selectedCustomer`, `isNewCustomer`, `customerProfileImagePath`, `customerCnicFront/BackPath`, `searchResults`, `isSearching`, `saleType`, `markupType`, `calculationResult`, `isProcessingSale`, `isCustomerPapersDelivered`, `customerPapersPromisedDate`, `availableBikes`, `expandedModel`. It also owns many `TextEditingController`s and `FocusNode`s (customer, witness 1/2, payment), with `FormNavigationManager` for Enter-to-next.
+  Flow: `finalizeSale()` validates (most fields only raise an "optional" warning) → `_executeSale()` (one Isar txn for the customer, bike, sale, contract, witnesses and down payment) → investment revenue (outside the txn) → refresh controllers → success dialog / invoice PDF.
+  The bike picker reads **`InventoryController.filteredBikes`**.
+- Widgets: `SalesView`, `NewSaleView`, `BikeSelector`, `CustomerFormStep`, `WitnessFormStep`, `PaymentPlanStep`, `CustomerPaperTrackingStep`, `PriceSummaryCard`, `SaleCard`, `SalesCardGrid`, `SalesFilterBar`, `SalesStatsRow`, `RecentSalesTable`, `CashSaleDetailDialog`, `InstallmentSaleDetailDialog`.
+
+### installments
+- `InstallmentRepository`: queries, `recordPayment`, `adminCompleteContract` (paid or waived), `applyDiscountToContract`, `updateOverdueContracts`, `repairLegacyData`, `fixOverpaymentAndRounding`.
+- `InstallmentsController`: `contracts: List<ContractDisplayData>`, `isLoading`, `selectedContractId`, `searchQuery`, `dateFilter`, `statusFilter`, `showDueThisWeek`. Has `downloadStatement` / `downloadAllStatements` (`StatementService`).
+- Widgets: `InstallmentsView`, `CustomerCard`, `PaymentSummaryCards`, `PaymentTimeline`, `ProgressRing`, `RecordPaymentDialog`, `ApplyDiscountDialog`.
+
+### customers
+- `CustomerRepository`: `getAllCustomersWithTransactions` (defines `CustomerWithTransactions`), stats, add/update (CNIC uniqueness), `deleteCustomer` (only without sales), `deleteCustomerWithHistory`.
+- `CustomersController`: `customers`, `isLoading`, `searchQuery`, `expandedCustomerId`, `selectedCustomer`, `totalCustomers`, `customerGrowth`, `activeInstallmentsCount/Value`, `pendingPaymentsCount`, `pendingPaymentsDueSoon`, `sortByDateDesc`, `sortByPriceDesc`.
+- Widgets: `CustomersView`, `CustomerListSidebar`, `CustomerHistoryPanel`, `VehicleCard`, `AddCustomerDialog`, `TransactionDetailsDialog`. PDF/ZIP export goes through `CustomerExportService`.
+
+### investment
+- `InvestmentService` (GetxService, about 1370 lines): capital injection and withdrawal, bike/batch purchase records, sale and installment revenue, category financials, profit/ROI/assets, future installment payments and profit, KPI detail lists, one-time migrations (flags in SharedPreferences `investment_*_done`), `cleanupOrphanedInvestments`.
+- `InvestmentController`: 20+ KPI `RxDouble`s (`totalCapital`, `availableBalance`, `totalProfit`, `roiPercentage`, `futurePayments`, `futureProfit`, `accumulatedLoss`, …), `categoryFinancials`, `investmentHistory`, `filteredHistory`, filters (`selectedTimeRange`, `selectedTransactionType`, `selectedSpecificMonth`, `searchQuery`), and form state (`selectedDate`, `selectedCategory`, `selectedWithdrawalSources`), plus `showTourRequested`.
+- Widgets: `InvestmentView`, `InvestmentSummaryCard`, `InvestmentFilterBar`, `InvestmentHistoryCard`, `AddInvestmentDialog`, `KpiDetailDialog` (+ table cells), `kpi_detail_popups.dart` (functions).
+
+### reports
+- `ReportsRepository`: profit-by-model, monthly/daily/annual trends, stock distribution, expenses CRUD.
+- `ReportsController`: `isLoading`, `selectedTab`, `filterMode` (monthly/yearly/allTime), `selectedMonth`, `selectedYear`, `totalRevenue` (**actually available cash**), `totalExpenses` (**actually withdrawals**), `netProfit`, `monthlyProfitData`, `stockDistribution`, `profitByBrand`, `revenueTrend`, `revenueChartFilter`, `yearlyBreakdownData`, `expenses`, `expenseCategories`.
+- Widgets: `ReportsView`, `KpiSummaryCards`, `MonthlyProfitChart`, `RevenueLineChart`, `StockDistributionChart`, `ProfitSummaryTable`, `ExpenseTracker`. PDFs come from `ReportPdfService`.
+
+### settings
+- `SettingsController` (permanent, registered at startup): `isLoading`, `settings: Rxn<AppSettings>`, `selectedCategory`, `isExporting`, `isImporting`, `exportProgress`, `importProgress`, `isCompressingMedia`, `compressMediaProgress`, plus text controllers (owner name etc.).
+  Methods: `saveSettings`, `updateOwnerName`, `uploadOwnerProfilePicture`, PDF location, `updateCredentials`, `replayWalkthrough`, `exportDatabase` / `importDatabase` (`BackupService`, `.showroompulse` ZIP, which also accepts legacy `.tahir`), checkpoints, `compressHistoricalMedia`.
+- Widgets: `SettingsView`, `ProfileSettingsView`, `GeneralSettingsView`, `FinancialSettingsView`, `InventorySettingsView`, `DatabaseSettingsView`.
+
+### walkthrough
+- `WalkthroughService` uses prefs `walkthrough_completed` and `walkthrough_completed_<tab>`. `WalkthroughController` has `currentPage`.
+- Widgets: `WalkthroughView`, `IntroSlide`, `CoachMarkOverlay` (custom painter), `CoachMarkTarget`, `InvestmentIntroOverlay`.
+
+## 11. Conventions & gotchas for agents
+
+1. **Run `build_runner`** after any change to an `@collection` model. Then also update `BackupService` (`_xToMap` + deserializer). Export and import are hand-written per field, so new fields are silently dropped.
+2. **Isar transactions**: keep file I/O and network calls out of `writeTxn`. Do not fire un-awaited reads (`loadInvestmentData()`) from inside a txn.
+3. **Do not persist absolute paths.** Store the filename and resolve it with `FileService`. Never `put()` an object whose image fields were rewritten for display.
+4. **Isar filter precedence**: wrap `or()` chains in `.group(...)` when they are combined with other conditions.
+5. Any delete must cascade consistently across Sale → Contract → Payments → Witnesses → Investments → Bike status. Today every delete path does this differently (BUG_REPORT C10/C11/H9).
+6. Controllers are often created ad hoc with `Get.put` inside views or `build()` methods. Check `Get.isRegistered` before you assume a controller exists.
+7. UI text is English. Currency is shown as `Rs` with lakh grouping (`PriceFormatter.formatPKR`).
+8. Firebase config is in `lib/firebase_options.dart`. Licensing needs Firestore doc `allowed_devices/<MOTHERBOARD-UUID>` with `active: true`.
+9. Files end with `// Authored by: Moazzam Samoo`. Keep that footer.
+10. Planning docs: `docs/`, `PROJECT_LOG.md`, `FUTURE_FEATURES.md`, `Senior_Architecture_Review.md`, `implementation_plan.md`.

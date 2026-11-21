@@ -98,6 +98,45 @@ class SettingsController extends GetxController {
     selectedCategory.value = category;
   }
 
+  /// Upload a new owner profile picture using the file picker.
+  /// Returns true on success, false if cancelled or on failure.
+  Future<bool> uploadOwnerProfilePicture() async {
+    if (settings.value == null) return false;
+
+    try {
+      final fileService = Get.find<FileService>();
+      final pickedFile = await fileService.pickImage();
+      if (pickedFile == null) return false;
+
+      final savedPath = await fileService.saveOwnerProfilePicture(
+        pickedFile,
+        previousPath: settings.value!.ownerProfilePicPath,
+      );
+      if (savedPath == null) {
+        AppNotificationDialog.showError(
+          title: 'Error',
+          message: 'Failed to save profile picture',
+        );
+        return false;
+      }
+
+      settings.value!.ownerProfilePicPath = savedPath;
+      await saveSettings();
+      settings.refresh();
+      AppToast.showSuccess(
+        title: 'Profile Updated',
+        message: 'Profile picture saved successfully',
+      );
+      return true;
+    } catch (e) {
+      AppNotificationDialog.showError(
+        title: 'Error',
+        message: 'Failed to save profile picture: $e',
+      );
+      return false;
+    }
+  }
+
   // ═══════════════════════════════════════════════════════════
   //  PDF DOWNLOAD LOCATION
   // ═══════════════════════════════════════════════════════════
