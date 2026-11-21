@@ -8,12 +8,16 @@ class InstallmentCalculationResult {
   final double grandTotal;
   final double monthlyEMI;
 
+  /// Amount of the final installment (may be smaller than [monthlyEMI]).
+  final double lastInstallment;
+
   InstallmentCalculationResult({
     required this.originalPrice,
     required this.cashPrice,
     required this.totalMarkup,
     required this.grandTotal,
     required this.monthlyEMI,
+    required this.lastInstallment,
   });
 
   @override
@@ -55,12 +59,17 @@ class InstallmentCalculator {
     // Ensure loan amount isn't negative (edge case where down payment > total)
     if (loanAmount < 0) loanAmount = 0;
 
-    double rawEMI = loanAmount / months;
-    
-    // Based on user request, automatically round up/down to nearest 100 
-    // Example: 25023 -> 25000, 25080 -> 25100
-    // We ignore the dynamic setting here because the user wants it universally applied
-    double monthlyEMI = (rawEMI / 100).round() * 100.0;
+    // EMI is rounded UP to a round figure so that `months` installments
+    // always cover the loan; the final installment absorbs the difference
+    // (it is never larger than the EMI). Rounding down left a residual
+    // balance after the last month and the contract never closed.
+    double monthlyEMI = _roundUpEmi(loanAmount, months);
+    double lastInstallment =
+        months == 1 ? loanAmount : loanAmount - monthlyEMI * (months - 1);
+    if (loanAmount <= 0) {
+      monthlyEMI = 0;
+      lastInstallment = 0;
+    }
 
     return InstallmentCalculationResult(
       originalPrice: originalPrice,
@@ -68,6 +77,19 @@ class InstallmentCalculator {
       totalMarkup: totalMarkup,
       grandTotal: grandTotal,
       monthlyEMI: monthlyEMI,
+      lastInstallment: lastInstallment,
     );
+  }
+
+  /// Largest of the "nice" steps (100, 50, 10, 1) whose rounded-up EMI still
+  /// leaves a positive final installment.
+  static double _roundUpEmi(double loan, int months) {
+    if (loan <= 0) return 0;
+    final raw = loan / months;
+    for (final step in const [100.0, 50.0, 10.0, 1.0]) {
+      final emi = (raw / step).ceil() * step;
+      if (emi * (months - 1) < loan) return emi;
+    }
+    return raw;
   }
 }

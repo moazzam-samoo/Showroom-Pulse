@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:isar/isar.dart';
+import 'package:tahir_showroom/app/core/utils/installment_schedule.dart';
 import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/payment.dart';
 import 'package:tahir_showroom/app/data/models/customer.dart';
@@ -11,11 +12,20 @@ import 'package:collection/collection.dart'; // For firstWhereOrNull
 
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
 
-/// Repository for managing installment contracts and payments
+/// Repository for managing installment contracts and payments.
+///
+/// Due dates and statuses come from [InstallmentSchedule]; this class never
+/// derives them from the payment date.
 class InstallmentRepository {
   Isar get _isar => Get.find<IsarService>().isar;
 
   InstallmentRepository();
+
+  static const _openStatuses = [
+    ContractStatusEnum.active,
+    ContractStatusEnum.partiallyPaid,
+    ContractStatusEnum.overdue,
+  ];
 
   // ==================== CONTRACT QUERIES ====================
 
@@ -23,11 +33,7 @@ class InstallmentRepository {
   Future<List<InstallmentContract>> getActiveContracts() async {
     return await _isar.installmentContracts
         .filter()
-        .statusEqualTo(ContractStatusEnum.active)
-        .or()
-        .statusEqualTo(ContractStatusEnum.partiallyPaid)
-        .or()
-        .statusEqualTo(ContractStatusEnum.overdue)
+        .anyOf(_openStatuses, (q, s) => q.statusEqualTo(s))
         .findAll();
   }
 
@@ -35,8 +41,6 @@ class InstallmentRepository {
   Future<List<InstallmentContract>> getAllContracts() async {
     return await _isar.installmentContracts.where().findAll();
   }
-
-
 
   /// Get contracts by status
   Future<List<InstallmentContract>> getContractsByStatus(ContractStatusEnum status) async {
@@ -46,25 +50,24 @@ class InstallmentRepository {
         .findAll();
   }
 
-  /// Get contracts due within N days
-  Future<List<InstallmentContract>> getContractsDueSoon(int days) async {
-    final now = DateTime.now();
-    final deadline = now.add(Duration(days: days));
-    
+  /// Open contracts whose next due date falls within the next [days] days.
+  Future<List<InstallmentContract>> getContractsDueSoon(int days, {DateTime? now}) async {
+    now ??= DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final deadline = today.add(Duration(days: days + 1));
+
     return await _isar.installmentContracts
         .filter()
         .nextDueDateIsNotNull()
-        .nextDueDateBetween(now, deadline)
-        .statusEqualTo(ContractStatusEnum.active)
-        .or()
-        .statusEqualTo(ContractStatusEnum.partiallyPaid)
+        .nextDueDateBetween(today, deadline, includeUpper: false)
+        .group((q) => q.anyOf(_openStatuses, (q, s) => q.statusEqualTo(s)))
         .findAll();
   }
 
   /// Get overdue contracts
   Future<List<InstallmentContract>> getOverdueContracts() async {
     final now = DateTime.now();
-    
+
     return await _isar.installmentContracts
         .filter()
         .nextDueDateIsNotNull()
@@ -114,7 +117,21 @@ class InstallmentRepository {
 
   // ==================== PAYMENT RECORDING ====================
 
-  /// Record a new payment for a contract
+  /// Applies schedule-derived fields (next due date, status, completion).
+  void _applySchedule(InstallmentContract contract, DateTime now) {
+    final status = InstallmentSchedule.statusFor(contract, now);
+    contract.status = status;
+    if (status == ContractStatusEnum.completed) {
+      contract.nextDueDate = null;
+    } else {
+      contract.nextDueDate = InstallmentSchedule.nextDueDate(contract);
+    }
+  }
+
+  /// Record a new installment payment for a contract.
+  ///
+  /// Throws [ArgumentError] when the amount is not positive or exceeds the
+  /// outstanding balance.
   Future<void> recordPayment({
     required int contractId,
     required double amount,
@@ -123,8 +140,22 @@ class InstallmentRepository {
     String? notes,
     DateTime? paymentDate,
   }) async {
+    final existing = await _isar.installmentContracts.get(contractId);
+    if (existing == null) {
+      throw ArgumentError('Contract #$contractId not found');
+    }
+    if (amount <= 0) {
+      throw ArgumentError.value(amount, 'amount', 'Payment must be greater than zero');
+    }
+    if (amount > existing.remainingBalance + 0.5) {
+      throw ArgumentError.value(
+        amount,
+        'amount',
+        'Payment is more than the remaining balance (${existing.remainingBalance.toStringAsFixed(0)})',
+      );
+    }
+
     await _isar.writeTxn(() async {
-      // Create payment record
       final payment = Payment()
         ..contractId = contractId
         ..amount = amount
@@ -132,59 +163,42 @@ class InstallmentRepository {
         ..collectorName = collectorName
         ..notes = notes
         ..paymentDate = paymentDate ?? DateTime.now();
-
       await _isar.payments.put(payment);
 
-      // Update contract
-      final contract = await _isar.installmentContracts.get(contractId);
-      if (contract != null) {
-        final previousTotalPaid = contract.totalPaid;
-        contract.totalPaid += amount;
-        contract.paymentsMade += 1;
-        contract.lastPaymentDate = payment.paymentDate;
-        
-        // Update status based on payment
-        if (contract.totalPaid >= contract.totalAmount) {
-          contract.status = ContractStatusEnum.completed;
-          contract.months = contract.paymentsMade; // Adjust duration for early completion
-          contract.nextDueDate = null;
-        } else if (contract.totalPaid > 0) {
-          contract.status = ContractStatusEnum.partiallyPaid;
+      final contract = (await _isar.installmentContracts.get(contractId))!;
+      final previousTotalPaid = contract.totalPaid;
+      contract.totalPaid += amount;
+      contract.paymentsMade += 1;
+      contract.lastPaymentDate = payment.paymentDate;
+      _applySchedule(contract, DateTime.now());
+      if (contract.status == ContractStatusEnum.completed) {
+        contract.months = contract.paymentsMade; // early completion
+      }
+      await _isar.installmentContracts.put(contract);
+
+      // === INVESTMENT TRACKING: Record installment payment revenue ===
+      if (Get.isRegistered<InvestmentService>()) {
+        try {
+          final investmentService = Get.find<InvestmentService>();
+          final bike = await _isar.bikes.get(contract.bikeId);
+          await investmentService.recordInstallmentPaymentRevenue(
+            contractId: contractId,
+            amount: amount,
+            bikeId: contract.bikeId,
+            previousTotalPaid: previousTotalPaid,
+            purchasePrice: bike?.purchasePrice ?? 0.0,
+            description: bike != null
+                ? 'Monthly Payment — ${bike.model} ${bike.brand}'
+                : 'Monthly Payment — Contract #$contractId',
+            inTransaction: true,
+          );
+        } catch (e) {
+          debugPrint('InvestmentService payment recording warning: $e');
         }
-
-        // Calculate next due date
-        if (contract.status != ContractStatusEnum.completed) {
-          contract.nextDueDate = _calculateNextDueDate(contract);
-        }
-
-        await _isar.installmentContracts.put(contract);
-
-        // === INVESTMENT TRACKING: Record installment payment revenue ===
-        if (Get.isRegistered<InvestmentService>()) {
-          try {
-            final investmentService = Get.find<InvestmentService>();
-            final bike = await _isar.bikes.get(contract.bikeId);
-            await investmentService.recordInstallmentPaymentRevenue(
-              contractId: contractId,
-              amount: amount,
-              bikeId: contract.bikeId,
-              previousTotalPaid: previousTotalPaid,
-              purchasePrice: bike?.purchasePrice ?? 0.0,
-              description: bike != null
-                  ? 'Monthly Payment \u2014 ${bike.model} ${bike.brand}'
-                  : 'Monthly Payment \u2014 Contract #$contractId',
-              inTransaction: true,
-            );
-            // Profit is now finalized continuously inside recordInstallmentPaymentRevenue
-          } catch (e) {
-            debugPrint('InvestmentService payment recording warning: $e');
-          }
-        }
-
-        // Refresh investment KPIs
-        _refreshInvestmentKPIs();
       }
     });
+
+    _refreshInvestmentKPIs();
   }
 
   /// Admin manually completes a contract (Paid vs Waived)
@@ -195,7 +209,7 @@ class InstallmentRepository {
     await _isar.writeTxn(() async {
       final contract = await _isar.installmentContracts.get(contractId);
       if (contract == null) return;
-      
+
       final previousTotalPaid = contract.totalPaid;
 
       if (allPaymentReceived) {
@@ -224,8 +238,8 @@ class InstallmentRepository {
                 previousTotalPaid: previousTotalPaid,
                 purchasePrice: bike?.purchasePrice ?? 0.0,
                 description: bike != null
-                    ? 'Final Payment (Admin) \u2014 ${bike.model} ${bike.brand}'
-                    : 'Final Payment (Admin) \u2014 Contract #$contractId',
+                    ? 'Final Payment (Admin) — ${bike.model} ${bike.brand}'
+                    : 'Final Payment (Admin) — Contract #$contractId',
                 inTransaction: true,
               );
             } catch (e) {
@@ -244,44 +258,45 @@ class InstallmentRepository {
       contract.lastPaymentDate = DateTime.now();
 
       await _isar.installmentContracts.put(contract);
-      // Profit is now finalized continuously inside recordInstallmentPaymentRevenue
-      
-      // Refresh investment KPIs
-      _refreshInvestmentKPIs();
     });
+
+    _refreshInvestmentKPIs();
   }
 
-  /// Apply a discount to the remaining balance of a contract
+  /// Lowers the outstanding balance to [newRemainingAmount] and spreads it
+  /// evenly over the installments that are still owed.
   Future<void> applyDiscountToContract({
     required int contractId,
-    required double discountAmount,
-    required double newTotalAmount,
-    required double newMonthlyEMI,
+    required double newRemainingAmount,
   }) async {
+    final contract = await _isar.installmentContracts.get(contractId);
+    if (contract == null) {
+      throw ArgumentError('Contract #$contractId not found');
+    }
+    final currentRemaining = contract.remainingBalance;
+    if (newRemainingAmount < 0 || newRemainingAmount >= currentRemaining) {
+      throw ArgumentError.value(
+        newRemainingAmount,
+        'newRemainingAmount',
+        'New balance must be lower than the current balance',
+      );
+    }
+
+    final installmentsLeft = InstallmentSchedule.remainingInstallments(contract);
+    final discount = currentRemaining - newRemainingAmount;
+
     await _isar.writeTxn(() async {
-      final contract = await _isar.installmentContracts.get(contractId);
-      if (contract == null) return;
-
-      contract.discountAmount += discountAmount;
-      contract.totalAmount = newTotalAmount;
-      contract.monthlyEMI = newMonthlyEMI;
-
+      contract.discountAmount += discount;
+      contract.totalAmount -= discount;
+      contract.monthlyEMI = installmentsLeft > 0
+          ? newRemainingAmount / installmentsLeft
+          : newRemainingAmount;
+      _applySchedule(contract, DateTime.now());
       await _isar.installmentContracts.put(contract);
-      
-      // Refresh investment KPIs as Future Profit is dynamically tied to totalAmount
-      _refreshInvestmentKPIs();
     });
-  }
 
-  /// Calculate next due date based on contract terms
-  DateTime _calculateNextDueDate(InstallmentContract contract) {
-    final lastPayment = contract.lastPaymentDate ?? contract.contractDate;
-    final nextMonth = DateTime(
-      lastPayment.year,
-      lastPayment.month + 1,
-      contract.dayOfMonth,
-    );
-    return nextMonth;
+    // Future Profit is tied to totalAmount
+    _refreshInvestmentKPIs();
   }
 
   // ==================== STATUS UPDATES ====================
@@ -297,201 +312,128 @@ class InstallmentRepository {
     });
   }
 
-  /// Check and update overdue contracts
-  Future<void> updateOverdueContracts() async {
-    final now = DateTime.now();
-    
-    await _isar.writeTxn(() async {
-      final contracts = await _isar.installmentContracts
-          .filter()
-          .nextDueDateIsNotNull()
-          .nextDueDateLessThan(now)
-          .not()
-          .statusEqualTo(ContractStatusEnum.completed)
-          .not()
-          .statusEqualTo(ContractStatusEnum.defaulted)
-          .not()
-          .statusEqualTo(ContractStatusEnum.overdue)
-          .findAll();
-
-      for (final contract in contracts) {
-        contract.status = ContractStatusEnum.overdue;
-        await _isar.installmentContracts.put(contract);
+  /// Re-derives the status of every open contract: late ones become
+  /// `overdue`, paid-up ones go back to `partiallyPaid`/`active`.
+  Future<void> updateOverdueContracts({DateTime? now}) async {
+    now ??= DateTime.now();
+    final open = await getActiveContracts();
+    final changed = <InstallmentContract>[];
+    for (final c in open) {
+      final status = InstallmentSchedule.statusFor(c, now);
+      if (status != c.status) {
+        c.status = status;
+        if (status == ContractStatusEnum.completed) c.nextDueDate = null;
+        changed.add(c);
       }
-    });
+    }
+    if (changed.isEmpty) return;
+    await _isar.writeTxn(() => _isar.installmentContracts.putAll(changed));
   }
 
   // ==================== DATA REPAIR ====================
 
-  /// Repair legacy data (aggressive fix for missing down payments)
+  /// Repairs legacy data. Safe to run repeatedly: it only re-derives values
+  /// from the payment records and never rewrites totals or EMIs.
   Future<void> repairLegacyData() async {
     debugPrint('Starting Legacy Data Repair...');
     try {
       await _isar.writeTxn(() async {
-        // 1. Check ALL contracts to avoid filter issues
         final allContracts = await _isar.installmentContracts.where().findAll();
-        debugPrint('Found ${allContracts.length} contracts to check.');
 
         int fixedCount = 0;
 
         for (final contract in allContracts) {
-          // Check if down payment is 0 or missing (ONLY apply to legacy contracts created before a certain date)
-          // 0 down payment is a valid business case for new contracts!
+          // 0 down payment on contracts created before March 2025 was a bug
+          // (0 down payment is a valid business case for newer contracts).
           if (contract.downPayment <= 0 && contract.contractDate.isBefore(DateTime(2025, 3, 1))) {
-            // Find payments for this contract
             final payments = await _isar.payments
                 .filter()
                 .contractIdEqualTo(contract.id)
-                .sortByPaymentDate() // Get earliest first
+                .sortByPaymentDate()
                 .findAll();
 
-            if (payments.isNotEmpty) {
-              // Find first payment with amount > 0
-              final validPayment = payments.firstWhereOrNull((p) => p.amount > 0);
-              
-              if (validPayment != null) {
-                debugPrint('Fixing Contract #${contract.id}: Found 0 down payment. Using payment #${validPayment.id} of ${validPayment.amount}');
-                
-                // Update Contract
-                contract.downPayment = validPayment.amount;
-                await _isar.installmentContracts.put(contract);
-                fixedCount++;
+            final validPayment = payments.firstWhereOrNull((p) => p.amount > 0);
+            if (validPayment != null) {
+              contract.downPayment = validPayment.amount;
+              await _isar.installmentContracts.put(contract);
+              fixedCount++;
 
-                // Update Payment visibility
-                if (!validPayment.isDownPayment) {
-                  validPayment.isDownPayment = true;
-                  if (validPayment.notes == null || validPayment.notes!.isEmpty || validPayment.notes == 'Purchase') {
-                     validPayment.notes = 'Down Payment (Repaired)';
-                  }
-                  await _isar.payments.put(validPayment);
-                  debugPrint('  - Marked Payment #${validPayment.id} as Down Payment');
+              if (!validPayment.isDownPayment) {
+                validPayment.isDownPayment = true;
+                if (validPayment.notes == null || validPayment.notes!.isEmpty || validPayment.notes == 'Purchase') {
+                  validPayment.notes = 'Down Payment (Repaired)';
                 }
-              } else {
-                 debugPrint('Skipping Contract #${contract.id}: No valid (>0) payments found.');
+                await _isar.payments.put(validPayment);
               }
-            } else {
-               debugPrint('Skipping Contract #${contract.id}: No payments found.');
             }
           }
         }
-        // 1.5 Auto-fix accidentally hijacked first payments on 0-down plans
+
+        // Undo the above on newer 0-down plans that an older version hijacked
         final accidentalRepairs = await _isar.payments
             .filter()
             .notesEqualTo('Down Payment (Repaired)')
             .findAll();
-            
-        int restoredCount = 0;
+
         for (final payment in accidentalRepairs) {
-           final contract = await _isar.installmentContracts.get(payment.contractId);
-           if (contract != null && contract.contractDate.isAfter(DateTime(2025, 3, 1))) {
-              payment.isDownPayment = false;
-              payment.notes = 'Restored Payment'; // Clear the buggy note
-              contract.downPayment = 0; // Reset it to valid 0 down payment
-              await _isar.payments.put(payment);
-              await _isar.installmentContracts.put(contract);
-              restoredCount++;
-           }
+          final contract = await _isar.installmentContracts.get(payment.contractId);
+          if (contract != null && contract.contractDate.isAfter(DateTime(2025, 3, 1))) {
+            payment.isDownPayment = false;
+            payment.notes = 'Restored Payment';
+            contract.downPayment = 0;
+            await _isar.payments.put(payment);
+            await _isar.installmentContracts.put(contract);
+          }
         }
-        if (restoredCount > 0) debugPrint('Restored $restoredCount accidentally repaired down payments');
 
         debugPrint('Legacy Repair Complete. Fixed $fixedCount contracts.');
       });
-      
-      // Run the Rounding & Overpayment Fix
-      await fixOverpaymentAndRounding();
-      
+
+      await reconcileContracts();
     } catch (e) {
       debugPrint('Error in legacy repair: $e');
     }
   }
 
-  /// Fixes rounding issues (EMI to nearest 50) and recalculates totals/counts
-  Future<void> fixOverpaymentAndRounding() async {
-    try {
-      debugPrint('Starting Rounding & Overpayment Fix...');
-      int fixedCount = 0;
-      
-      final contracts = await _isar.installmentContracts
-          .filter()
-          .statusEqualTo(ContractStatusEnum.active)
-          .or()
-          .statusEqualTo(ContractStatusEnum.partiallyPaid)
-          .or()
-          .statusEqualTo(ContractStatusEnum.overdue)
-          .findAll();
-          
-      await _isar.writeTxn(() async {
-        for (var contract in contracts) {
-          bool changed = false;
-          
-          // 1. Fix Rounding (EMI)
-          // Round existing EMI to nearest 50
-          double currentEMI = contract.monthlyEMI;
-          double roundedEMI = (currentEMI / 50).ceil() * 50.0;
-          
-          if (roundedEMI != currentEMI) {
-            debugPrint('Fixing Contract #${contract.id} EMI: $currentEMI -> $roundedEMI');
-            contract.monthlyEMI = roundedEMI;
-            
-            // Recalculate Grand Total based on new EMI
-            // Total = DownPayment + (EMI * Months)
-            double newTotal = contract.downPayment + (roundedEMI * contract.months);
-            if (newTotal != contract.totalAmount) {
-               debugPrint('  - Updated Total Amount: ${contract.totalAmount} -> $newTotal');
-               contract.totalAmount = newTotal;
-            }
-            changed = true;
-          }
-          
-          // 2. Fix Counts & Totals (13/12 Issue)
-          final payments = await _isar.payments
-              .filter()
-              .contractIdEqualTo(contract.id)
-              .findAll();
-              
-          // Calculate true totals from payment records
-          double validTotalPaid = payments.fold(0, (sum, p) => sum + p.amount);
-          
-          // Count only INSTALLMENT payments (exclude down payment)
-          int installmentCount = payments.where((p) => !p.isDownPayment).length;
-          
-          if (contract.totalPaid != validTotalPaid || contract.paymentsMade != installmentCount) {
-             debugPrint('Fixing Contract #${contract.id} Counts:');
-             debugPrint('  - TotalPaid: ${contract.totalPaid} -> $validTotalPaid');
-             debugPrint('  - PaymentsMade: ${contract.paymentsMade} -> $installmentCount');
-             
-             contract.totalPaid = validTotalPaid;
-             contract.paymentsMade = installmentCount;
-             changed = true;
-          }
-          
-          // 3. Update Remaining Balance & Status
-          double remaining = contract.totalAmount - contract.totalPaid;
-          if (remaining < 0) remaining = 0; // Handle overpayment
-          
+  /// Re-derives totalPaid / paymentsMade from the payment records and the
+  /// due date / status from the schedule for every open contract.
+  Future<void> reconcileContracts({DateTime? now}) async {
+    now ??= DateTime.now();
+    final contracts = await getActiveContracts();
+    final changed = <InstallmentContract>[];
 
-          
-          // Check Completion
-          if (remaining <= 0) {
-             debugPrint('  - marking as COMPLETED (Balance 0)');
-             contract.status = ContractStatusEnum.completed;
-             contract.months = contract.paymentsMade; // Adjust duration
-             contract.nextDueDate = null;
-             changed = true;
-          }
-          
-          if (changed) {
-            await _isar.installmentContracts.put(contract);
-            fixedCount++;
-          }
-        }
-      });
-      
-      debugPrint('Rounding & Overpayment Fix Complete. Updated $fixedCount contracts.');
-      
-    } catch (e) {
-      debugPrint('Error in Rounding/Overpayment fix: $e');
+    for (final contract in contracts) {
+      final payments = await _isar.payments
+          .filter()
+          .contractIdEqualTo(contract.id)
+          .findAll();
+      if (payments.isEmpty) continue; // nothing to reconcile against
+
+      final paid = payments.fold<double>(0, (sum, p) => sum + p.amount);
+      final made = payments.where((p) => !p.isDownPayment).length;
+      final oldDue = contract.nextDueDate;
+      final oldStatus = contract.status;
+      final oldPaid = contract.totalPaid;
+      final oldMade = contract.paymentsMade;
+
+      contract.totalPaid = paid;
+      contract.paymentsMade = made;
+      _applySchedule(contract, now);
+      if (contract.status == ContractStatusEnum.completed) {
+        contract.months = contract.paymentsMade;
+      }
+
+      if (oldDue != contract.nextDueDate ||
+          oldStatus != contract.status ||
+          oldPaid != contract.totalPaid ||
+          oldMade != contract.paymentsMade) {
+        changed.add(contract);
+      }
     }
+
+    if (changed.isEmpty) return;
+    await _isar.writeTxn(() => _isar.installmentContracts.putAll(changed));
+    debugPrint('Reconciled ${changed.length} contracts.');
   }
 
   /// Refresh investment controller KPIs if registered
@@ -503,3 +445,5 @@ class InstallmentRepository {
     }
   }
 }
+
+// Authored by: Moazzam Samoo

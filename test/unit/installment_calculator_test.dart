@@ -67,6 +67,53 @@ void main() {
       expect(result.monthlyEMI, 14000);
     });
 
+    test('EMI x months always covers the loan (no residual balance)', () {
+      // loan 100,000 / 12 = 8,333.33 -> old code rounded to 8,300 (Rs 400 left over)
+      final result = InstallmentCalculator.calculate(
+        originalPrice: 100000,
+        cashPrice: 100000,
+        markupType: MarkupType.fixed,
+        markupValue: 10000,
+        downPayment: 10000,
+        months: 12,
+      );
+      expect(result.monthlyEMI, 8400);
+      expect(result.monthlyEMI * 12, greaterThanOrEqualTo(100000));
+      expect(result.lastInstallment, 7600);
+    });
+
+    test('EMI rounding never makes the plan shorter than the months chosen', () {
+      for (final loan in [1000.0, 5500.0, 99999.0, 250000.0]) {
+        for (final months in [3, 6, 12, 24, 36]) {
+          final r = InstallmentCalculator.calculate(
+            originalPrice: loan,
+            cashPrice: loan,
+            markupType: MarkupType.fixed,
+            markupValue: 0,
+            downPayment: 0,
+            months: months,
+          );
+          expect(r.monthlyEMI * (months - 1), lessThan(loan),
+              reason: 'loan $loan over $months months');
+          expect(r.lastInstallment, greaterThan(0));
+          expect(r.monthlyEMI * (months - 1) + r.lastInstallment, closeTo(loan, 0.001));
+        }
+      }
+    });
+
+    test('down payment above the total gives a zero EMI', () {
+      final r = InstallmentCalculator.calculate(
+        originalPrice: 1000,
+        cashPrice: 1000,
+        markupType: MarkupType.fixed,
+        markupValue: 0,
+        downPayment: 5000,
+        months: 5,
+      );
+      expect(r.monthlyEMI, 0);
+      expect(r.lastInstallment, 0);
+    });
+
     test('Throws Error on Zero Months', () {
       expect(
         () => InstallmentCalculator.calculate(

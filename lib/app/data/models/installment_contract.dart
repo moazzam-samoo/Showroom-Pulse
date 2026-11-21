@@ -1,4 +1,5 @@
 import 'package:isar/isar.dart';
+import '../../core/utils/installment_schedule.dart';
 
 part 'installment_contract.g.dart';
 
@@ -104,8 +105,9 @@ class InstallmentContract {
   }
 
   /// Get the number of payments remaining
-  int get paymentsRemaining =>
-      status == ContractStatusEnum.completed ? 0 : months - paymentsMade;
+  int get paymentsRemaining => status == ContractStatusEnum.completed
+      ? 0
+      : InstallmentSchedule.remainingInstallments(this);
 
   /// Whether remaining balance was waived (not collected)
   bool isWaived = false;

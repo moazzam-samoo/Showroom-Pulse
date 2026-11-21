@@ -87,7 +87,14 @@ class InstallmentsController extends GetxController {
   void onInit() {
     super.onInit();
     _initRepository();
-    loadContracts();
+    _repairThenLoad();
+  }
+
+  /// Legacy repair re-derives contract fields from payments; it only needs
+  /// to run once per screen open, not on every reload or search keystroke.
+  Future<void> _repairThenLoad() async {
+    await _repository.repairLegacyData();
+    await loadContracts();
   }
 
   @override
@@ -106,9 +113,6 @@ class InstallmentsController extends GetxController {
     try {
       // Update overdue status first
       await _repository.updateOverdueContracts();
-      
-      // Repair legacy data (fix 0 down payments)
-      await _repository.repairLegacyData();
 
       List<InstallmentContract> rawContracts;
       
@@ -322,17 +326,10 @@ class InstallmentsController extends GetxController {
       return;
     }
 
-    final discountAmount = currentRemaining - newRemainingAmount;
-    final newTotalAmount = contract.totalAmount - discountAmount;
-    final months = contract.paymentsRemaining > 0 ? contract.paymentsRemaining : 1;
-    final newMonthlyEMI = newRemainingAmount / months;
-
     try {
       await _repository.applyDiscountToContract(
         contractId: contract.id,
-        discountAmount: discountAmount,
-        newTotalAmount: newTotalAmount,
-        newMonthlyEMI: newMonthlyEMI,
+        newRemainingAmount: newRemainingAmount,
       );
       
       await loadContracts();

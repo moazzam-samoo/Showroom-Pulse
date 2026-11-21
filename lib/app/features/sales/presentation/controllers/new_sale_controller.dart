@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/core/utils/installment_schedule.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
 import 'package:tahir_showroom/app/data/models/customer.dart';
 import 'package:tahir_showroom/app/data/models/installment_contract.dart';
@@ -806,7 +807,10 @@ class NewSaleController extends GetxController {
         // D. If Installment, Create Contract & Witnesses
         if (saleType.value == SaleType.installment &&
             calculationResult.value != null) {
-          final firstDue = DateTime.now().add(const Duration(days: 30));
+          // Same day next month (clamped to month end), not "+30 days".
+          final today = DateTime.now();
+          final firstDue = InstallmentSchedule.dueDateFor(
+              DateTime(today.year, today.month, today.day), 1);
           final dpAmount =
               double.tryParse(downPaymentController.text.replaceAll(',', '')) ??
                   0;
@@ -829,7 +833,7 @@ class NewSaleController extends GetxController {
             ..nextDueDate = firstDue
             ..dayOfMonth = firstDue.day
             ..totalPaid = dpAmount
-            ..paymentsMade = 1
+            ..paymentsMade = 0 // counts installments; the down payment is not one
             ..status = ContractStatusEnum.active;
 
           await _isarService.isar.installmentContracts.put(contract);
