@@ -280,9 +280,11 @@ class SettingsController extends GetxController {
     saveSettings();
   }
 
-  Future<bool> updateCredentials(String username, String password) async {
+  /// Returns false if [currentPassword] is wrong or the username is taken.
+  Future<bool> updateCredentials(String currentPassword, String username, String password) async {
     final authService = Get.find<AuthService>();
     final success = await authService.updateCredentials(
+      currentPassword: currentPassword,
       newUsername: username.isNotEmpty ? username : null,
       newPassword: password.isNotEmpty ? password : null,
     );
