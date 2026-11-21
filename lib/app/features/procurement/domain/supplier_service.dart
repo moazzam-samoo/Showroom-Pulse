@@ -21,7 +21,23 @@ class SupplierService extends GetxService {
     return await _isar.suppliers.where().findAll();
   }
 
+  /// Throws [ArgumentError] if another supplier already uses [cnic].
+  Future<void> _ensureCnicFree(String cnic, {int? exceptId}) async {
+    final trimmed = cnic.trim();
+    if (trimmed.isEmpty) return;
+    final clash = await _isar.suppliers
+        .filter()
+        .cnicEqualTo(trimmed)
+        .findAll();
+    final other = clash.where((s) => s.id != exceptId).toList();
+    if (other.isNotEmpty) {
+      throw ArgumentError('Supplier "${other.first.name}" already has CNIC $trimmed');
+    }
+  }
+
   Future<Supplier> createSupplier(String name, String cnic, String phone, {File? profilePic, File? cnicPic}) async {
+    await _ensureCnicFree(cnic);
+    cnic = cnic.trim();
     final supplier = Supplier()
       ..name = name
       ..cnic = cnic
@@ -43,6 +59,8 @@ class SupplierService extends GetxService {
   }
 
   Future<void> updateSupplier(Supplier supplier, String newName, String newCnic, String newPhone, {File? newProfile, File? newCnicPic}) async {
+    await _ensureCnicFree(newCnic, exceptId: supplier.id);
+    newCnic = newCnic.trim();
     final oldName = supplier.name;
     
     // 1. Rename Directory if name changed

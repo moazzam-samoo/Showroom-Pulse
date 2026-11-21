@@ -52,8 +52,8 @@ const SupplierSchema = CollectionSchema(
     r'cnic': IndexSchema(
       id: 2156336864798544313,
       name: r'cnic',
-      unique: true,
-      replace: true,
+      unique: false,
+      replace: false,
       properties: [
         IndexPropertySchema(
           name: r'cnic',
@@ -166,60 +166,6 @@ void _supplierAttach(IsarCollection<dynamic> col, Id id, Supplier object) {
   object.id = id;
   object.batches
       .attach(col, col.isar.collection<PurchaseBatch>(), r'batches', id);
-}
-
-extension SupplierByIndex on IsarCollection<Supplier> {
-  Future<Supplier?> getByCnic(String cnic) {
-    return getByIndex(r'cnic', [cnic]);
-  }
-
-  Supplier? getByCnicSync(String cnic) {
-    return getByIndexSync(r'cnic', [cnic]);
-  }
-
-  Future<bool> deleteByCnic(String cnic) {
-    return deleteByIndex(r'cnic', [cnic]);
-  }
-
-  bool deleteByCnicSync(String cnic) {
-    return deleteByIndexSync(r'cnic', [cnic]);
-  }
-
-  Future<List<Supplier?>> getAllByCnic(List<String> cnicValues) {
-    final values = cnicValues.map((e) => [e]).toList();
-    return getAllByIndex(r'cnic', values);
-  }
-
-  List<Supplier?> getAllByCnicSync(List<String> cnicValues) {
-    final values = cnicValues.map((e) => [e]).toList();
-    return getAllByIndexSync(r'cnic', values);
-  }
-
-  Future<int> deleteAllByCnic(List<String> cnicValues) {
-    final values = cnicValues.map((e) => [e]).toList();
-    return deleteAllByIndex(r'cnic', values);
-  }
-
-  int deleteAllByCnicSync(List<String> cnicValues) {
-    final values = cnicValues.map((e) => [e]).toList();
-    return deleteAllByIndexSync(r'cnic', values);
-  }
-
-  Future<Id> putByCnic(Supplier object) {
-    return putByIndex(r'cnic', object);
-  }
-
-  Id putByCnicSync(Supplier object, {bool saveLinks = true}) {
-    return putByIndexSync(r'cnic', object, saveLinks: saveLinks);
-  }
-
-  Future<List<Id>> putAllByCnic(List<Supplier> objects) {
-    return putAllByIndex(r'cnic', objects);
-  }
-
-  List<Id> putAllByCnicSync(List<Supplier> objects, {bool saveLinks = true}) {
-    return putAllByIndexSync(r'cnic', objects, saveLinks: saveLinks);
-  }
 }
 
 extension SupplierQueryWhereSort on QueryBuilder<Supplier, Supplier, QWhere> {

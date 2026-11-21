@@ -9,7 +9,9 @@ class Supplier {
 
   late String name;
   
-  @Index(unique: true, replace: true)
+  // Not unique at the DB level: CNIC is optional (empty for many dealers).
+  // Uniqueness of non-empty CNICs is enforced by SupplierService.
+  @Index()
   late String cnic;
   
   late String phone;
