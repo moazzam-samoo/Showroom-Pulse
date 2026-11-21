@@ -327,6 +327,20 @@ class CustomersController extends GetxController {
       
       final fileService = Get.find<tahir_showroom.FileService>();
 
+      final existingCust = customers.firstWhereOrNull((c) => c.customer.id == id)?.customer;
+      if (existingCust == null) throw Exception('Customer not found in list');
+      final String newCnic = data['cnicNumber'];
+
+      // Validate BEFORE touching any file: a duplicate CNIC would otherwise
+      // write photos into the other customer's folder.
+      if (await _repository.isCnicTaken(newCnic, exceptId: id)) {
+        throw Exception('Another customer with CNIC $newCnic already exists');
+      }
+      // Photos live in Media/Customers/<CNIC>/ — move them with the CNIC.
+      if (existingCust.cnicNumber != newCnic) {
+        await fileService.moveCustomerMedia(existingCust.cnicNumber, newCnic);
+      }
+
       // Update Profile Image if changed
       if (data['profileImage'] != null) {
         profileImageFilename = await fileService.saveCustomerImage(
@@ -365,9 +379,6 @@ class CustomersController extends GetxController {
       // We don't have dateRegistered in data map easily unless passed.
       // Let's rely on repository logic or fetch first.
       
-      final existingCust = customers.firstWhereOrNull((c) => c.customer.id == id)?.customer;
-      if (existingCust == null) throw Exception('Customer not found in list');
-
       final updatedCustomer = existingCust
         ..fullName = data['fullName']
         ..fatherName = data['fatherName']

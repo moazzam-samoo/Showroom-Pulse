@@ -492,12 +492,30 @@ class SupplierController extends GetxController {
     }
   }
 
+  /// Duplicate engine/chassis numbers must be rejected before any image is
+  /// written (images are named after the engine number).
+  Future<void> _ensureNoDuplicates({Set<int> ignoreBikeIds = const {}}) async {
+    final dups = await _supplierService.findDuplicateIdentifiers(
+      bikeEntries
+          .map((e) => (engine: e.engineNumber, chassis: e.chassisNumber))
+          .toList(),
+      ignoreBikeIds: ignoreBikeIds,
+    );
+    if (dups.isNotEmpty) {
+      throw 'These numbers are already used by another bike: ${dups.join(', ')}';
+    }
+  }
+
   Future<void> _handleCreateBatch(Supplier supplier) async {
-      List<Bike> bikes = [];
       for (var entry in bikeEntries) {
         if (entry.engineNumber.isEmpty || entry.chassisNumber.isEmpty) {
           throw 'Engine and Chassis numbers are required for all bikes';
         }
+      }
+      await _ensureNoDuplicates();
+
+      List<Bike> bikes = [];
+      for (var entry in bikeEntries) {
 
         final bike = Bike()
           ..engineNumber = entry.engineNumber
@@ -556,6 +574,13 @@ class SupplierController extends GetxController {
       final currentEntriesIds = bikeEntries.where((e) => e.existingBike != null).map((e) => e.existingBike!.id).toSet();
       final originalBikes = await batch.bikes.filter().findAll();
       final bikesToDeleteIds = originalBikes.where((b) => !currentEntriesIds.contains(b.id)).map((b) => b.id).toList();
+
+      await _ensureNoDuplicates(
+        ignoreBikeIds: bikeEntries
+            .where((e) => e.existingBike != null)
+            .map((e) => e.existingBike!.id)
+            .toSet(),
+      );
 
       // 2. Prepare Bikes to Save (Update existing or Create new)
       List<Bike> bikesToSave = [];

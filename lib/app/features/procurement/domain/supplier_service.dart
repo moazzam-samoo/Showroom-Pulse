@@ -119,7 +119,9 @@ class SupplierService extends GetxService {
     for (var batch in batches) {
       // Delete batch folder (invoices, etc.)
       if (batch.supplier.value != null) {
-        await _fileService.deleteBatchDirectory(batch.supplier.value!.name, batch.purchaseDate);
+        if (batch.billImageFilename != null) {
+        await _fileService.deleteBatchInvoice(batch.supplier.value!.name, batch.purchaseDate, batch.billImageFilename!);
+      }
       }
 
       // Unlink bikes from batch (keep bikes in DB)
@@ -177,7 +179,7 @@ class SupplierService extends GetxService {
     if (billImage != null) {
       // Use date/time for unique invoice name
       final batchId = '${date.year}${date.month}${date.day}_${DateTime.now().millisecondsSinceEpoch}';
-      batch.billImageFilename = await _fileService.saveInvoiceImage(billImage, supplier.name, batchId);
+      batch.billImageFilename = await _fileService.saveInvoiceImage(billImage, supplier.name, batchId, date: date);
     }
 
     await _isar.writeTxn(() async {
@@ -206,7 +208,9 @@ class SupplierService extends GetxService {
     // 1. Rename folder if date changed
     if (oldDate.year != newDate.year || oldDate.month != newDate.month || oldDate.day != newDate.day) {
       if (batch.supplier.value != null) {
-         await _fileService.renameBatchDirectory(batch.supplier.value!.name, oldDate, newDate);
+         if (batch.billImageFilename != null) {
+           await _fileService.moveBatchInvoice(batch.supplier.value!.name, oldDate, newDate, batch.billImageFilename!);
+         }
       }
     }
 
@@ -223,7 +227,9 @@ class SupplierService extends GetxService {
 
     // 1. Delete Folder
     if (batch.supplier.value != null) {
-      await _fileService.deleteBatchDirectory(batch.supplier.value!.name, batch.purchaseDate);
+      if (batch.billImageFilename != null) {
+        await _fileService.deleteBatchInvoice(batch.supplier.value!.name, batch.purchaseDate, batch.billImageFilename!);
+      }
     }
 
     // 2. Delete Record & Linked Bikes ??
@@ -270,7 +276,9 @@ class SupplierService extends GetxService {
 
     if (needsMove) {
        if (oldSupplierName == newSupplierName) {
-         await _fileService.renameBatchDirectory(oldSupplierName, oldDate, newDate);
+         if (batch.billImageFilename != null) {
+           await _fileService.moveBatchInvoice(oldSupplierName, oldDate, newDate, batch.billImageFilename!);
+         }
        } else {
          // If supplier changed, we currently just rename date folder if name matches (which it won't).
          // Future: Implement move across suppliers. For now, we assume user manages files manually if supplier changes significantly,
@@ -281,7 +289,7 @@ class SupplierService extends GetxService {
     // 2. Handle Invoice Image Update
     if (newBillImage != null) {
       final batchId = '${newDate.year}${newDate.month}${newDate.day}_${DateTime.now().millisecondsSinceEpoch}';
-      batch.billImageFilename = await _fileService.saveInvoiceImage(newBillImage, newSupplierName, batchId);
+      batch.billImageFilename = await _fileService.saveInvoiceImage(newBillImage, newSupplierName, batchId, date: newDate);
     }
 
     // Bikes removed from the batch must still be in stock
@@ -312,6 +320,32 @@ class SupplierService extends GetxService {
         await bike.batch.save();
       }
     });
+  }
+
+  /// Engine/chassis numbers that clash with another bike in the DB or with
+  /// another row of the same batch. Check this BEFORE saving any image:
+  /// bike images are named after the engine number, so saving first would
+  /// overwrite the existing bike's photo.
+  Future<List<String>> findDuplicateIdentifiers(
+    List<({String engine, String chassis})> entries, {
+    Set<int> ignoreBikeIds = const {},
+  }) async {
+    final problems = <String>[];
+    final seenEngine = <String>{};
+    final seenChassis = <String>{};
+    for (final e in entries) {
+      final engine = e.engine.trim();
+      final chassis = e.chassis.trim();
+      final engineTaken = !seenEngine.add(engine) ||
+          (await _isar.bikes.filter().engineNumberEqualTo(engine).findAll())
+              .any((b) => !ignoreBikeIds.contains(b.id));
+      if (engineTaken) problems.add('Engine No. $engine');
+      final chassisTaken = !seenChassis.add(chassis) ||
+          (await _isar.bikes.filter().chassisNumberEqualTo(chassis).findAll())
+              .any((b) => !ignoreBikeIds.contains(b.id));
+      if (chassisTaken) problems.add('Chassis No. $chassis');
+    }
+    return problems;
   }
 
   /// Throws if any bike has already been sold; deleting it would orphan the

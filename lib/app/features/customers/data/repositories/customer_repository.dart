@@ -343,6 +343,12 @@ class CustomerRepository {
     });
   }
 
+  /// True if another customer (not [exceptId]) already uses [cnic].
+  Future<bool> isCnicTaken(String cnic, {int? exceptId}) async {
+    final matches = await _isar.customers.filter().cnicNumberEqualTo(cnic).findAll();
+    return matches.any((c) => c.id != exceptId);
+  }
+
   /// Update an existing customer
   Future<void> updateCustomer(Customer customer) async {
     // Check if another customer with same CNIC exists (excluding self)

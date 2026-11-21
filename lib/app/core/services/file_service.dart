@@ -425,12 +425,11 @@ class FileService extends GetxService {
 
   /// Save purchase batch invoice image
   /// Path: Media/Suppliers/{Name}/{YYYY-MM-DD}/inv_{batchId}.jpg
-  Future<String> saveInvoiceImage(File sourceFile, String supplierName, String batchId) async {
+  Future<String> saveInvoiceImage(File sourceFile, String supplierName, String batchId, {DateTime? date}) async {
     final basePath = await getSupplierBasePath(supplierName);
     
-    // Create Date Folder
-    final now = DateTime.now();
-    final dateFolder = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    // Date folder = the batch purchase date (that is what lookups use)
+    final dateFolder = _dateFolder(date ?? DateTime.now());
     final invoicePath = p.join(basePath, dateFolder);
 
     if (!await Directory(invoicePath).exists()) {
@@ -496,6 +495,47 @@ class FileService extends GetxService {
     if (oldPath != newPath && await Directory(oldPath).exists()) {
        await Directory(oldPath).rename(newPath);
     }
+  }
+
+  String _sanitizeCnic(String cnic) => cnic.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
+
+  String _dateFolder(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  /// Moves a customer's photo folder when their CNIC is edited. Throws
+  /// [StateError] if the new CNIC already has a folder with files in it.
+  Future<void> moveCustomerMedia(String oldCnic, String newCnic) async {
+    final from = Directory(p.join(customersMediaPath, _sanitizeCnic(oldCnic)));
+    final to = Directory(p.join(customersMediaPath, _sanitizeCnic(newCnic)));
+    if (from.path == to.path || !await from.exists()) return;
+    if (await to.exists()) {
+      if (to.listSync().isNotEmpty) {
+        throw StateError('Media folder for CNIC $newCnic already exists');
+      }
+      await to.delete();
+    }
+    await from.rename(to.path);
+  }
+
+  /// Deletes only this batch's invoice (other batches of the same supplier
+  /// and day share the date folder).
+  Future<void> deleteBatchInvoice(String supplierName, DateTime date, String filename) async {
+    final file = File(await getInvoiceImagePath(supplierName, date, filename));
+    if (await file.exists()) await file.delete();
+    final folder = file.parent;
+    if (await folder.exists() && folder.listSync().isEmpty) await folder.delete();
+  }
+
+  /// Moves only this batch's invoice to the folder of its new date.
+  Future<void> moveBatchInvoice(String supplierName, DateTime oldDate, DateTime newDate, String filename) async {
+    final from = File(await getInvoiceImagePath(supplierName, oldDate, filename));
+    if (!await from.exists()) return;
+    final to = File(await getInvoiceImagePath(supplierName, newDate, filename));
+    if (from.path == to.path) return;
+    await to.parent.create(recursive: true);
+    await from.rename(to.path);
+    final oldFolder = from.parent;
+    if (await oldFolder.exists() && oldFolder.listSync().isEmpty) await oldFolder.delete();
   }
 
   /// Delete a batch directory
