@@ -277,7 +277,10 @@ class InventoryController extends GetxController {
       bike.engineNumber = data['engineNumber'] ?? '';
       bike.chassisNumber = data['chassisNumber'] ?? '';
       bike.registrationNumber = data['registrationNumber'];
+      final previousPrice = bike.purchasePrice;
       bike.purchasePrice = data['purchasePrice'] ?? 0.0;
+      // keep the capital funding snapshot in line with the new price
+      _getInvestmentService().rescaleBikeFunding(bike, previousPrice: previousPrice);
       bike.cashSalePrice = data['sellingPrice'] ?? 0.0;
       bike.purchaserName = data['purchaserName'];
       bike.purchaserPhone = data['purchaserPhone'];

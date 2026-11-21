@@ -893,46 +893,35 @@ class NewSaleController extends GetxController {
               : 0; // For cash sales, use 0 as there's no contract
 
         await _isarService.isar.payments.put(payment);
+
+        // F. Revenue for the Investment ledger, in the SAME transaction so a
+        // sale can never exist without its revenue record (or vice versa).
+        final investmentService = Get.isRegistered<InvestmentService>()
+            ? Get.find<InvestmentService>()
+            : Get.put(InvestmentService());
+        if (saleType.value == SaleType.cash) {
+          await investmentService.recordBikeSaleRevenue(
+            bikeId: bike.id,
+            saleAmount: sale.receivedAmount,
+            purchasePrice: bike.purchasePrice,
+            saleId: sale.id,
+            bikeName: '${bike.model} ${bike.brand}',
+            inTransaction: true,
+          );
+        } else if (sale.receivedAmount > 0 && sale.installmentContractId != null) {
+          await investmentService.recordInstallmentPaymentRevenue(
+            contractId: sale.installmentContractId!,
+            amount: sale.receivedAmount,
+            bikeId: bike.id,
+            previousTotalPaid: 0.0,
+            purchasePrice: bike.purchasePrice,
+            description: 'Down Payment — ${bike.model} ${bike.brand}',
+            inTransaction: true,
+          );
+        }
       });
 
       // If we reach here, transaction was successful
-
-      // === INVESTMENT TRACKING: Record revenue from this sale ===
-      if (Get.isRegistered<InvestmentService>()) {
-        try {
-          final investmentService = Get.find<InvestmentService>();
-          final bike = selectedBike.value!;
-
-          if (saleType.value == SaleType.cash) {
-            // Cash sale: record full sale revenue + profit/loss
-            final saleAmount = double.tryParse(
-                    cashAmountController.text.replaceAll(',', '')) ?? 0;
-            await investmentService.recordBikeSaleRevenue(
-              bikeId: bike.id,
-              saleAmount: saleAmount,
-              purchasePrice: bike.purchasePrice,
-              saleId: saleId ?? 0, // Sale ID from transaction
-              bikeName: '${bike.model} ${bike.brand}',
-            );
-          } else if (saleType.value == SaleType.installment) {
-            // Installment sale: record down payment as revenue
-            final dpAmount = double.tryParse(
-                    downPaymentController.text.replaceAll(',', '')) ?? 0;
-            if (dpAmount > 0) {
-              await investmentService.recordInstallmentPaymentRevenue(
-                contractId: installmentContractId ?? 0,
-                amount: dpAmount,
-                bikeId: bike.id,
-                previousTotalPaid: 0.0,
-                purchasePrice: bike.purchasePrice,
-                description: 'Down Payment — ${bike.model} ${bike.brand}',
-              );
-            }
-          }
-        } catch (e) {
-          debugPrint('InvestmentService recording warning: $e');
-        }
-      }
 
       // Refresh sales data and dashboard stats (non-critical, errors won't affect success message)
       try {

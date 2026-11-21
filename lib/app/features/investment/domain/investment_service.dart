@@ -224,6 +224,7 @@ class InvestmentService extends GetxService {
     required double purchasePrice,
     required int saleId,
     String? bikeName,
+    bool inTransaction = false,
   }) async {
     final profit = saleAmount - purchasePrice;
     
@@ -245,10 +246,30 @@ class InvestmentService extends GetxService {
           ? 'Cash Sale Revenue — $bikeName'
           : 'Cash Sale Revenue — Bike #$bikeId';
 
-    await _isar.writeTxn(() async {
+    if (inTransaction) {
       await _isar.investments.put(inv);
-    });
+    } else {
+      await _isar.writeTxn(() async {
+        await _isar.investments.put(inv);
+      });
+    }
     return inv;
+  }
+
+  /// Keeps a bike's funding snapshot in line with an edited purchase price:
+  /// each pool's share is scaled by newPrice / previousPrice.
+  void rescaleBikeFunding(Bike bike, {required double previousPrice}) {
+    final funded = bike.fundedByPersonal + bike.fundedByPartnership +
+        bike.fundedByOther + bike.fundedByLoan;
+    if (funded > 0 && previousPrice > 0 && bike.purchasePrice != previousPrice) {
+      final ratio = bike.purchasePrice / previousPrice;
+      bike
+        ..fundedByPersonal *= ratio
+        ..fundedByPartnership *= ratio
+        ..fundedByOther *= ratio
+        ..fundedByLoan *= ratio
+        ..investmentAmount *= ratio;
+    }
   }
 
   /// Record an installment payment received (down payment or monthly EMI)
@@ -439,7 +460,12 @@ class InvestmentService extends GetxService {
     
     // For bikes, we filter by date too if needed (though bikes might be lifecycle objects)
     // Actually, investment records for bikes are already filtered in allInvestments.
-    final allBikes = await _isar.bikes.where().findAll();
+    // Bike purchases follow the same date range as the investment records
+    final allBikes = (await _isar.bikes.where().findAll()).where((b) {
+      if (start != null && b.dateAdded.isBefore(start)) return false;
+      if (end != null && b.dateAdded.isAfter(end)) return false;
+      return true;
+    }).toList();
 
     final categories = [
       InvestmentCategoryEnum.personalCapital,
