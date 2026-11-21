@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'dart:io';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/features/installments/data/repositories/installment_repository.dart';
 import 'package:isar/isar.dart';
 import 'package:path/path.dart' as p;
 import 'package:file_picker/file_picker.dart';
@@ -303,12 +304,10 @@ class DashboardController extends GetxController {
     try {
       final isar = _isarService.isar;
       final now = DateTime.now();
-      final sevenDaysLater = now.add(const Duration(days: 7));
 
-      final contracts = await isar.installmentContracts
-          .filter()
-          .statusEqualTo(ContractStatusEnum.active)
-          .findAll();
+      // Active, partially paid AND overdue contracts — after the first EMI a
+      // contract is no longer "active", and overdue ones matter most.
+      final contracts = await InstallmentRepository().getUpcomingOrOverdue(7, now: now);
 
       final List<UpcomingInstallment> upcoming = [];
 
@@ -316,8 +315,7 @@ class DashboardController extends GetxController {
         final dueDate = contract.nextDueDate;
         if (dueDate == null) continue;
 
-        // Include overdue + next 7 days
-        if (dueDate.isBefore(sevenDaysLater)) {
+        {
           // Resolve customer name
           final customer = await isar.customers
               .filter()

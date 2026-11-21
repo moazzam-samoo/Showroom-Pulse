@@ -262,11 +262,12 @@ class SalesService {
     // Overdue installments count
     // An installment is overdue if the current date is past the due date
     // We need to calculate the current due date based on contract start and months passed
+    // Overdue = the NEXT unpaid installment's due date has passed (not the
+    // first one, which is in the past for almost every running contract).
     int overdueCount = 0;
     for (var contract in activeContracts) {
-      // Simple check: if first due date has passed and remaining balance > 0
-      if (now.isAfter(contract.firstDueDate) && contract.remainingBalance > 0) {
-        // More sophisticated logic could track individual installment payments
+      final due = contract.nextDueDate;
+      if (due != null && due.isBefore(today) && contract.remainingBalance > 0) {
         overdueCount++;
       }
     }
@@ -344,27 +345,23 @@ class SalesService {
         .count();
   }
 
-  /// Get stock allocation data (new vs pre-owned)
-  /// Note: Currently all bikes are treated as new models since isPreOwned property doesn't exist
+  /// Get stock allocation data (new vs pre-owned) for bikes in stock
   Future<Map<String, dynamic>> getStockAllocation() async {
     final isar = _isarService.isar;
-    final allBikes = await isar.bikes
+    final stock = await isar.bikes
         .filter()
         .statusEqualTo(BikeStatusEnum.available)
         .findAll();
-    
-    // For now, treat all bikes as new models
-    // TODO: Add isPreOwned field to Bike model or use another differentiation
-    int newModels = allBikes.length;
-    int preOwned = 0;
-    
-    final total = newModels + preOwned;
-    
+
+    final preOwned = stock.where((b) => b.condition == BikeConditionEnum.usedBike).length;
+    final newModels = stock.length - preOwned;
+    final total = stock.length;
+
     return {
       'newModelsCount': newModels,
       'preOwnedCount': preOwned,
-      'newModelsPercent': total > 0 ? 100.0 : 0.0, // All are new for now
-      'preOwnedPercent': 0.0,
+      'newModelsPercent': total > 0 ? newModels * 100 / total : 0.0,
+      'preOwnedPercent': total > 0 ? preOwned * 100 / total : 0.0,
     };
   }
 

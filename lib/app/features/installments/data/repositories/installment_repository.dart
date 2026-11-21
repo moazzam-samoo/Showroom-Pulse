@@ -63,6 +63,19 @@ class InstallmentRepository {
         .findAll();
   }
 
+  /// Open contracts (active, partially paid or overdue) whose next
+  /// installment is overdue or due within [days] days.
+  Future<List<InstallmentContract>> getUpcomingOrOverdue(int days, {DateTime? now}) async {
+    now ??= DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final limit = today.add(Duration(days: days + 1));
+    return await _isar.installmentContracts
+        .filter()
+        .nextDueDateLessThan(limit)
+        .group((q) => q.anyOf(_openStatuses, (q, s) => q.statusEqualTo(s)))
+        .findAll();
+  }
+
   /// Get overdue contracts
   Future<List<InstallmentContract>> getOverdueContracts() async {
     final now = DateTime.now();

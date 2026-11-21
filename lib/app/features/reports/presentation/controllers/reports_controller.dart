@@ -66,8 +66,8 @@ class ReportsController extends GetxController {
       // Load data in parallel
       final results = await Future.wait([
         invService.getAvailableBalance(),
-        invService.getTotalWithdrawals(),
-        invService.getTotalProfit(),
+        _repository.getTotalExpenses(month: month, year: year),
+        _repository.getNetProfit(month: month, year: year),
         _repository.getMonthlyProfitTrend(6),
         _repository.getStockDistribution(),
         _repository.getProfitByBrand(month: month, year: year),
@@ -79,9 +79,9 @@ class ReportsController extends GetxController {
         mode == ReportFilterMode.yearly ? _repository.getYearlyRevenueBreakdown(selectedYear.value) : Future.value(<MapEntry<String, double>>[]),
       ]);
 
-      totalRevenue.value = results[0] as double; // Represents Available Cash
-      totalExpenses.value = results[1] as double; // Represents Total Withdrawals
-      netProfit.value = results[2] as double;
+      totalRevenue.value = results[0] as double; // Available Cash (card label)
+      totalExpenses.value = results[1] as double; // Expenses recorded in this period
+      netProfit.value = results[2] as double; // Sales profit - expenses, same period
 
       monthlyProfitData.assignAll(results[3] as List<MapEntry<String, double>>);
       stockDistribution.assignAll(results[4] as Map<String, int>);
