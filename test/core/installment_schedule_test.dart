@@ -94,6 +94,32 @@ void main() {
     });
   });
 
+  group('amountDueBy', () {
+    // first due 31 Jan, EMI 10,000
+    test('one EMI when the next installment is not late', () {
+      expect(InstallmentSchedule.amountDueBy(contract(), DateTime(2026, 1, 20)), 10000);
+    });
+
+    test('adds up every missed installment', () {
+      // Jan, Feb, Mar due by 1 April, nothing paid
+      expect(InstallmentSchedule.amountDueBy(contract(), DateTime(2026, 4, 1)), 30000);
+    });
+
+    test('subtracts what was partly paid', () {
+      // 1.5 EMIs paid, 3 due -> 15,000 owed
+      expect(InstallmentSchedule.amountDueBy(contract(paid: 25000), DateTime(2026, 4, 1)), 15000);
+    });
+
+    test('never more than the remaining balance', () {
+      final c = contract(paid: 125000);
+      expect(InstallmentSchedule.amountDueBy(c, DateTime(2027, 6, 1)), 5000);
+    });
+
+    test('zero for a paid-off contract', () {
+      expect(InstallmentSchedule.amountDueBy(contract(paid: 130000), DateTime(2027)), 0);
+    });
+  });
+
   group('statusFor', () {
     final now = DateTime(2026, 3, 15);
 

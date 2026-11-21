@@ -40,6 +40,24 @@ class InstallmentSchedule {
     return dueDateFor(c.firstDueDate, index);
   }
 
+  /// Amount the customer should pay now: every installment due on or before
+  /// [now] that is still unpaid, or the next EMI when nothing is late.
+  static double amountDueBy(InstallmentContract c, DateTime now) {
+    final remaining = c.totalAmount - c.totalPaid;
+    if (remaining <= _epsilon) return 0;
+    final today = DateTime(now.year, now.month, now.day);
+    var dueSlots = 0;
+    while (dueSlots < c.months &&
+        !dueDateFor(c.firstDueDate, dueSlots).isAfter(today)) {
+      dueSlots++;
+    }
+    final expectedByNow =
+        math.min(c.totalAmount, c.downPayment + c.monthlyEMI * dueSlots);
+    final owedNow = expectedByNow - c.totalPaid;
+    if (owedNow > _epsilon) return math.min(owedNow, remaining);
+    return math.min(c.monthlyEMI, remaining);
+  }
+
   /// Status derived from balance and schedule. Defaulted and already
   /// completed contracts keep their status.
   static ContractStatusEnum statusFor(InstallmentContract c, DateTime now) {

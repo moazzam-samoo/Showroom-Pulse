@@ -5,7 +5,9 @@ class PriceFormatter {
   /// Example: 2500000.0 → "Rs. 25,00,000"
   static String formatPKR(double amount, {bool showDecimal = false}) {
     if (amount < 0) return '-${formatPKR(-amount, showDecimal: showDecimal)}';
-    
+    // Round to whole paisa first so 1500.999 becomes 1501.00, not 1500.100
+    if (showDecimal) amount = (amount * 100).round() / 100;
+
     final intPart = amount.truncate();
     final str = intPart.toString();
     
@@ -54,9 +56,14 @@ class PriceFormatter {
       return '${crores.toStringAsFixed(crores.truncateToDouble() == crores ? 0 : 2)} Cr';
     } else if (amount >= 100000) {
       // Lakhs
-      final lakhs = (amount / 100000).truncate();
+      var lakhs = (amount / 100000).truncate();
       final remainder = amount % 100000;
-      final thousands = (remainder / 1000).round();
+      var thousands = (remainder / 1000).round();
+      if (thousands >= 100) {
+        // e.g. 1,99,600 -> "2 LAC", not "1 LAC 100K"
+        lakhs += 1;
+        thousands = 0;
+      }
       
       if (thousands > 0) {
         return '$lakhs LAC ${thousands}K';
