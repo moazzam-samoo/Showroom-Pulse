@@ -41,7 +41,7 @@ class CheckpointService extends GetxService {
         await dir.create(recursive: true);
       }
 
-      final checkpoints = await getCheckpoints();
+      final checkpoints = await _autoCheckpoints();
       
       bool shouldCreate = false;
       if (checkpoints.isEmpty) {
@@ -56,17 +56,6 @@ class CheckpointService extends GetxService {
       }
 
       if (shouldCreate) {
-        // Change-detection guard: skip if DB size is unchanged
-        final dbDir = Directory(_fileService.databasePath);
-        final dbFile = File(p.join(dbDir.path, 'default.isar'));
-        if (await dbFile.exists() && checkpoints.isNotEmpty) {
-          final currentSize = await dbFile.length();
-          if (currentSize == checkpoints.first.sizeBytes) {
-            debugPrint('CheckpointService: DB unchanged ($currentSize bytes), skipping checkpoint');
-            return;
-          }
-        }
-
         debugPrint('CheckpointService: Creating new auto-checkpoint...');
         final dateStamp = DateFormat('yyyy-MM-dd_HHmm').format(DateTime.now());
         final snapshotPath = p.join(_checkpointDir, 'checkpoint_$dateStamp.isar');
@@ -106,9 +95,15 @@ class CheckpointService extends GetxService {
     return checkpoints;
   }
 
+  /// Weekly auto snapshots only (excludes pre_restore_/pre_rollback_ safety copies).
+  Future<List<CheckpointInfo>> _autoCheckpoints() async =>
+      (await getCheckpoints())
+          .where((c) => p.basename(c.filePath).startsWith('checkpoint_'))
+          .toList();
+
   /// Prune older checkpoints to keep only the most recent [_maxCheckpoints]
   Future<void> _pruneCheckpoints() async {
-    final checkpoints = await getCheckpoints();
+    final checkpoints = await _autoCheckpoints();
     if (checkpoints.length <= _maxCheckpoints) return;
 
     // Remove anything past the max count
@@ -127,10 +122,8 @@ class CheckpointService extends GetxService {
       final sourceFile = File(checkpointPath);
       if (!await sourceFile.exists()) return false;
 
-      // 1. Close Isar
-      debugPrint('CheckpointService: Closing database for restore...');
-      await _isarService.isar.close();
-
+      // The live database stays open: the staged file is applied by
+      // FileService.applyStagedRestore() on the next start.
       // 2. Prepare staging directory
       final stagingDir = Directory(_fileService.stagingPath);
       if (await stagingDir.exists()) {

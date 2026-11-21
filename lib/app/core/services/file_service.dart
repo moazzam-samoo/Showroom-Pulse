@@ -38,6 +38,10 @@ class FileService extends GetxService {
     // Create directory structure
     await _createDirectoryStructure();
 
+    // A checkpoint rollback staged before the last restart is applied here,
+    // before IsarService opens the database.
+    await applyStagedRestore();
+
     return this;
   }
 
@@ -76,6 +80,30 @@ class FileService extends GetxService {
     }
 
     return newRoot;
+  }
+
+  /// Applies a checkpoint staged by CheckpointService.restoreFromCheckpoint.
+  /// Must run before the database is opened.
+  Future<void> applyStagedRestore() async {
+    final staged = File(p.join(stagingPath, 'database', 'default.isar'));
+    if (!await staged.exists()) return;
+    try {
+      await Directory(databasePath).create(recursive: true);
+      final live = File(p.join(databasePath, 'default.isar'));
+      if (await live.exists()) {
+        // keep the replaced DB as a safety copy
+        await Directory(checkpointPath).create(recursive: true);
+        final stamp = DateTime.now().millisecondsSinceEpoch;
+        await live.copy(p.join(checkpointPath, 'pre_rollback_$stamp.isar'));
+      }
+      final lock = File(p.join(databasePath, 'default.isar.lock'));
+      if (await lock.exists()) await lock.delete();
+      await staged.copy(live.path);
+      await Directory(stagingPath).delete(recursive: true);
+      debugPrint('FileService: applied staged checkpoint restore');
+    } catch (e) {
+      debugPrint('FileService: failed to apply staged restore — $e');
+    }
   }
 
   /// Creates the required directory structure if it doesn't exist
