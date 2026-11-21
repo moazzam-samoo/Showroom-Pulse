@@ -33,6 +33,42 @@ class BikeEntry {
   bool isPapersReceived = false;
   DateTime? papersPromisedDate;
 
+  BikeEntry();
+
+  /// Entry for editing an existing bike of a batch.
+  factory BikeEntry.fromBike(Bike bike) => BikeEntry()
+    ..engineNumber = bike.engineNumber
+    ..chassisNumber = bike.chassisNumber
+    ..model = bike.model
+    ..brand = bike.brand
+    ..condition = bike.condition
+    ..registrationNumber = bike.registrationNumber ?? ''
+    ..color = bike.color
+    ..modelYear = bike.modelYear
+    ..purchasePrice = bike.purchasePrice
+    ..isPapersReceived = bike.isDealerPapersCollected
+    ..papersPromisedDate = bike.dealerPapersPromisedDate
+    ..existingBike = bike;
+
+  /// Copies the row into [bike] (used for both new and edited bikes).
+  void applyTo(Bike bike) {
+    bike
+      ..engineNumber = engineNumber.trim()
+      ..chassisNumber = chassisNumber.trim()
+      ..model = model
+      ..brand = brand
+      ..condition = condition
+      ..color = color
+      ..modelYear = modelYear ?? existingBike?.modelYear ?? DateTime.now().year
+      ..purchasePrice = purchasePrice
+      ..registrationNumber =
+          condition == BikeConditionEnum.usedBike ? registrationNumber : null
+      // Papers here are the DEALER's papers (collected from the supplier);
+      // customer papers are tracked at sale time.
+      ..isDealerPapersCollected = isPapersReceived
+      ..dealerPapersPromisedDate = isPapersReceived ? null : papersPromisedDate;
+  }
+
   // Focus Nodes for Keyboard Navigation
   final FocusNode engineFocus = FocusNode();
   final FocusNode chassisFocus = FocusNode();
@@ -177,20 +213,7 @@ class SupplierController extends GetxController {
     final bikes = await batch.bikes.filter().findAll();
     bikeEntries.clear();
     for (var bike in bikes) {
-      final entry = BikeEntry()
-        ..engineNumber = bike.engineNumber
-        ..chassisNumber = bike.chassisNumber
-        ..model = bike.model
-        ..brand = bike.brand
-        ..condition = bike.condition
-        ..registrationNumber = bike.registrationNumber ?? ''
-        ..color = bike.color
-        ..modelYear = bike.modelYear
-        ..purchasePrice = bike.purchasePrice
-        ..isPapersReceived = bike.isCustomerPapersDelivered
-        ..papersPromisedDate = bike.customerPapersPromisedDate
-        ..existingBike = bike; 
-        
+      final entry = BikeEntry.fromBike(bike);
       bikeEntries.add(entry);
     }
     calculateTotal();
@@ -518,20 +541,10 @@ class SupplierController extends GetxController {
       for (var entry in bikeEntries) {
 
         final bike = Bike()
-          ..engineNumber = entry.engineNumber
-          ..chassisNumber = entry.chassisNumber
-          ..model = entry.model
-          ..brand = entry.brand
-          ..condition = entry.condition
-          ..color = entry.color
-          ..modelYear = entry.modelYear ?? DateTime.now().year
-          ..purchasePrice = entry.purchasePrice
-          ..registrationNumber = entry.condition == BikeConditionEnum.usedBike ? entry.registrationNumber : null
-          ..cashSalePrice = 0 
+          ..cashSalePrice = 0
           ..status = BikeStatusEnum.available
-          ..investmentAmount = entry.purchasePrice
-          ..isCustomerPapersDelivered = entry.isPapersReceived
-          ..customerPapersPromisedDate = entry.isPapersReceived ? null : entry.papersPromisedDate;
+          ..investmentAmount = entry.purchasePrice;
+        entry.applyTo(bike);
 
         if (entry.imageFile != null) {
           bike.imageFilename = await _fileService.saveBikeImage(entry.imageFile!, entry.engineNumber);
@@ -598,18 +611,7 @@ class SupplierController extends GetxController {
         }
 
         // Update Fields
-        bike
-          ..engineNumber = entry.engineNumber
-          ..chassisNumber = entry.chassisNumber
-          ..model = entry.model
-          ..brand = entry.brand
-          ..condition = entry.condition
-          ..color = entry.color
-          ..modelYear = entry.modelYear ?? entry.existingBike?.modelYear ?? DateTime.now().year
-          ..purchasePrice = entry.purchasePrice
-          ..registrationNumber = entry.condition == BikeConditionEnum.usedBike ? entry.registrationNumber : null
-          ..isCustomerPapersDelivered = entry.isPapersReceived
-          ..customerPapersPromisedDate = entry.isPapersReceived ? null : entry.papersPromisedDate;
+        entry.applyTo(bike);
           
         // Handle Image Update
         if (entry.imageFile != null) {

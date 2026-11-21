@@ -12,7 +12,6 @@ import 'package:tahir_showroom/app/core/services/isar_service.dart';
 import 'package:tahir_showroom/app/core/utils/installment_calculator.dart';
 import 'package:tahir_showroom/app/features/sales/presentation/controllers/sales_controller.dart';
 import 'package:tahir_showroom/app/features/dashboard/presentation/controllers/dashboard_controller.dart';
-import 'package:tahir_showroom/app/features/inventory/presentation/controllers/inventory_controller.dart';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
 import 'package:tahir_showroom/app/features/investment/presentation/controllers/investment_controller.dart';
 import 'package:tahir_showroom/app/core/services/file_service.dart';
@@ -204,44 +203,43 @@ class NewSaleController extends GetxController {
   // Expansion state for accordion behavior (only one model expanded at a time)
   final expandedModel = RxnString();
 
-  Map<String, List<Bike>> get groupedBikes {
-    final grouped = <String, List<Bike>>{};
-    final displayNames = <String, String>{}; // Track original capitalization
+  /// Search box of the bike picker. Separate from the Inventory screen so
+  /// that filters left on Inventory do not hide stock here.
+  final bikeSearchController = TextEditingController();
+  final bikeSearchQuery = ''.obs;
 
-    // Use InventoryController's filtered bikes for comprehensive search support
-    final invController = Get.find<InventoryController>();
-    final bikesToDisplay = invController.filteredBikes
-        .where((bike) => bike.status == BikeStatusEnum.available)
-        .toList();
-
-    for (var bike in bikesToDisplay) {
-      // Normalize to lowercase for grouping key
-      final normalizedModel = bike.model.toLowerCase().trim();
-
-      // Track the first occurrence's capitalization for display
-      if (!displayNames.containsKey(normalizedModel)) {
-        displayNames[normalizedModel] = bike.model;
-      }
-
-      // Group bikes by normalized model name
-      if (!grouped.containsKey(normalizedModel)) {
-        grouped[normalizedModel] = [];
-      }
-      grouped[normalizedModel]!.add(bike);
-    }
-
-    // Convert back to Map with original capitalization for keys (for UI display)
-    final result = <String, List<Bike>>{};
-    for (var entry in grouped.entries) {
-      final displayName = displayNames[entry.key]!;
-      result[displayName] = entry.value;
-    }
-
-    return result;
+  static List<Bike> filterBikesForSale(List<Bike> bikes, String query) {
+    final q = query.trim().toLowerCase();
+    final available = bikes.where((b) => b.status == BikeStatusEnum.available);
+    if (q.isEmpty) return available.toList();
+    return available.where((b) {
+      return b.model.toLowerCase().contains(q) ||
+          b.brand.toLowerCase().contains(q) ||
+          b.color.toLowerCase().contains(q) ||
+          b.engineNumber.toLowerCase().contains(q) ||
+          b.chassisNumber.toLowerCase().contains(q) ||
+          b.cashSalePrice.toInt().toString().contains(q.replaceAll(',', ''));
+    }).toList();
   }
+
+  /// Groups by maker (case-insensitive); the first spelling seen is the key.
+  static Map<String, List<Bike>> groupByMaker(List<Bike> bikes) {
+    final byKey = <String, List<Bike>>{};
+    final display = <String, String>{};
+    for (final b in bikes) {
+      final key = b.model.toLowerCase().trim();
+      display.putIfAbsent(key, () => b.model);
+      byKey.putIfAbsent(key, () => []).add(b);
+    }
+    return {for (final e in byKey.entries) display[e.key]!: e.value};
+  }
+
+  Map<String, List<Bike>> get groupedBikes =>
+      groupByMaker(filterBikesForSale(availableBikes, bikeSearchQuery.value));
 
   @override
   void onClose() {
+    bikeSearchController.dispose();
     searchBikeFocus.dispose();
     searchCustomerFocus.dispose();
     customerNameFocus.dispose();
@@ -332,7 +330,7 @@ class NewSaleController extends GetxController {
     formNavigationManager.registerField(
       focusNode: searchBikeFocus,
       isFilled: () =>
-          Get.find<InventoryController>().searchController.text.isNotEmpty ||
+          bikeSearchController.text.isNotEmpty ||
           selectedBike.value != null,
       order: 10,
     );
