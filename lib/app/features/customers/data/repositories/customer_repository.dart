@@ -7,6 +7,7 @@ import 'package:tahir_showroom/app/data/models/bike.dart';
 import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/payment.dart';
 import 'package:tahir_showroom/app/data/models/witness.dart';
+import 'package:tahir_showroom/app/features/sales/domain/sale_reversal.dart';
 
 /// Data class for customer with aggregated transaction data
 class CustomerWithTransactions {
@@ -378,39 +379,14 @@ class CustomerRepository {
     });
   }
 
-  /// Delete customer and ALL associated transaction history
+  /// Delete customer and ALL associated transaction history. Each sale is
+  /// fully reversed (bike freed, contract/payments/witnesses/revenue removed).
   Future<void> deleteCustomerWithHistory(int customerId) async {
     await _isar.writeTxn(() async {
-      // 1. Get all sales for this customer
       final sales = await _isar.sales.filter().customerIdEqualTo(customerId).findAll();
-      
       for (final sale in sales) {
-        // 2. Handle installments data
-        if (sale.saleType == SaleType.installment && sale.installmentContractId != null) {
-          // Delete all payments for this contract
-          await _isar.payments.filter()
-              .contractIdEqualTo(sale.installmentContractId!)
-              .deleteAll();
-          
-          // Delete the contract itself
-          await _isar.installmentContracts.delete(sale.installmentContractId!);
-          
-          // Delete witnesses linked to contract
-          await _isar.witness.filter()
-              .contractIdEqualTo(sale.installmentContractId!)
-              .deleteAll();
-        } else {
-          // 3. Handle cash sale witnesses (negated IDs)
-          await _isar.witness.filter()
-              .contractIdEqualTo(-sale.id)
-              .deleteAll();
-        }
+        await reverseSaleInTxn(_isar, sale);
       }
-
-      // 4. Delete all sales records
-      await _isar.sales.filter().customerIdEqualTo(customerId).deleteAll();
-
-      // 5. Delete the customer record
       await _isar.customers.delete(customerId);
     });
   }

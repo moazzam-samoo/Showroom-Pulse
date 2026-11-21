@@ -312,7 +312,10 @@ class _InventoryViewState extends State<InventoryView> {
               onEdit: bike.status != BikeStatusEnum.sold 
                   ? () => _editBike(context, bike) 
                   : null,
-              onDelete: () => _deleteBike(context, controller, bike),
+              // Sold bikes can only be removed by deleting their sale
+              onDelete: bike.status == BikeStatusEnum.available
+                  ? () => _deleteBike(context, controller, bike)
+                  : null,
             );
           },
         ),

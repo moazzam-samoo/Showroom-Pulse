@@ -61,9 +61,14 @@ class InventoryService {
     });
   }
 
-  /// Delete a bike
+  /// Delete a bike. Only bikes still in stock can be deleted; a sold bike
+  /// must have its sale deleted first (which frees it).
   Future<void> deleteBike(Id id) async {
     final isar = _isarService.isar;
+    final bike = await isar.bikes.get(id);
+    if (bike != null && bike.status != BikeStatusEnum.available) {
+      throw StateError('This bike has been sold. Delete the sale first.');
+    }
     await isar.writeTxn(() async {
       await isar.bikes.delete(id);
     });

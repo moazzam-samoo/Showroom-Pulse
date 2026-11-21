@@ -464,6 +464,13 @@ class InventoryController extends GetxController {
 
   /// Delete a bike
   Future<void> deleteBike(Bike bike) async {
+    if (bike.status != BikeStatusEnum.available) {
+      AppNotificationDialog.showError(
+        title: 'Cannot Delete',
+        message: 'This bike has already been sold. Delete its sale first (Sales screen), then delete the bike.',
+      );
+      return;
+    }
     try {
       // 1. Handle Investment Refund
       double refundedAmount = 0;

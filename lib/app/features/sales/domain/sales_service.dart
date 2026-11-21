@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/features/sales/domain/sale_reversal.dart';
 import 'package:isar/isar.dart';
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
 import 'package:tahir_showroom/app/core/services/file_service.dart';
@@ -412,50 +414,11 @@ class SalesService {
       return await isar.writeTxn(() async {
         final sale = await isar.sales.get(saleId);
         if (sale == null) return false;
-
-        final bikeId = sale.bikeId;
-        final installmentContractId = sale.installmentContractId;
-
-        // 1. Revert bike status to available
-        final bike = await isar.bikes.get(bikeId);
-        if (bike != null) {
-          bike.status = BikeStatusEnum.available;
-          await isar.bikes.put(bike);
-        }
-
-        // 2. Delete associated witnesses and payments
-        if (sale.saleType == SaleType.installment && installmentContractId != null) {
-          // Delete witnesses for this contract
-          await isar.witness.filter().contractIdEqualTo(installmentContractId).deleteAll();
-          
-          // Delete payments tied to this contract
-          await isar.payments.filter().contractIdEqualTo(installmentContractId).deleteAll();
-
-          // 3. Delete installment contract
-          await isar.installmentContracts.delete(installmentContractId);
-        } else {
-          // Delete witnesses for cash sales (contractId = -saleId)
-          await isar.witness.filter().contractIdEqualTo(-sale.id).deleteAll();
-        }
-
-        // 4. Delete investment records associated with this sale
-        // We look for investments that mention this sale ID or the bike's chassis number
-        final chassisNumber = bike?.chassisNumber ?? '___NON_EXISTENT___';
-        await isar.investments.filter()
-          .descriptionContains("Sale ID: ${sale.id}")
-          .or()
-          .descriptionContains(chassisNumber)
-          .and()
-          .typeEqualTo(InvestmentTypeEnum.bikeSale)
-          .deleteAll();
-
-        // 5. Delete the sale record itself
-        await isar.sales.delete(sale.id);
-        
+        await reverseSaleInTxn(isar, sale);
         return true;
       });
     } catch (e) {
-      print('Error during cascading sale deletion: $e');
+      debugPrint('Error during cascading sale deletion: $e');
       return false;
     }
   }

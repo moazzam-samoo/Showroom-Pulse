@@ -208,9 +208,13 @@ class SupplierController extends GetxController {
   }
 
   Future<void> deleteSupplier(Supplier supplier) async {
-    await _supplierService.deleteSupplier(supplier);
-    selectedSupplier.value = null; // Clear selection
-    await loadSuppliers();
+    try {
+      await _supplierService.deleteSupplier(supplier);
+      selectedSupplier.value = null; // Clear selection
+      await loadSuppliers();
+    } on StateError catch (e) {
+      AppNotificationDialog.showError(title: 'Cannot Delete', message: e.message);
+    }
   }
 
   Future<void> deleteSupplierOnly(Supplier supplier) async {
@@ -226,9 +230,13 @@ class SupplierController extends GetxController {
   }
 
   Future<void> deleteBatch(PurchaseBatch batch) async {
-    await _supplierService.deletePurchaseBatch(batch);
-    await loadSuppliers();
-    _refreshSelectedSupplier();
+    try {
+      await _supplierService.deletePurchaseBatch(batch);
+      await loadSuppliers();
+      _refreshSelectedSupplier();
+    } on StateError catch (e) {
+      AppNotificationDialog.showError(title: 'Cannot Delete', message: e.message);
+    }
   }
   
   // --- Image Pickers for New Supplier ---

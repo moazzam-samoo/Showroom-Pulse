@@ -73,6 +73,10 @@ class SupplierService extends GetxService {
     // Load all batches
     await supplier.batches.load();
     final batches = supplier.batches.toList();
+    for (final batch in batches) {
+      await batch.bikes.load();
+      _ensureAllInStock(batch.bikes.toList());
+    }
     
     for (var batch in batches) {
       await deletePurchaseBatch(batch); // Reuse logic (deletes bikes + batch folder + record)
@@ -196,6 +200,9 @@ class SupplierService extends GetxService {
   }
 
   Future<void> deletePurchaseBatch(PurchaseBatch batch) async {
+    await batch.bikes.load();
+    _ensureAllInStock(batch.bikes.toList());
+
     // 1. Delete Folder
     if (batch.supplier.value != null) {
       await _fileService.deleteBatchDirectory(batch.supplier.value!.name, batch.purchaseDate);
@@ -214,6 +221,7 @@ class SupplierService extends GetxService {
     // Load them explicitly first.
     await batch.bikes.load();
     final bikesToDelete = batch.bikes.toList();
+    _ensureAllInStock(bikesToDelete);
     final bikeIdsToDelete = bikesToDelete.map((b) => b.id).toList();
 
     await _isar.writeTxn(() async {
@@ -258,6 +266,14 @@ class SupplierService extends GetxService {
       batch.billImageFilename = await _fileService.saveInvoiceImage(newBillImage, newSupplierName, batchId);
     }
 
+    // Bikes removed from the batch must still be in stock
+    final removed = <Bike>[];
+    for (final id in deletedBikeIds) {
+      final b = await _isar.bikes.get(id);
+      if (b != null) removed.add(b);
+    }
+    _ensureAllInStock(removed);
+
     // 3. Database Updates
     await _isar.writeTxn(() async {
       batch.purchaseDate = newDate;
@@ -278,5 +294,15 @@ class SupplierService extends GetxService {
         await bike.batch.save();
       }
     });
+  }
+
+  /// Throws if any bike has already been sold; deleting it would orphan the
+  /// sale, its installment contract and its revenue records.
+  void _ensureAllInStock(List<Bike> bikes) {
+    final sold = bikes.where((b) => b.status != BikeStatusEnum.available).toList();
+    if (sold.isNotEmpty) {
+      final list = sold.map((b) => '${b.model} ${b.brand} (${b.engineNumber})').join(', ');
+      throw StateError('These bikes are already sold and cannot be deleted: $list. Delete their sales first.');
+    }
   }
 }
