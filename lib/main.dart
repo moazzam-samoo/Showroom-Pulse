@@ -121,7 +121,7 @@ class _LicenseGateAppState extends State<LicenseGateApp>
     if (state != AppLifecycleState.resumed) return;
     final last = _lastRecheckAt;
     if (last != null &&
-        DateTime.now().difference(last) < const Duration(seconds: 10)) {
+        DateTime.now().difference(last) < DeviceLicense.recheckInterval) {
       return;
     }
     _checkLicense();
