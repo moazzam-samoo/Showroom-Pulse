@@ -57,7 +57,7 @@ class BackupService {
 
       // 2. Export all data as JSON
       onProgress?.call('Serializing data...');
-      final data = await _exportDataAsJson();
+      final data = await exportDataAsJson();
       final dataJsonString = const JsonEncoder.withIndent('  ').convert(data);
       final dataFile = File(p.join(stagingDir.path, 'data.json'));
       await dataFile.writeAsString(dataJsonString);
@@ -224,6 +224,7 @@ class BackupService {
     Archive archive, {
     Function(String)? onProgress,
   }) async {
+    final validateDir = Directory(p.join(_fileService.rootPath, 'RestoreValidate'));
     try {
       // 1. Parse data.json
       onProgress?.call('Parsing data...');
@@ -232,33 +233,88 @@ class BackupService {
         utf8.decode(dataFile.content as List<int>),
       ) as Map<String, dynamic>;
 
-      // 2. Close Isar and clear database
-      onProgress?.call('Closing database...');
-      await _isarService.isar.close(deleteFromDisk: true);
+      // 2. Build the new database in a separate folder. Any bad record fails
+      //    here, while the live database is still untouched.
+      onProgress?.call('Validating records...');
+      await _clearDirectory(validateDir.path);
+      final tmpIsar = await _openIsarAt(validateDir.path);
+      try {
+        await deserializeAllData(dataJson, target: tmpIsar);
+      } finally {
+        await tmpIsar.close();
+      }
 
-      await _clearDirectory(_fileService.databasePath);
-
-      // 3. Clear and restore media
-      onProgress?.call('Restoring media files...');
-      await _clearDirectory(_fileService.mediaPath);
-      await _extractMedia(archive);
-
-      // 4. Open fresh Isar
-      onProgress?.call('Opening fresh database...');
-      await _reopenIsar();
-
-      // 5. Deserialize all data into Isar
-      onProgress?.call('Restoring records...');
-      await _deserializeAllData(dataJson);
+      // 3. Swap the validated database + media into place.
+      final newDbFile = File(p.join(validateDir.path, '$_validateDbName.isar'));
+      await _swapInRestore(archive, newDbFile, onProgress: onProgress);
 
       debugPrint('BackupService: V2 import completed successfully');
       return true;
     } catch (e) {
       debugPrint('BackupService: V2 import failed — $e');
+      await _ensureLiveIsarOpen();
+      return false;
+    } finally {
+      try {
+        if (await validateDir.exists()) await validateDir.delete(recursive: true);
+      } catch (_) {}
+    }
+  }
+
+  /// Replaces the live database file with [newDbFile] and the Media folder
+  /// with the archive's media. Media is extracted to a side folder first and
+  /// a pre-restore snapshot of the live DB is kept in Checkpoints/, so a
+  /// failure part-way rolls back to the previous state.
+  Future<void> _swapInRestore(
+    Archive archive,
+    File newDbFile, {
+    Function(String)? onProgress,
+  }) async {
+    final root = _fileService.rootPath;
+    final mediaNew = p.join(root, 'Media_restore');
+    final mediaOld = p.join(root, 'Media_old');
+
+    onProgress?.call('Extracting media files...');
+    await _clearDirectory(mediaNew);
+    await _extractMedia(archive, mediaNew);
+
+    onProgress?.call('Saving safety snapshot...');
+    await Directory(_fileService.checkpointPath).create(recursive: true);
+    final stamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
+    final snapshot = p.join(_fileService.checkpointPath, 'pre_restore_$stamp.isar');
+    await _isarService.isar.copyToFile(snapshot);
+
+    onProgress?.call('Replacing database...');
+    final liveDb = File(p.join(_fileService.databasePath, 'default.isar'));
+    await _isarService.isar.close();
+    try {
+      await newDbFile.copy(liveDb.path);
+      await _reopenIsar();
+    } catch (e) {
+      await File(snapshot).copy(liveDb.path);
+      await _reopenIsar();
+      rethrow;
+    }
+
+    onProgress?.call('Replacing media files...');
+    final media = Directory(_fileService.mediaPath);
+    if (await Directory(mediaOld).exists()) {
+      await Directory(mediaOld).delete(recursive: true);
+    }
+    if (await media.exists()) await media.rename(mediaOld);
+    await Directory(mediaNew).rename(_fileService.mediaPath);
+    try {
+      await Directory(mediaOld).delete(recursive: true);
+    } catch (_) {}
+  }
+
+  Future<void> _ensureLiveIsarOpen() async {
+    try {
+      if (!_isarService.isar.isOpen) await _reopenIsar();
+    } catch (_) {
       try {
         await _reopenIsar();
       } catch (_) {}
-      return false;
     }
   }
 
@@ -270,45 +326,30 @@ class BackupService {
     Archive archive, {
     Function(String)? onProgress,
   }) async {
+    final validateDir = Directory(p.join(_fileService.rootPath, 'RestoreValidate'));
     try {
-      // 1. Close current Isar
-      onProgress?.call('Closing database...');
-      await _isarService.isar.close(deleteFromDisk: true);
+      // 1. Extract the legacy DB into a side folder and make sure it opens.
+      onProgress?.call('Validating database...');
+      await _clearDirectory(validateDir.path);
+      final dbEntry = archive.findFile('database/default.isar')!;
+      final newDbFile = File(p.join(validateDir.path, '$_validateDbName.isar'));
+      await newDbFile.writeAsBytes(dbEntry.content as List<int>);
+      final tmpIsar = await _openIsarAt(validateDir.path);
+      await tmpIsar.close();
 
-      // 2. Clear database directory
-      onProgress?.call('Clearing old data...');
-      await _clearDirectory(_fileService.databasePath);
-
-      // 3. Clear and restore media
-      onProgress?.call('Restoring media files...');
-      await _clearDirectory(_fileService.mediaPath);
-      await _extractMedia(archive);
-
-      // 4. Extract database file
-      onProgress?.call('Restoring database...');
-      for (final file in archive) {
-        if (file.isFile && file.name.startsWith('database/')) {
-          final relativePath = file.name.substring('database/'.length);
-          final outputPath =
-              p.join(_fileService.databasePath, relativePath);
-          final outputFile = File(outputPath);
-          await outputFile.parent.create(recursive: true);
-          await outputFile.writeAsBytes(file.content as List<int>);
-        }
-      }
-
-      // 5. Re-open Isar
-      onProgress?.call('Restarting database...');
-      await _reopenIsar();
+      // 2. Swap it in.
+      await _swapInRestore(archive, newDbFile, onProgress: onProgress);
 
       debugPrint('BackupService: V1 legacy import completed');
       return true;
     } catch (e) {
       debugPrint('BackupService: V1 import failed — $e');
-      try {
-        await _reopenIsar();
-      } catch (_) {}
+      await _ensureLiveIsarOpen();
       return false;
+    } finally {
+      try {
+        if (await validateDir.exists()) await validateDir.delete(recursive: true);
+      } catch (_) {}
     }
   }
 
@@ -316,7 +357,8 @@ class BackupService {
   //  DATA SERIALIZATION (Export)
   // ═══════════════════════════════════════════════════════════
 
-  Future<Map<String, dynamic>> _exportDataAsJson() async {
+  @visibleForTesting
+  Future<Map<String, dynamic>> exportDataAsJson() async {
     final isar = _isarService.isar;
 
     // Fetch all records
@@ -387,6 +429,10 @@ class BackupService {
         'purchaserCnic': b.purchaserCnic,
         'purchaserCnicFrontFilename': b.purchaserCnicFrontFilename,
         'purchaserCnicBackFilename': b.purchaserCnicBackFilename,
+        'isDealerPapersCollected': b.isDealerPapersCollected,
+        'dealerPapersPromisedDate': b.dealerPapersPromisedDate?.toIso8601String(),
+        'isCustomerPapersDelivered': b.isCustomerPapersDelivered,
+        'customerPapersPromisedDate': b.customerPapersPromisedDate?.toIso8601String(),
       };
 
   Map<String, dynamic> _customerToMap(Customer c) => {
@@ -555,8 +601,11 @@ class BackupService {
   //  DATA DESERIALIZATION (Import V2)
   // ═══════════════════════════════════════════════════════════
 
-  Future<void> _deserializeAllData(Map<String, dynamic> data) async {
-    final isar = _isarService.isar;
+  @visibleForTesting
+  Future<void> deserializeAllData(Map<String, dynamic> data, {Isar? target}) async {
+    final isar = target ?? _isarService.isar;
+
+
 
     // --- Phase A: Import independent collections first ---
 
@@ -687,7 +736,15 @@ class BackupService {
       ..purchaserPhone = m['purchaserPhone'] as String?
       ..purchaserCnic = m['purchaserCnic'] as String?
       ..purchaserCnicFrontFilename = m['purchaserCnicFrontFilename'] as String?
-      ..purchaserCnicBackFilename = m['purchaserCnicBackFilename'] as String?;
+      ..purchaserCnicBackFilename = m['purchaserCnicBackFilename'] as String?
+      ..isDealerPapersCollected = m['isDealerPapersCollected'] as bool? ?? false
+      ..dealerPapersPromisedDate = m['dealerPapersPromisedDate'] != null
+          ? DateTime.parse(m['dealerPapersPromisedDate'] as String)
+          : null
+      ..isCustomerPapersDelivered = m['isCustomerPapersDelivered'] as bool? ?? false
+      ..customerPapersPromisedDate = m['customerPapersPromisedDate'] != null
+          ? DateTime.parse(m['customerPapersPromisedDate'] as String)
+          : null;
     return b;
   }
 
@@ -953,12 +1010,18 @@ class BackupService {
     }
   }
 
-  Future<void> _extractMedia(Archive archive) async {
+  Future<void> _extractMedia(Archive archive, String targetDir) async {
+    final base = p.normalize(p.absolute(targetDir));
     for (final file in archive) {
       if (file.isFile && file.name.startsWith('media/')) {
         final relativePath = file.name.substring('media/'.length);
         if (relativePath.isEmpty) continue;
-        final outputPath = p.join(_fileService.mediaPath, relativePath);
+        final outputPath = p.normalize(p.join(base, relativePath));
+        // Zip-slip guard: never write outside the target folder.
+        if (!p.isWithin(base, outputPath)) {
+          debugPrint('BackupService: skipping unsafe archive entry ${file.name}');
+          continue;
+        }
         final outputFile = File(outputPath);
         await outputFile.parent.create(recursive: true);
         await outputFile.writeAsBytes(file.content as List<int>);
@@ -985,6 +1048,28 @@ class BackupService {
     }
     await Directory(dirPath).create(recursive: true);
   }
+
+  static const _validateDbName = 'restore_validate';
+
+  static const _schemas = [
+    BikeSchema,
+    CustomerSchema,
+    InstallmentContractSchema,
+    PaymentSchema,
+    WitnessSchema,
+    UserSchema,
+    AppSettingsSchema,
+    SupplierSchema,
+    PurchaseBatchSchema,
+    SaleSchema,
+    ExpenseSchema,
+    InvestmentSchema,
+  ];
+
+  /// Opens a throw-away Isar instance in [dir] (different instance name so
+  /// it can coexist with the live 'default' instance).
+  Future<Isar> _openIsarAt(String dir) =>
+      Isar.open(_schemas, directory: dir, name: _validateDbName);
 
   Future<void> _reopenIsar() async {
     final isar = await Isar.open(

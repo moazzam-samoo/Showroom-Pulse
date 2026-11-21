@@ -1,0 +1,129 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:archive/archive.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:isar/isar.dart';
+import 'package:tahir_showroom/app/core/services/backup_service.dart';
+import 'package:tahir_showroom/app/data/models/bike.dart';
+
+import '../helpers/test_env.dart';
+
+void main() {
+  late TestEnv env;
+  late BackupService backup;
+
+  setUp(() async {
+    env = await TestEnv.create();
+    backup = BackupService(env.isarService, env.fileService);
+  });
+
+  tearDown(() => env.dispose());
+
+  Future<void> roundTrip() async {
+    final data = await backup.exportDataAsJson();
+    final json = jsonDecode(jsonEncode(data)) as Map<String, dynamic>;
+    await env.isar.writeTxn(() => env.isar.clear());
+    await backup.deserializeAllData(json);
+  }
+
+  test('round-trip keeps bike paper tracking fields', () async {
+    final bike = await env.addBike();
+    bike
+      ..isDealerPapersCollected = true
+      ..dealerPapersPromisedDate = DateTime(2026, 3, 1)
+      ..isCustomerPapersDelivered = true
+      ..customerPapersPromisedDate = DateTime(2026, 4, 2);
+    await env.isar.writeTxn(() => env.isar.bikes.put(bike));
+
+    await roundTrip();
+
+    final restored = (await env.isar.bikes.where().findAll()).single;
+    expect(restored.isDealerPapersCollected, isTrue);
+    expect(restored.dealerPapersPromisedDate, DateTime(2026, 3, 1));
+    expect(restored.isCustomerPapersDelivered, isTrue);
+    expect(restored.customerPapersPromisedDate, DateTime(2026, 4, 2));
+  });
+
+  Future<String> writeBackupZip(
+    Map<String, dynamic> data, {
+    Map<String, String> extraFiles = const {},
+  }) async {
+    final archive = Archive();
+    void add(String name, List<int> bytes) =>
+        archive.addFile(ArchiveFile(name, bytes.length, bytes));
+    add('manifest.json', utf8.encode(jsonEncode({'formatVersion': 2})));
+    add('data.json', utf8.encode(jsonEncode(data)));
+    extraFiles.forEach((name, content) => add(name, utf8.encode(content)));
+    final path = p.join(env.root.path, 'test_backup.showroompulse');
+    await File(path).writeAsBytes(ZipEncoder().encode(archive)!);
+    return path;
+  }
+
+  test('import of a corrupt backup keeps existing data and media', () async {
+    await env.addBike(engine: 'KEEP-ME', chassis: 'KEEP-CH');
+    final media = File(p.join(env.fileService.bikesMediaPath, 'bike_KEEP-ME.jpg'));
+    await media.writeAsString('img');
+
+    final zip = await writeBackupZip({
+      'bikes': [
+        {'id': 1, 'model': 'Honda'} // engineNumber etc. missing -> cast error
+      ],
+    });
+
+    final ok = await backup.importBackup(zip);
+
+    expect(ok, isFalse);
+    final bikes = await env.isar.bikes.where().findAll();
+    expect(bikes.map((b) => b.engineNumber), ['KEEP-ME']);
+    expect(await media.exists(), isTrue);
+  });
+
+  test('import of a valid backup replaces data and media', () async {
+    await env.addBike(engine: 'OLD', chassis: 'OLD-CH');
+    final data = {
+      'bikes': [
+        {
+          'id': 7, 'engineNumber': 'NEW', 'chassisNumber': 'NEW-CH',
+          'model': 'Suzuki', 'brand': 'GS150', 'color': 'Black',
+          'modelYear': 2025, 'purchasePrice': 1, 'cashSalePrice': 2,
+          'status': 0, 'condition': 0,
+          'dateAdded': DateTime(2026).toIso8601String(),
+        }
+      ],
+    };
+    final zip = await writeBackupZip(data,
+        extraFiles: {'media/Bikes/bike_NEW.jpg': 'new-img'});
+
+    final ok = await backup.importBackup(zip);
+
+    expect(ok, isTrue);
+    final bikes = await env.isar.bikes.where().findAll();
+    expect(bikes.map((b) => b.engineNumber), ['NEW']);
+    final img = File(p.join(env.fileService.bikesMediaPath, 'bike_NEW.jpg'));
+    expect(await img.readAsString(), 'new-img');
+  });
+
+  test('import ignores archive entries that escape the media folder', () async {
+    final name = 'escaped_${DateTime.now().microsecondsSinceEpoch}.txt';
+    final escaped = File(p.normalize(p.join(env.root.path, '..', name)));
+    final zip = await writeBackupZip({'bikes': []},
+        extraFiles: {'media/../../$name': 'pwned'});
+
+    await backup.importBackup(zip);
+
+    final existed = await escaped.exists();
+    if (existed) await escaped.delete();
+    expect(existed, isFalse);
+  });
+
+  test('round-trip keeps core bike fields and ids', () async {
+    final bike = await env.addBike(engine: 'E9', chassis: 'C9', purchase: 90000);
+    await roundTrip();
+    final restored = await env.isar.bikes.get(bike.id);
+    expect(restored, isNotNull);
+    expect(restored!.engineNumber, 'E9');
+    expect(restored.purchasePrice, 90000);
+  });
+}

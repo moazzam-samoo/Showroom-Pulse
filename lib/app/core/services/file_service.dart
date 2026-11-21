@@ -41,6 +41,14 @@ class FileService extends GetxService {
     return this;
   }
 
+  /// Initialize against an explicit root folder (used by tests and tools).
+  Future<FileService> initWithRoot(String rootPath) async {
+    _documentsPath = rootPath;
+    _rootPath = rootPath;
+    await _createDirectoryStructure();
+    return this;
+  }
+
   /// Resolves the app's root data folder, migrating from the legacy
   /// "TahirShowroom" folder name to "ShowroomPulse" on first launch after
   /// the rebrand. The migration is a same-volume directory rename (atomic,
