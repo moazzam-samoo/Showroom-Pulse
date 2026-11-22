@@ -2,13 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'dart:io';
 import 'package:get/get.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tahir_showroom/app/features/settings/presentation/controllers/settings_controller.dart';
 import 'package:tahir_showroom/app/features/installments/data/repositories/installment_repository.dart';
 import 'package:isar/isar.dart';
-import 'package:path/path.dart' as p;
-import 'package:file_picker/file_picker.dart';
 import 'package:tahir_showroom/app/features/sales/domain/sales_service.dart';
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
-import 'package:tahir_showroom/app/core/services/file_service.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
 import 'package:tahir_showroom/app/data/models/app_settings.dart';
 import 'package:tahir_showroom/app/data/models/customer.dart';
@@ -25,6 +24,12 @@ class DashboardController extends GetxController {
 
   // Overdue Papers Dismissal State
   static bool dismissOverduePapers = false;
+  static const _papersDismissKey = 'overdue_papers_dismissed_on';
+
+  static String _todayKey() {
+    final n = DateTime.now();
+    return '${n.year}-${n.month}-${n.day}';
+  }
 
   // Profile Settings
   final ownerName = RxnString();
@@ -73,6 +78,11 @@ class DashboardController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    // Owner name / photo / showroom info live in SettingsController; refresh
+    // the greeting whenever they change there (no second copy to drift).
+    if (Get.isRegistered<SettingsController>()) {
+      ever(Get.find<SettingsController>().settings, (_) => loadProfileSettings());
+    }
     loadAllDashboardData();
   }
 
@@ -220,85 +230,6 @@ class DashboardController extends GetxController {
     }
   }
 
-  /// Upload a new profile picture using file picker
-  /// Returns true on success, false if cancelled or on failure.
-  Future<bool> uploadProfilePicture() async {
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        allowMultiple: false,
-      );
-
-      if (result != null && result.files.single.path != null) {
-        final sourceFile = File(result.files.single.path!);
-        
-        final fileService = Get.find<FileService>();
-        // Ensure profile media directory exists
-        final profileDir = Directory(fileService.profileMediaPath);
-        if (!await profileDir.exists()) {
-          await profileDir.create(recursive: true);
-        }
-
-        // Generate unique filename to avoid caching issues
-        final ext = p.extension(sourceFile.path);
-        final timestamp = DateTime.now().millisecondsSinceEpoch;
-        final newPath = p.join(profileDir.path, 'profile_$timestamp$ext');
-
-        // Delete old picture if it exists
-        if (ownerProfilePicPath.value != null) {
-          final oldFile = File(ownerProfilePicPath.value!);
-          if (await oldFile.exists()) {
-            await oldFile.delete();
-          }
-        }
-
-        // Copy new image
-        await sourceFile.copy(newPath);
-
-        // Update state and DB
-        ownerProfilePicPath.value = newPath;
-        final settingsList = await _isarService.isar.appSettings.where().findAll();
-        if (settingsList.isNotEmpty) {
-          final settings = settingsList.first;
-          await _isarService.isar.writeTxn(() async {
-            settings.ownerProfilePicPath = newPath;
-            await _isarService.isar.appSettings.put(settings);
-          });
-        }
-        return true;
-      }
-      return false;
-    } catch (e) {
-      Get.snackbar('Error', 'Failed to upload profile picture: $e');
-      return false;
-    }
-  }
-
-  /// Remove current profile picture
-  Future<void> removeProfilePicture() async {
-    try {
-      if (ownerProfilePicPath.value != null) {
-        final file = File(ownerProfilePicPath.value!);
-        if (await file.exists()) {
-          await file.delete();
-        }
-        ownerProfilePicPath.value = null;
-
-        // Update DB
-        final settingsList = await _isarService.isar.appSettings.where().findAll();
-        if (settingsList.isNotEmpty) {
-          final settings = settingsList.first;
-          await _isarService.isar.writeTxn(() async {
-            settings.ownerProfilePicPath = null;
-            await _isarService.isar.appSettings.put(settings);
-          });
-        }
-      }
-    } catch (e) {
-      Get.snackbar('Error', 'Failed to remove profile picture: $e');
-    }
-  }
-
   /// Load upcoming installments due in the next 7 days
   Future<void> loadUpcomingInstallments() async {
     try {
@@ -359,6 +290,10 @@ class DashboardController extends GetxController {
   /// Check for overdue vehicle papers and notify
   Future<void> checkOverduePapers() async {
     if (dismissOverduePapers) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getString(_papersDismissKey) == _todayKey()) return;
+    } catch (_) {}
 
     try {
       final isar = _isarService.isar;
@@ -434,6 +369,8 @@ class DashboardController extends GetxController {
             mainButton: TextButton(
               onPressed: () {
                 dismissOverduePapers = true;
+                SharedPreferences.getInstance()
+                    .then((p) => p.setString(_papersDismissKey, _todayKey()));
                 Get.closeAllSnackbars();
               },
               child: const Text("Don't Show Again", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),

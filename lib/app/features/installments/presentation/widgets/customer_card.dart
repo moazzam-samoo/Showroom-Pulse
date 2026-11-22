@@ -85,7 +85,7 @@ class CustomerCard extends StatelessWidget {
                   ),
                 ),
                 // Status Badge
-                StatusBadge(status: data.contract.status),
+                ContractStatusBadge(status: data.contract.status),
               ],
             ),
             const SizedBox(height: AppSpacing.base),

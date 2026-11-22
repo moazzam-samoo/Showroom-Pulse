@@ -80,10 +80,10 @@ class ProgressRing extends StatelessWidget {
 }
 
 /// Status badge for contract status
-class StatusBadge extends StatelessWidget {
+class ContractStatusBadge extends StatelessWidget {
   final ContractStatusEnum status;
 
-  const StatusBadge({super.key, required this.status});
+  const ContractStatusBadge({super.key, required this.status});
 
   @override
   Widget build(BuildContext context) {
