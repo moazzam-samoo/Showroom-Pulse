@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:isar/isar.dart';
 import 'package:get/get.dart';
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
@@ -341,6 +342,39 @@ class CustomerRepository {
     return await _isar.writeTxn(() async {
       return await _isar.customers.put(customer);
     });
+  }
+
+  /// Customer block of the statement PDF.
+  static Map<String, dynamic> statementHeader(CustomerWithTransactions data) => {
+        'fullName': data.customer.fullName,
+        'phoneNumber': data.customer.phoneNumber,
+        'cnicNumber': data.customer.cnicNumber,
+        'address': data.customer.address,
+      };
+
+  /// One row per purchase. For installments "paid" is everything received
+  /// on the contract (down payment + all installments), not just the down
+  /// payment stored on the sale.
+  static List<Map<String, dynamic>> statementRows(CustomerWithTransactions data) {
+    final dateFormat = DateFormat('dd/MM/yyyy');
+    return data.transactions.map((tx) {
+      final contract = tx.contract;
+      final total = tx.isInstallment
+          ? (contract?.totalAmount ?? tx.sale.totalAmount)
+          : tx.sale.totalAmount;
+      final paid = tx.isInstallment
+          ? (contract?.totalPaid ?? tx.sale.receivedAmount)
+          : (tx.sale.receivedAmount > 0 ? tx.sale.receivedAmount : tx.sale.totalAmount);
+      final remaining = total - paid;
+      return <String, dynamic>{
+        'date': dateFormat.format(tx.sale.saleDate),
+        'vehicle': '${tx.bike.model} ${tx.bike.brand}',
+        'type': tx.isInstallment ? 'Installment' : 'Cash',
+        'totalPrice': total,
+        'amountPaid': paid,
+        'amountRemaining': remaining < 0 ? 0.0 : remaining,
+      };
+    }).toList();
   }
 
   /// True if another customer (not [exceptId]) already uses [cnic].

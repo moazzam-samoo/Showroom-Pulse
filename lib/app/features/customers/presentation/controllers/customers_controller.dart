@@ -415,32 +415,8 @@ class CustomersController extends GetxController {
       AppToast.showInfo(title: 'Exporting', message: 'Generating customer statement...');
       final pdfService = Get.find<ReportPdfService>();
 
-      final customerMap = {
-        'fullName': customerData.customer.fullName,
-        'phoneNumber': customerData.customer.phoneNumber,
-        'cnicNumber': customerData.customer.cnicNumber,
-        'address': customerData.customer.address,
-      };
-
-      // Create transactions list mapped
-      final DateFormat dateFormat = DateFormat('dd/MM/yyyy');
-      final txList = customerData.transactions.map((tx) {
-        final date = dateFormat.format(tx.sale.saleDate);
-        final vehicle = tx.bike.model;
-        final type = tx.isInstallment ? 'Installment' : 'Cash';
-        final total = tx.isInstallment ? (tx.contract?.totalAmount ?? tx.sale.totalAmount) : tx.sale.totalAmount;
-        final paid = tx.sale.receivedAmount;
-        final bal = total - paid;
-        
-        return {
-          'date': date,
-          'vehicle': vehicle,
-          'type': type,
-          'totalPrice': total,
-          'amountPaid': paid,
-          'amountRemaining': bal,
-        };
-      }).toList();
+    final customerMap = CustomerRepository.statementHeader(customerData);
+    final txList = CustomerRepository.statementRows(customerData);
 
       final filePath = await pdfService.generateCustomerStatement(
         customerData: customerMap,

@@ -22,7 +22,12 @@ class SalesController extends GetxController {
   final searchController = TextEditingController();
 
   // Options
-  final dateRangeOptions = ['This Month', 'Last Month', 'This Year', 'All Time'];
+  final dateRangeOptions = [
+    'This Month',
+    'Last Month',
+    'This Year',
+    'All Time'
+  ];
   final statusOptions = ['All Status', 'Cash', 'Installment'];
 
   bool get hasActiveFilters =>
@@ -95,10 +100,7 @@ class SalesController extends GetxController {
       final parts = dateStr.split('/');
       if (parts.length == 3) {
         return DateTime(
-          int.parse(parts[2]), 
-          int.parse(parts[1]), 
-          int.parse(parts[0])
-        );
+            int.parse(parts[2]), int.parse(parts[1]), int.parse(parts[0]));
       }
       return DateTime.now();
     } catch (e) {
@@ -115,12 +117,14 @@ class SalesController extends GetxController {
       final range = selectedDateRange.value;
 
       if (range == 'This Month') {
-        if (saleDate.month != now.month || saleDate.year != now.year) return false;
+        if (saleDate.month != now.month || saleDate.year != now.year)
+          return false;
       } else if (range == 'Last Month') {
         final lastMonth = DateTime(now.year, now.month - 1);
-        if (saleDate.month != lastMonth.month || saleDate.year != lastMonth.year) return false;
+        if (saleDate.month != lastMonth.month ||
+            saleDate.year != lastMonth.year) return false;
       } else if (range == 'This Year') {
-         if (saleDate.year != now.year) return false;
+        if (saleDate.year != now.year) return false;
       }
 
       // 2. Status Filter (Dropdown)
@@ -133,24 +137,25 @@ class SalesController extends GetxController {
       if (searchQuery.value.isNotEmpty) {
         final query = searchQuery.value.toLowerCase();
         final queryNoCommas = query.replaceAll(',', '');
-        
+
         // Status Keywords (Sold, Installment)
         if (query == 'sold' && !sale.isCash) return false;
         if (query == 'installment' && sale.isCash) return false;
-        
+
         // Fields Search
-        final matches = 
-          sale.customerName.toLowerCase().contains(query) ||
-          sale.bikeModel.toLowerCase().contains(query) ||
-          sale.bikeColor.toLowerCase().contains(query) ||
-          sale.bikeEngineNumber.toLowerCase().contains(query) ||
-          sale.bikeChassisNumber.toLowerCase().contains(query) ||
-          (sale.bikeBrand?.toLowerCase().contains(query) ?? false) ||
-          sale.customerCnic.contains(query) ||
-          sale.customerContact.contains(query) ||
-          (sale.sellingPrice?.toInt().toString().contains(queryNoCommas) ?? false) ||
-          (sale.bikePrice?.toInt().toString().contains(queryNoCommas) ?? false) ||
-          sale.amountPaid.toInt().toString().contains(queryNoCommas);
+        final matches = sale.customerName.toLowerCase().contains(query) ||
+            sale.bikeModel.toLowerCase().contains(query) ||
+            sale.bikeColor.toLowerCase().contains(query) ||
+            sale.bikeEngineNumber.toLowerCase().contains(query) ||
+            sale.bikeChassisNumber.toLowerCase().contains(query) ||
+            (sale.bikeBrand?.toLowerCase().contains(query) ?? false) ||
+            sale.customerCnic.contains(query) ||
+            sale.customerContact.contains(query) ||
+            (sale.sellingPrice?.toInt().toString().contains(queryNoCommas) ??
+                false) ||
+            (sale.bikePrice?.toInt().toString().contains(queryNoCommas) ??
+                false) ||
+            sale.amountPaid.toInt().toString().contains(queryNoCommas);
 
         if (!matches && query != 'sold' && query != 'installment') return false;
       }
@@ -158,45 +163,54 @@ class SalesController extends GetxController {
       // 4. Customer Papers Filter
       final papersFilter = selectedCustomerPapers.value;
       if (papersFilter != 'All Papers') {
-        if (papersFilter == 'Pending' && sale.isCustomerPapersDelivered) return false;
-        if (papersFilter == 'Delivered' && !sale.isCustomerPapersDelivered) return false;
+        if (papersFilter == 'Pending' && sale.isCustomerPapersDelivered)
+          return false;
+        if (papersFilter == 'Delivered' && !sale.isCustomerPapersDelivered)
+          return false;
       }
 
       return true;
     }).toList();
   }
 
-
-
   Future<void> exportReport() async {
     try {
       final sales = filteredSales;
       if (sales.isEmpty) {
-        AppToast.showInfo(title: 'No Data', message: 'No sales found for the selected filters.');
+        AppToast.showInfo(
+            title: 'No Data',
+            message: 'No sales found for the selected filters.');
         return;
       }
 
-      AppToast.showInfo(title: 'Exporting', message: 'Generating sales report...');
+      AppToast.showInfo(
+          title: 'Exporting', message: 'Generating sales report...');
       final pdfService = Get.find<ReportPdfService>();
 
-      final cashSales = sales.where((s) => s.isCash).map((s) => <String, dynamic>{
-        'customerName': s.customerName,
-        'bikeModel': s.bikeModel,
-        'amountPaid': s.amountPaid,
-        'saleDate': s.saleDate,
-        'sellingPrice': s.sellingPrice ?? s.amountPaid,
-      }).toList();
+      final cashSales = sales
+          .where((s) => s.isCash)
+          .map((s) => <String, dynamic>{
+                'customerName': s.customerName,
+                'bikeModel': s.bikeModel,
+                'amountPaid': s.amountPaid,
+                'saleDate': s.saleDate,
+                'sellingPrice': s.sellingPrice ?? s.amountPaid,
+              })
+          .toList();
 
-      final installmentSales = sales.where((s) => !s.isCash).map((s) => <String, dynamic>{
-        'customerName': s.customerName,
-        'bikeModel': s.bikeModel,
-        'amountPaid': s.amountPaid,
-        'saleDate': s.saleDate,
-        'sellingPrice': s.sellingPrice ?? 0,
-        'monthlyPayment': s.installmentMonthlyPayment ?? 0,
-        'duration': s.installmentDuration ?? 0,
-        'amountRemaining': s.amountRemaining ?? 0,
-      }).toList();
+      final installmentSales = sales
+          .where((s) => !s.isCash)
+          .map((s) => <String, dynamic>{
+                'customerName': s.customerName,
+                'bikeModel': s.bikeModel,
+                'amountPaid': s.amountPaid,
+                'saleDate': s.saleDate,
+                'sellingPrice': s.sellingPrice ?? 0,
+                'monthlyPayment': s.installmentMonthlyPayment ?? 0,
+                'duration': s.installmentDuration ?? 0,
+                'amountRemaining': s.amountRemaining ?? 0,
+              })
+          .toList();
 
       final filePath = await pdfService.generateSalesReport(
         cashSales: cashSales,
@@ -205,63 +219,80 @@ class SalesController extends GetxController {
       );
 
       if (filePath != null) {
-        AppToast.showSuccess(title: 'Success', message: 'Report saved to $filePath');
+        AppToast.showSuccess(
+            title: 'Success', message: 'Report saved to $filePath');
       } else {
-        AppNotificationDialog.showError(title: 'Error', message: 'Failed to generate report');
+        AppNotificationDialog.showError(
+            title: 'Error', message: 'Failed to generate report');
       }
     } catch (e) {
-      AppNotificationDialog.showError(title: 'Error', message: 'Export failed: $e');
+      AppNotificationDialog.showError(
+          title: 'Error', message: 'Export failed: $e');
     }
+  }
+
+  /// Data map the invoice PDF is built from.
+  static Map<String, dynamic> invoiceDataFor(SaleCardData data) {
+    return {
+      'customerName': data.customerName,
+      'customerCnic': data.customerCnic,
+      'customerContact': data.customerContact,
+      'customerAddress': data.customerAddress,
+      'bikeModel': data.bikeModel,
+      'bikeMaker': data.bikeMaker,
+      'bikeYear': data.bikeYear,
+      'bikeColor': data.bikeColor,
+      'bikeChassisNumber': data.bikeChassisNumber,
+      'bikeEngineNumber': data.bikeEngineNumber,
+      'bikeCondition': data.bikeCondition?.name, // 'newBike' or 'usedBike'
+      'bikeRegistrationNumber': data.bikeRegistrationNumber,
+      'isCustomerPapersDelivered': data.isCustomerPapersDelivered,
+      'customerPapersPromisedDate': data.customerPapersPromisedDate,
+      'isCash': data.isCash,
+      'amountPaid': data.amountPaid,
+      'sellingPrice': data.sellingPrice,
+      'amountRemaining': data.amountRemaining,
+      'installmentMonthlyPayment': data.installmentMonthlyPayment,
+      'installmentDuration': data.installmentDuration,
+      'saleDate': data.saleDate,
+      'witnesses': (data.witnesses != null && data.witnesses!.isNotEmpty)
+          ? data.witnesses!
+              .map((w) => {
+                    'fullName': w.fullName,
+                    'cnicNumber': w.cnicNumber,
+                    'phoneNumber': w.phoneNumber,
+                  })
+              .toList()
+          : (data.witnessName != null
+              ? [
+                  {
+                    'fullName': data.witnessName ?? '',
+                    'cnicNumber': data.witnessCnic ?? '',
+                    'phoneNumber': data.witnessPhone ?? '',
+                  }
+                ]
+              : []),
+    };
   }
 
   Future<void> exportSaleInvoice(SaleCardData data) async {
     try {
       AppToast.showInfo(title: 'Exporting', message: 'Generating invoice...');
       final pdfService = Get.find<ReportPdfService>();
-      
-      final saleMap = {
-        'customerName': data.customerName,
-        'customerCnic': data.customerCnic,
-        'customerContact': data.customerContact,
-        'customerAddress': data.customerAddress,
-        'bikeModel': data.bikeModel,
-        'bikeMaker': data.bikeMaker,
-        'bikeYear': data.bikeYear,
-        'bikeColor': data.bikeColor,
-        'bikeChassisNumber': data.bikeChassisNumber,
-        'bikeEngineNumber': data.bikeEngineNumber,
-        'bikeCondition': data.bikeCondition?.name, // 'newBike' or 'usedBike'
-        'bikeRegistrationNumber': data.bikeRegistrationNumber,
-        'isCustomerPapersDelivered': data.isCustomerPapersDelivered,
-        'customerPapersPromisedDate': data.customerPapersPromisedDate,
-        'isCash': data.isCash,
-        'amountPaid': data.amountPaid,
-        'sellingPrice': data.sellingPrice,
-        'amountRemaining': data.amountRemaining,
-        'installmentMonthlyPayment': data.installmentMonthlyPayment,
-        'installmentDuration': data.installmentDuration,
-        'saleDate': data.saleDate,
-        'witnesses': (data.witnesses != null && data.witnesses!.isNotEmpty) 
-          ? data.witnesses!.map((w) => {
-              'fullName': w.fullName,
-              'cnicNumber': w.cnicNumber,
-              'phoneNumber': w.phoneNumber,
-            }).toList() 
-          : (data.witnessName != null ? [{
-              'fullName': data.witnessName ?? '',
-              'cnicNumber': data.witnessCnic ?? '',
-              'phoneNumber': data.witnessPhone ?? '',
-            }] : []),
-      };
+
+      final saleMap = invoiceDataFor(data);
 
       final filePath = await pdfService.generateSaleInvoice(saleData: saleMap);
       if (filePath != null) {
-        AppToast.showSuccess(title: 'Success', message: 'Invoice saved to $filePath');
+        AppToast.showSuccess(
+            title: 'Success', message: 'Invoice saved to $filePath');
       } else {
-        AppNotificationDialog.showError(title: 'Error', message: 'Failed to generate invoice');
+        AppNotificationDialog.showError(
+            title: 'Error', message: 'Failed to generate invoice');
       }
     } catch (e) {
-      AppNotificationDialog.showError(title: 'Error', message: 'Failed during export: $e');
+      AppNotificationDialog.showError(
+          title: 'Error', message: 'Failed during export: $e');
     }
   }
 
@@ -279,7 +310,7 @@ class SalesController extends GetxController {
     try {
       isLoading.value = true;
       final success = await _salesService.deleteSaleWithCascade(saleId);
-      
+
       if (success) {
         AppToast.showSuccess(
           title: 'Deleted',
@@ -302,4 +333,3 @@ class SalesController extends GetxController {
     }
   }
 }
-

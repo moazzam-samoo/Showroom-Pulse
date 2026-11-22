@@ -691,8 +691,6 @@ class NewSaleController extends GetxController {
 
     try {
       // Execute the database transaction
-      int? installmentContractId;
-      int? saleId;
 
       // Copy all photos into Media/ BEFORE the transaction: image
       // compression is slow and must not hold the DB write lock.
@@ -834,11 +832,9 @@ class NewSaleController extends GetxController {
 
           // Link Contract to Sale
           sale.installmentContractId = contract.id;
-          installmentContractId = contract.id;
           await _isarService.isar.sales.put(sale);
         }
 
-        saleId = sale.id;
 
         // D2. Create and Save Witness Records (for both cash and installment sales)
         // For installment sales, use contract ID. For cash sales, use sale ID (as negative to distinguish)

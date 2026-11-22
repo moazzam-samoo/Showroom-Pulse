@@ -196,32 +196,8 @@ class CustomerExportService extends GetxService {
   }
 
   Future<String?> _generateStatementForCustomer(CustomerWithTransactions customerData) async {
-    final customer = customerData.customer;
-    final customerMap = {
-      'fullName': customer.fullName,
-      'phoneNumber': customer.phoneNumber,
-      'cnicNumber': customer.cnicNumber,
-      'address': customer.address,
-    };
-
-    final DateFormat dateFormat = DateFormat('dd/MM/yyyy');
-    final txList = customerData.transactions.map((tx) {
-      final date = dateFormat.format(tx.sale.saleDate);
-      final vehicle = tx.bike.model;
-      final type = tx.isInstallment ? 'Installment' : 'Cash';
-      final total = tx.isInstallment ? (tx.contract?.totalAmount ?? tx.sale.totalAmount) : tx.sale.totalAmount;
-      final paid = tx.sale.receivedAmount;
-      final bal = total - paid;
-      
-      return {
-        'date': date,
-        'vehicle': vehicle,
-        'type': type,
-        'totalPrice': total,
-        'amountPaid': paid,
-        'amountRemaining': bal,
-      };
-    }).toList();
+    final customerMap = CustomerRepository.statementHeader(customerData);
+    final txList = CustomerRepository.statementRows(customerData);
 
     return await _pdfService.generateCustomerStatement(
       customerData: customerMap,
