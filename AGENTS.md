@@ -1,7 +1,7 @@
 # AGENTS.md — Showroom Pulse (tahir_showroom)
 
 Guide for AI agents and developers working in this repo. Read this before changing code.
-Known defects are tracked in [BUG_REPORT.md](BUG_REPORT.md). Check it before you "fix" something, because many odd-looking behaviours are documented there.
+The full audit and fix history is in [docs/audit/BUG_REPORT.md](docs/audit/BUG_REPORT.md). All project docs are indexed in [docs/README.md](docs/README.md).
 
 ---
 
@@ -39,7 +39,7 @@ flutter analyze            # baseline: ~380 issues, mostly deprecated withOpacit
 flutter test               # only test/unit/installment_calculator_test.dart is real
 flutter run -d windows
 ```
-The installer script is `installer/` and `docs/altahir_setup.iss` (Inno Setup).
+The installer is `installer/setup.iss` (Inno Setup) with `installer/vc_redist.x64.exe`.
 
 ## 3. Startup sequence (`lib/main.dart`)
 
@@ -77,6 +77,17 @@ Navigation between modules goes through `core/widgets/sidebar_navigation.dart` u
 ## 5. Folder layout
 
 ```
+README.md, AGENTS.md            the only Markdown files at the root
+pubspec.yaml, analysis_options.yaml, firebase.json
+lib/                            app code (below)
+test/                           core/, features/<feature>/, widgets/, helpers/
+assets/                         logo, icon
+installer/                      setup.iss (Inno Setup) + vc_redist
+windows/                        Flutter Windows runner
+docs/                           audit/, architecture/, design/, features/, project/, plans/ (index: docs/README.md)
+```
+
+```
 lib/
   main.dart                      app entry, license gate, tray, splash, routes
   firebase_options.dart
@@ -86,7 +97,7 @@ lib/
       constants/                      AppColors, AppTypography, AppSpacing, AppRadius, AppShadows, AppAssets
       license/                        device_license.dart, unauthorized_screen.dart
       services/                       file, isar, backup, checkpoint, notification, report_pdf, statement,
-                                      customer_export, theme, walkthrough
+                                      customer_export, pdf_output, media_path_repair, theme, walkthrough
       theme/app_theme.dart            light + dark ThemeData
       utils/                          calculators, input formatters, DataRefresher, FormNavigationManager
       widgets/                        shared UI (see §9)
@@ -104,7 +115,7 @@ The root is `Documents/ShowroomPulse/`. On first launch after the rebrand, the l
 ShowroomPulse/
   Database/default.isar            Isar DB (name: 'default')
   Checkpoints/checkpoint_*.isar    weekly auto snapshots (max 2)
-  RestoreStaging/database/         written by checkpoint restore (see BUG_REPORT C4)
+  RestoreStaging/database/         checkpoint to roll back to; applied by FileService on next start
   Media/
     Bikes/bike_<engine>.jpg, purchaser_cnic_<front|back>_<engine>.jpg
     Customers/<cnic>/profile.jpg, cnic_front.jpg, cnic_back.jpg, Witness/
@@ -113,7 +124,7 @@ ShowroomPulse/
     Profile/profile_<ts>.<ext>     (stored as ABSOLUTE path in AppSettings)
 ```
 Images are compressed to max 1200 px wide, JPEG q75 (`_compressImage`).
-**Convention:** the DB should store **filenames only** and rebuild paths with the `FileService.get*Path` helpers. Several places break this rule (BUG_REPORT C6).
+**Convention:** the DB stores **filenames only**; widgets resolve them with `FileService.bikeMedia()` / `get*Path`. `MediaPathRepair` fixes absolute paths left by older versions on every start.
 
 ## 7. Data model (`lib/app/data/models`)
 
@@ -189,7 +200,7 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 ### inventory
 - `InventoryService` (`domain/`): CRUD with duplicate engine/chassis checks.
 - `InventoryController`: `bikes`, `isLoading`, `errorMessage`, filters `selectedBrand`, `selectedCC`, `selectedStatus` (default **'Available'**), `selectedCondition`, `selectedColor`, `selectedSkin`, `selectedDealerPapers`, `minPrice`, `maxPrice`, and `searchController`. The computed getter is `filteredBikes`.
-  `loadBikes()` also runs a **brand/model swap "migration"** and rewrites image fields to absolute paths **in memory** (BUG_REPORT C6/C12).
+  `loadBikes()` only loads; it does not modify bikes.
 - Widgets: `InventoryView`, `BikeCard`, `BikeFilterBar`, `AddBikeDialog` (single bike, with optional capital use), `EditBikeDialog`, `BikeDetailDialog`.
 
 ### sales
@@ -260,9 +271,9 @@ flutter test test/features/<x>    # one feature
 2. **Isar transactions**: keep file I/O and network calls out of `writeTxn`. Do not fire un-awaited reads (`loadInvestmentData()`) from inside a txn.
 3. **Do not persist absolute paths.** Store the filename and resolve it with `FileService`. Never `put()` an object whose image fields were rewritten for display.
 4. **Isar filter precedence**: wrap `or()` chains in `.group(...)` when they are combined with other conditions.
-5. Any delete must cascade consistently across Sale → Contract → Payments → Witnesses → Investments → Bike status. Today every delete path does this differently (BUG_REPORT C10/C11/H9).
+5. Undo a sale only through `reverseSaleInTxn` (frees the bike, removes contract/payments/witnesses/revenue). Sold bikes cannot be deleted directly.
 6. Controllers are often created ad hoc with `Get.put` inside views or `build()` methods. Check `Get.isRegistered` before you assume a controller exists.
 7. UI text is English. Currency is shown as `Rs` with lakh grouping (`PriceFormatter.formatPKR`).
 8. Firebase config is in `lib/firebase_options.dart`. Licensing needs Firestore doc `allowed_devices/<MOTHERBOARD-UUID>` with `active: true`.
 9. Files end with `// Authored by: Moazzam Samoo`. Keep that footer.
-10. Planning docs: `docs/`, `PROJECT_LOG.md`, `FUTURE_FEATURES.md`, `Senior_Architecture_Review.md`, `implementation_plan.md`.
+10. Project docs live in `docs/` (see `docs/README.md`). Keep only `README.md` and `AGENTS.md` at the repo root.

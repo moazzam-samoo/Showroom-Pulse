@@ -1,0 +1,45 @@
+# Showroom Pulse: Documentation
+
+The app's code is in `lib/` and its tests are in `test/`. Start with [`../README.md`](../README.md) for an overview, and read [`../AGENTS.md`](../AGENTS.md) for the developer and agent guide.
+
+| Folder | What is inside |
+|---|---|
+| [`audit/`](audit/) | Code audit and bug-fix history |
+| [`architecture/`](architecture/) | How the system is built |
+| [`design/`](design/) | UI design rules |
+| [`features/`](features/) | What the app does now and what is planned |
+| [`project/`](project/) | Progress log and task tracker |
+| [`plans/`](plans/) | Design notes for specific changes (most are already implemented) |
+
+## Files
+
+**audit/**
+- [BUG_REPORT.md](audit/BUG_REPORT.md): full code audit (56 bugs), how each was fixed, and the commit for each fix
+
+**architecture/**
+- [SOFTWARE_ANALYSIS.md](architecture/SOFTWARE_ANALYSIS.md): complete software analysis (tech stack, modules, data flow)
+- [ARCHITECTURE_REVIEW.md](architecture/ARCHITECTURE_REVIEW.md): senior engineering architecture and workflow review
+- [MASTER_IMPLEMENTATION_PLAN.md](architecture/MASTER_IMPLEMENTATION_PLAN.md): master technical documentation (v3.0)
+
+**design/**
+- [DESIGN_SYSTEM.md](design/DESIGN_SYSTEM.md): design identity lock (colors, typography, components); read it before UI work
+
+**features/**
+- [CURRENT_FEATURES.md](features/CURRENT_FEATURES.md): what the app can do today
+- [FUTURE_FEATURES.md](features/FUTURE_FEATURES.md): roadmap
+
+**project/**
+- [PROJECT_LOG.md](project/PROJECT_LOG.md): phase-by-phase commit log
+- [TASK_TRACKER.md](project/TASK_TRACKER.md): task checklist per phase
+
+**plans/**
+- [dynamic-device-licensing.md](plans/dynamic-device-licensing.md): Firestore device licensing
+- [export-size-analysis.md](plans/export-size-analysis.md) and [export-storage-fix.md](plans/export-storage-fix.md): why backups were 400+ MB, and the fix
+- [settings-refinements.md](plans/settings-refinements.md): profile and settings changes
+- [auto-comma-formatting.md](plans/auto-comma-formatting.md): thousands separators on money inputs
+
+## Where to put a new document
+
+- An audit or a review goes in `audit/`.
+- A plan for a change goes in `plans/`, named in kebab-case (for example `invoice-redesign.md`).
+- Do not add Markdown files to the repo root. Only `README.md` and `AGENTS.md` belong there.

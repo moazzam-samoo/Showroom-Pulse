@@ -74,3 +74,8 @@ download_firebase.py
 
 # Claude Code local skills
 .claude/skills/
+
+# Node / logs (not part of the Flutter app)
+node_modules/
+package-lock.json
+firebase-debug.log

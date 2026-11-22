@@ -135,7 +135,7 @@ This software handles sensitive financial and customer metadata.
 
 ## 🚀 Future Roadmap (V2.0 & Beyond)
 
-We are actively planning the next evolution of the Showroom Pulse ERP to move beyond offline operations and integrate cutting-edge technology. For detailed plans, see our [FUTURE_FEATURES.md](FUTURE_FEATURES.md) file. Upcoming highlights include:
+We are actively planning the next evolution of the Showroom Pulse ERP to move beyond offline operations and integrate cutting-edge technology. For detailed plans, see our [FUTURE_FEATURES.md](docs/features/FUTURE_FEATURES.md) file. Upcoming highlights include:
 - **Platform Expansion**: Transitioning to a real-time cloud database to support a fully synchronized Android App and Web Dashboard.
 - **AI Integrations**: Predictive stock management based on historical sales and voice-controlled data entry.
 - **Automation**: Digital biometric signatures and AI-powered document scanning (OCR) for customer CNICs.
