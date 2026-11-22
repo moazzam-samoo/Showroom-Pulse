@@ -118,6 +118,24 @@ void main() {
     expect(existed, isFalse);
   });
 
+  test('exportBackupTo writes a backup that importBackup restores', () async {
+    await env.addBike(engine: 'EXPORTED', chassis: 'X1');
+    final img = File(p.join(env.fileService.bikesMediaPath, 'bike_EXPORTED.jpg'));
+    await img.writeAsString('photo');
+    final out = p.join(env.root.path, 'out', 'b.showroompulse');
+
+    final path = await backup.exportBackupTo(out);
+    expect(path, out);
+
+    // wipe and restore
+    await env.isar.writeTxn(() => env.isar.clear());
+    await img.delete();
+    expect(await backup.importBackup(out), isTrue);
+
+    expect((await env.isar.bikes.where().findAll()).single.engineNumber, 'EXPORTED');
+    expect(await img.readAsString(), 'photo');
+  });
+
   test('round-trip keeps core bike fields and ids', () async {
     final bike = await env.addBike(engine: 'E9', chassis: 'C9', purchase: 90000);
     await roundTrip();

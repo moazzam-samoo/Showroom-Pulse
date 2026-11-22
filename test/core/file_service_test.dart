@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
 import '../helpers/test_env.dart';
@@ -59,6 +60,33 @@ void main() {
       );
       final other = File(env.fileService.getCustomerProfileImagePath('profile.jpg', '22222-2222222-2'));
       expect(await other.readAsString(), 'b.jpg');
+    });
+  });
+
+  group('compressHistoricalMedia', () {
+    test('leaves PNG logos and small JPEGs untouched', () async {
+      final logo = File(p.join(env.fileService.mediaPath, 'Settings', 'logo_1.png'));
+      await logo.create(recursive: true);
+      await logo.writeAsBytes(img.encodePng(img.Image(width: 50, height: 50)));
+      final small = File(p.join(env.fileService.bikesMediaPath, 'bike_S.jpg'));
+      await small.writeAsBytes(img.encodeJpg(img.Image(width: 400, height: 300)));
+      final logoBytes = await logo.readAsBytes();
+      final smallBytes = await small.readAsBytes();
+
+      await env.fileService.compressHistoricalMedia();
+
+      expect(await logo.readAsBytes(), logoBytes);
+      expect(await small.readAsBytes(), smallBytes);
+    });
+
+    test('shrinks oversized photos to 1200px wide', () async {
+      final big = File(p.join(env.fileService.bikesMediaPath, 'bike_B.jpg'));
+      await big.writeAsBytes(img.encodeJpg(img.Image(width: 2400, height: 1600)));
+
+      await env.fileService.compressHistoricalMedia();
+
+      final decoded = img.decodeImage(await big.readAsBytes())!;
+      expect(decoded.width, 1200);
     });
   });
 

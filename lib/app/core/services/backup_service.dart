@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:archive/archive.dart';
+import 'package:archive/archive_io.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:isar/isar.dart';
 
@@ -43,99 +43,75 @@ class BackupService {
   //  EXPORT (V2 — JSON-based)
   // ═══════════════════════════════════════════════════════════
 
-  Future<String?> exportBackup({Function(String)? onProgress}) async {
+  /// Writes a backup ZIP straight to [path]. Files are streamed into the
+  /// archive one by one, so large Media folders are never held in memory.
+  Future<String?> exportBackupTo(String path, {Function(String)? onProgress}) async {
+    final stagingDir = Directory(p.join(_fileService.rootPath, 'BackupStaging'));
     try {
       onProgress?.call('Preparing backup...');
-
-      // 1. Create temp staging directory
-      final tempDir = await getTemporaryDirectory();
-      final stagingDir = Directory(p.join(tempDir.path, 'tahir_backup_staging'));
-      if (await stagingDir.exists()) {
-        await stagingDir.delete(recursive: true);
-      }
+      if (await stagingDir.exists()) await stagingDir.delete(recursive: true);
       await stagingDir.create(recursive: true);
 
-      // 2. Export all data as JSON
       onProgress?.call('Serializing data...');
-      final data = await exportDataAsJson();
-      final dataJsonString = const JsonEncoder.withIndent('  ').convert(data);
       final dataFile = File(p.join(stagingDir.path, 'data.json'));
-      await dataFile.writeAsString(dataJsonString);
+      await dataFile.writeAsString(
+        const JsonEncoder.withIndent('  ').convert(await exportDataAsJson()),
+      );
 
-      // 3. Build manifest
       onProgress?.call('Gathering statistics...');
-      final manifest = await _buildManifest();
       final manifestFile = File(p.join(stagingDir.path, 'manifest.json'));
       await manifestFile.writeAsString(
-        const JsonEncoder.withIndent('  ').convert(manifest),
+        const JsonEncoder.withIndent('  ').convert(await _buildManifest()),
       );
 
-      // 4. Build ZIP archive
       onProgress?.call('Creating backup archive...');
-      final archive = Archive();
+      await File(path).parent.create(recursive: true);
+      final encoder = ZipFileEncoder()..create(path);
+      try {
+        await encoder.addFile(manifestFile, 'manifest.json');
+        await encoder.addFile(dataFile, 'data.json');
 
-      // Add manifest
-      final manifestBytes = await manifestFile.readAsBytes();
-      archive.addFile(
-        ArchiveFile('manifest.json', manifestBytes.length, manifestBytes),
-      );
-
-      // Add data.json
-      final dataBytes = await dataFile.readAsBytes();
-      archive.addFile(
-        ArchiveFile('data.json', dataBytes.length, dataBytes),
-      );
-
-      // Add media files (if any exist)
-      onProgress?.call('Adding media files...');
-      final mediaDir = Directory(_fileService.mediaPath);
-      if (await mediaDir.exists()) {
-        await _addDirectoryToArchive(archive, mediaDir, 'media');
+        onProgress?.call('Adding media files...');
+        final mediaDir = Directory(_fileService.mediaPath);
+        if (await mediaDir.exists()) {
+          await for (final entity in mediaDir.list(recursive: true)) {
+            if (entity is File) {
+              final rel = p.relative(entity.path, from: mediaDir.path).replaceAll(r'\', '/');
+              await encoder.addFile(entity, 'media/$rel');
+            }
+          }
+        }
+      } finally {
+        await encoder.close();
       }
 
-      // 5. Encode ZIP
-      onProgress?.call('Compressing...');
-      final zipData = ZipEncoder().encode(archive);
-      if (zipData == null) {
-        debugPrint('BackupService: ZIP encoding returned null');
-        return null;
-      }
-
-      // 6. Let user pick save location
-      final dateStamp = DateFormat('yyyy-MM-dd_HHmm').format(DateTime.now());
-      final defaultFileName = 'ShowroomPulse_Backup_$dateStamp.showroompulse';
-
-      final savePath = await FilePicker.platform.saveFile(
-        dialogTitle: 'Save Backup File',
-        fileName: defaultFileName,
-        type: FileType.custom,
-        allowedExtensions: ['showroompulse'],
-      );
-
-      if (savePath == null) {
-        debugPrint('BackupService: User cancelled save dialog');
-        return null;
-      }
-
-      // 7. Write to chosen location
-      onProgress?.call('Saving backup...');
-      final outputFile = File(savePath);
-      await outputFile.writeAsBytes(zipData);
-
-      // 8. Cleanup staging
-      await stagingDir.delete(recursive: true);
-
-      final fileSizeMB = (await outputFile.length()) / (1024 * 1024);
-      debugPrint(
-        'BackupService: V2 backup saved to $savePath '
-        '(${fileSizeMB.toStringAsFixed(2)} MB)',
-      );
-
-      return savePath;
+      final fileSizeMB = (await File(path).length()) / (1024 * 1024);
+      debugPrint('BackupService: backup saved to $path (${fileSizeMB.toStringAsFixed(2)} MB)');
+      return path;
     } catch (e) {
       debugPrint('BackupService: Export failed — $e');
       return null;
+    } finally {
+      try {
+        if (await stagingDir.exists()) await stagingDir.delete(recursive: true);
+      } catch (_) {}
     }
+  }
+
+  /// Asks where to save first, then writes the backup there.
+  Future<String?> exportBackup({Function(String)? onProgress}) async {
+    final dateStamp = DateFormat('yyyy-MM-dd_HHmm').format(DateTime.now());
+    final savePath = await FilePicker.platform.saveFile(
+      dialogTitle: 'Save Backup File',
+      fileName: 'ShowroomPulse_Backup_$dateStamp.showroompulse',
+      type: FileType.custom,
+      allowedExtensions: ['showroompulse'],
+    );
+    if (savePath == null) {
+      debugPrint('BackupService: User cancelled save dialog');
+      return null;
+    }
+    return exportBackupTo(savePath, onProgress: onProgress);
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -991,23 +967,6 @@ class BackupService {
         'users': await isar.users.count(),
       },
     };
-  }
-
-  Future<void> _addDirectoryToArchive(
-    Archive archive,
-    Directory dir,
-    String archivePrefix,
-  ) async {
-    final entities = dir.listSync(recursive: true);
-    for (final entity in entities) {
-      if (entity is File) {
-        final relativePath =
-            p.relative(entity.path, from: dir.path).replaceAll('\\', '/');
-        final archivePath = '$archivePrefix/$relativePath';
-        final bytes = await entity.readAsBytes();
-        archive.addFile(ArchiveFile(archivePath, bytes.length, bytes));
-      }
-    }
   }
 
   Future<void> _extractMedia(Archive archive, String targetDir) async {

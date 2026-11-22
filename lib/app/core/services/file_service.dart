@@ -613,12 +613,19 @@ class FileService extends GetxService {
 
     final files = mediaDirectory.listSync(recursive: true).whereType<File>().toList();
     // Filter for common image extensions
-    final imageFiles = files.where((f) {
+    // Only JPEG photos wider than the target size. PNG/WebP (e.g. the logo)
+    // keep their format and transparency, and already-small JPEGs are not
+    // re-encoded again on every run (each re-encode loses quality).
+    final imageFiles = <File>[];
+    for (final f in files) {
       final ext = p.extension(f.path).toLowerCase();
-      // Skip already compressed temp files if any got orphaned
-      if (f.path.endsWith('_compressed.jpg')) return false;
-      return ext == '.jpg' || ext == '.jpeg' || ext == '.png' || ext == '.webp';
-    }).toList();
+      if (f.path.endsWith('_compressed.jpg')) continue;
+      if (ext != '.jpg' && ext != '.jpeg') continue;
+      try {
+        final decoded = img.decodeImage(await f.readAsBytes());
+        if (decoded != null && decoded.width > 1200) imageFiles.add(f);
+      } catch (_) {}
+    }
 
     int processed = 0;
     // Call progress immediately with 0 processed if there are files
