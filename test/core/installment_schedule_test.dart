@@ -94,6 +94,14 @@ void main() {
     });
   });
 
+  group('coveredInstallments', () {
+    test('counts fully paid installments, not payment records', () {
+      expect(InstallmentSchedule.coveredInstallments(contract(paid: 10000)), 0);
+      expect(InstallmentSchedule.coveredInstallments(contract(paid: 25000)), 1); // 1.5 EMIs
+      expect(InstallmentSchedule.coveredInstallments(contract(paid: 130000)), 12);
+    });
+  });
+
   group('amountDueBy', () {
     // first due 31 Jan, EMI 10,000
     test('one EMI when the next installment is not late', () {

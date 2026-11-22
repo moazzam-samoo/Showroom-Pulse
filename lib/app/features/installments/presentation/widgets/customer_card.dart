@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tahir_showroom/app/core/utils/installment_schedule.dart';
 import 'package:tahir_showroom/app/core/constants/app_colors.dart';
 import 'package:tahir_showroom/app/core/constants/app_radius.dart';
 import 'package:tahir_showroom/app/core/constants/app_spacing.dart';
@@ -92,7 +93,7 @@ class CustomerCard extends StatelessWidget {
             // Progress Ring - Centered
             Center(
               child: ProgressRing(
-                paymentsMade: data.contract.paymentsMade,
+                paymentsMade: InstallmentSchedule.coveredInstallments(data.contract),
                 totalMonths: data.contract.months,
                 size: 70,
               ),

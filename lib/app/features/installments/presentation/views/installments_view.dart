@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/core/utils/installment_schedule.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:tahir_showroom/app/core/constants/app_colors.dart';
 import 'package:tahir_showroom/app/core/constants/app_radius.dart';
@@ -694,7 +695,11 @@ class _InstallmentsViewState extends State<InstallmentsView> {
     final selected = controller.selectedContract;
     Get.dialog(
       RecordPaymentDialog(
-        defaultAmount: selected?.contract.monthlyEMI,
+        // what is due now (all missed installments), capped to the balance
+        defaultAmount: selected == null
+            ? null
+            : InstallmentSchedule.amountDueBy(selected.contract, DateTime.now()),
+        maxAmount: selected?.contract.remainingBalance,
         onSubmit: (amount, method, collector, notes) {
           controller.recordPayment(
             amount: amount,

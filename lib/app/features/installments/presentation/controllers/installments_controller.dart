@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/core/utils/installment_schedule.dart';
 import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/payment.dart';
 import 'package:tahir_showroom/app/data/models/customer.dart';
@@ -45,7 +46,7 @@ class ContractDisplayData {
   /// Get progress text (e.g., "7/12")
   String get progressText => contract.status == ContractStatusEnum.completed
       ? '${contract.paymentsMade}/${contract.paymentsMade}'
-      : '${contract.paymentsMade}/${contract.months}';
+      : '${InstallmentSchedule.coveredInstallments(contract)}/${contract.months}';
 
   /// Calculate days until next due
   int? get daysUntilDue {

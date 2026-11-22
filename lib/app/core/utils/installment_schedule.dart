@@ -32,6 +32,10 @@ class InstallmentSchedule {
     return slots.clamp(1, math.max(1, c.months));
   }
 
+  /// Installments fully paid so far (for "4/12" progress displays).
+  static int coveredInstallments(InstallmentContract c) =>
+      math.max(0, c.months - remainingInstallments(c));
+
   /// The date the next unpaid installment is due, or null when fully paid.
   static DateTime? nextDueDate(InstallmentContract c) {
     final left = remainingInstallments(c);
