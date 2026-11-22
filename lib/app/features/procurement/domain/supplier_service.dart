@@ -101,7 +101,10 @@ class SupplierService extends GetxService {
     }
 
     // 2. Delete Supplier Directory
-    await _fileService.deleteSupplierDirectory(supplier.name);
+    await _fileService.deleteSupplierDirectory(
+      supplier.name,
+      stillUsedByOthers: await _sharesMediaFolder(supplier),
+    );
 
     // 3. Delete Supplier Record
     await _isar.writeTxn(() async {
@@ -139,7 +142,10 @@ class SupplierService extends GetxService {
     }
 
     // 2. Delete Supplier Directory
-    await _fileService.deleteSupplierDirectory(supplier.name);
+    await _fileService.deleteSupplierDirectory(
+      supplier.name,
+      stillUsedByOthers: await _sharesMediaFolder(supplier),
+    );
 
     // 3. Delete Supplier Record
     await _isar.writeTxn(() async {
@@ -346,6 +352,13 @@ class SupplierService extends GetxService {
       if (chassisTaken) problems.add('Chassis No. $chassis');
     }
     return problems;
+  }
+
+  /// True if another supplier maps to the same media folder (same name).
+  Future<bool> _sharesMediaFolder(Supplier supplier) async {
+    final folder = _fileService.supplierFolderName(supplier.name);
+    final all = await _isar.suppliers.where().findAll();
+    return all.any((s) => s.id != supplier.id && _fileService.supplierFolderName(s.name) == folder);
   }
 
   /// Throws if any bike has already been sold; deleting it would orphan the

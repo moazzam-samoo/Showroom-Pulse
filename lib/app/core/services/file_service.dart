@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:get/get.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
@@ -351,9 +353,26 @@ class FileService extends GetxService {
   String get suppliersMediaPath => p.join(mediaPath, 'Suppliers');
 
   /// Get (and create) the path for a supplier's media folder
-  Future<String> getSupplierBasePath(String supplierName) async {
+  /// Folder name for a supplier: the name reduced to [a-zA-Z0-9-]. A name
+  /// with no such characters (e.g. written in Urdu) used to become "" — i.e.
+  /// the Suppliers folder itself — so it gets a stable hash-based name.
+  String supplierFolderName(String supplierName) {
     final sanitized = supplierName.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
-    final path = p.join(suppliersMediaPath, sanitized);
+    if (sanitized.isNotEmpty) return sanitized;
+    final hash = sha1.convert(utf8.encode(supplierName.trim())).toString();
+    return 'supplier-${hash.substring(0, 10)}';
+  }
+
+  /// Older versions stored files of such suppliers directly in Suppliers/.
+  String _supplierFileWithLegacyFallback(String supplierName, String sub, String filename) {
+    final current = p.join(suppliersMediaPath, supplierFolderName(supplierName), sub, filename);
+    if (File(current).existsSync()) return current;
+    final legacy = p.join(suppliersMediaPath, sub, filename);
+    return File(legacy).existsSync() ? legacy : current;
+  }
+
+  Future<String> getSupplierBasePath(String supplierName) async {
+    final path = p.join(suppliersMediaPath, supplierFolderName(supplierName));
     
     if (!await Directory(path).exists()) {
       await Directory(path).create(recursive: true);
@@ -361,9 +380,12 @@ class FileService extends GetxService {
     return path;
   }
 
-  Future<void> deleteSupplierDirectory(String supplierName) async {
-    final sanitized = supplierName.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
-    final path = p.join(suppliersMediaPath, sanitized);
+  /// Deletes a supplier's media folder. Pass [stillUsedByOthers] when
+  /// another supplier with the same folder name still exists.
+  Future<void> deleteSupplierDirectory(String supplierName, {bool stillUsedByOthers = false}) async {
+    if (stillUsedByOthers) return;
+    final path = p.join(suppliersMediaPath, supplierFolderName(supplierName));
+    if (p.equals(path, suppliersMediaPath)) return; // never the root
     final directory = Directory(path);
     if (await directory.exists()) {
       await directory.delete(recursive: true);
@@ -371,15 +393,17 @@ class FileService extends GetxService {
   }
 
   Future<void> renameSupplierDirectory(String oldName, String newName) async {
-    final oldSanitized = oldName.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
-    final newSanitized = newName.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
-    
-    if (oldSanitized == newSanitized) return; // No change in folder name
+    final oldFolder = supplierFolderName(oldName);
+    final newFolder = supplierFolderName(newName);
+    if (oldFolder == newFolder) return; // No change in folder name
 
-    final oldPath = p.join(suppliersMediaPath, oldSanitized);
-    final newPath = p.join(suppliersMediaPath, newSanitized);
-    
-    final oldDir = Directory(oldPath);
+    final oldDir = Directory(p.join(suppliersMediaPath, oldFolder));
+    final newPath = p.join(suppliersMediaPath, newFolder);
+    if (await Directory(newPath).exists()) {
+      // Another supplier already uses that folder: do not merge or crash.
+      debugPrint('FileService: supplier folder $newFolder exists, keeping $oldFolder');
+      return;
+    }
     if (await oldDir.exists()) {
       await oldDir.rename(newPath);
     }
@@ -593,16 +617,12 @@ class FileService extends GetxService {
   }
 
   /// Get full path to a supplier profile image synchronously
-  String getSupplierProfileImagePathSync(String filename, String supplierName) {
-    final sanitized = supplierName.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
-    return p.join(suppliersMediaPath, sanitized, 'Profile', filename);
-  }
+  String getSupplierProfileImagePathSync(String filename, String supplierName) =>
+      _supplierFileWithLegacyFallback(supplierName, 'Profile', filename);
 
   /// Get full path to a supplier CNIC image synchronously
-  String getSupplierCnicImagePathSync(String filename, String supplierName) {
-    final sanitized = supplierName.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
-    return p.join(suppliersMediaPath, sanitized, 'CNIC', filename);
-  }
+  String getSupplierCnicImagePathSync(String filename, String supplierName) =>
+      _supplierFileWithLegacyFallback(supplierName, 'CNIC', filename);
 
   /// Batch compress all existing historical media files
   Future<void> compressHistoricalMedia({

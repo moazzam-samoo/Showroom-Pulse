@@ -90,6 +90,32 @@ void main() {
     });
   });
 
+  group('supplier folders', () {
+    test('a name with no Latin letters still gets its own folder', () async {
+      final a = await env.fileService.getSupplierBasePath('علی موٹرز');
+      expect(a, isNot(env.fileService.suppliersMediaPath));
+      expect(p.isWithin(env.fileService.suppliersMediaPath, a), isTrue);
+    });
+
+    test('deleting one supplier never removes the whole Suppliers folder', () async {
+      final other = File(p.join(env.fileService.suppliersMediaPath, 'Dealer', 'Profile', 'profile.jpg'));
+      await other.create(recursive: true);
+
+      await env.fileService.deleteSupplierDirectory('علی موٹرز');
+
+      expect(other.existsSync(), isTrue);
+    });
+
+    test('a folder shared by suppliers with the same name is kept', () async {
+      final shared = File(p.join(env.fileService.suppliersMediaPath, 'Dealer', 'CNIC', 'cnic.jpg'));
+      await shared.create(recursive: true);
+
+      await env.fileService.deleteSupplierDirectory('Dealer', stillUsedByOthers: true);
+
+      expect(shared.existsSync(), isTrue);
+    });
+  });
+
   group('supplier invoices', () {
     test('invoice is stored under the batch purchase date and found again', () async {
       final date = DateTime(2025, 12, 3);
