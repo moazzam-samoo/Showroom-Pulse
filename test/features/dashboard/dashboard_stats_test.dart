@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
 import 'package:tahir_showroom/app/data/models/installment_contract.dart';
+import 'package:tahir_showroom/app/data/models/sale.dart';
 import 'package:tahir_showroom/app/features/installments/data/repositories/installment_repository.dart';
 import 'package:tahir_showroom/app/features/sales/domain/sales_service.dart';
 
@@ -57,6 +58,25 @@ void main() {
 
       expect(stats['overdueInstallments'], 1);
       expect(stats['activeContracts'], 2);
+    });
+  });
+
+  group('revenue on track', () {
+    test('compares the projected month with last month, not a fixed target', () async {
+      final now = DateTime.now();
+      final bike = await env.addBike(engine: 'R1', chassis: 'R1');
+      final cust = await env.addCustomer(cnic: 'r1');
+      await env.isar.writeTxn(() => env.isar.sales.put(Sale()
+        ..saleDate = DateTime(now.year, now.month, 1, 9)
+        ..saleType = SaleType.cash
+        ..bikeId = bike.id
+        ..customerId = cust.id
+        ..totalAmount = 150000
+        ..receivedAmount = 150000));
+
+      final stats = await SalesService().calculateDashboardStats();
+      // nothing sold last month -> any revenue this month is on track
+      expect(stats['isRevenueOnTrack'], isTrue);
     });
   });
 

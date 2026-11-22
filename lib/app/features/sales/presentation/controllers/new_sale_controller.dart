@@ -208,6 +208,61 @@ class NewSaleController extends GetxController {
   final bikeSearchController = TextEditingController();
   final bikeSearchQuery = ''.obs;
 
+  /// Problems that must stop an installment sale (not just warn).
+  static String? installmentBlockingError({
+    required double bikePrice,
+    required double downPayment,
+    required double discount,
+    required int months,
+  }) {
+    if (bikePrice <= 0) {
+      return 'This bike has no sale price. Set its price in Inventory before selling it on installments.';
+    }
+    if (months < 1) return 'Please enter the number of months (at least 1).';
+    if (downPayment < 0) return 'Down payment cannot be negative.';
+    if (discount < 0 || discount >= bikePrice) {
+      return 'Discount must be less than the bike price.';
+    }
+    if (downPayment >= bikePrice - discount) {
+      return 'Down payment cannot be equal to or exceed the discounted price of the bike.';
+    }
+    return null;
+  }
+
+  /// "Optional fields" list for one witness (same rules for both witnesses).
+  static List<String> witnessMissingFields(int n,
+      {required String name, required String cnic, required String phone,
+      required String address, required bool hasFront, required bool hasBack}) {
+    final isEmpty = name.trim().isEmpty && cnic.trim().isEmpty &&
+        phone.trim().isEmpty && address.trim().isEmpty && !hasFront && !hasBack;
+    if (isEmpty) return ['Witness $n (All details missing)'];
+    return [
+      if (!hasFront) 'Witness $n CNIC Front Image',
+      if (!hasBack) 'Witness $n CNIC Back Image',
+      if (name.trim().isEmpty) 'Witness $n Name',
+      if (cnic.trim().isEmpty) 'Witness $n CNIC',
+      if (phone.trim().isEmpty) 'Witness $n Phone',
+      if (address.trim().isEmpty) 'Witness $n Address',
+    ];
+  }
+
+  static const noCnicPrefix = 'NO-CNIC-';
+  static int _noCnicCounter = 0;
+
+  /// CNIC used to find/create the customer. A blank CNIC would match any
+  /// earlier customer saved without one and overwrite that person, so it
+  /// gets a unique placeholder instead.
+  static String customerCnicForSale(String entered) {
+    final trimmed = entered.trim();
+    if (trimmed.isNotEmpty) return trimmed;
+    _noCnicCounter++;
+    return '$noCnicPrefix${DateTime.now().microsecondsSinceEpoch}-$_noCnicCounter';
+  }
+
+  /// A witness record is created when a name was entered.
+  static bool shouldSaveWitness({required String name, required String cnic}) =>
+      name.trim().isNotEmpty;
+
   static List<Bike> filterBikesForSale(List<Bike> bikes, String query) {
     final q = query.trim().toLowerCase();
     final available = bikes.where((b) => b.status == BikeStatusEnum.available);
@@ -535,43 +590,23 @@ class NewSaleController extends GetxController {
         missingFields.add('Cash Sale Amount');
       }
     } else {
-      // Installment validation
-      final bike = selectedBike.value;
-
-      // Check if bike has a valid price
-      try {
-        final bikePrice = bike?.cashSalePrice;
-        if (bikePrice == null || bikePrice <= 0) {
-          missingFields.add('Bike Base Price');
-        }
-      } catch (e) {
-        missingFields.add('Bike Base Price');
+      // Installment validation (blocking)
+      final bike = selectedBike.value!;
+      final error = installmentBlockingError(
+        bikePrice: bike.cashSalePrice,
+        downPayment: double.tryParse(downPaymentController.text.replaceAll(',', '')) ?? -1,
+        discount: double.tryParse(discountController.text.replaceAll(',', '')) ?? 0,
+        months: int.tryParse(monthsController.text) ?? 0,
+      );
+      if (error != null) {
+        AppNotificationDialog.showError(title: 'Cannot Complete Sale', message: error);
+        return;
       }
 
       if (calculationResult.value == null) {
         AppNotificationDialog.showWarning(
           title: 'Calculation Required',
           message: 'The installment calculation is not complete. Please ensure the down payment and months are filled correctly. The calculation should update automatically.',
-        );
-        return;
-      }
-
-      final downPayment =
-          double.tryParse(downPaymentController.text.replaceAll(',', ''));
-      if (downPayment == null || downPayment < 0) {
-        AppNotificationDialog.showError(
-          title: 'Invalid Down Payment',
-          message: 'Please enter a valid down payment amount.',
-        );
-        return;
-      }
-      
-      final discount = double.tryParse(discountController.text.replaceAll(',', '')) ?? 0;
-      final basePriceAfterDiscount = bike!.cashSalePrice - discount;
-      if (downPayment >= basePriceAfterDiscount && basePriceAfterDiscount > 0) {
-        AppNotificationDialog.showError(
-          title: 'Invalid Down Payment',
-          message: 'Down payment cannot be equal to or exceed the discounted price of the bike.',
         );
         return;
       }
@@ -591,47 +626,21 @@ class NewSaleController extends GetxController {
       if (customerProfileImagePath.value == null) missingFields.add('Customer Profile Photo');
     }
 
-    // Witness 1 Validation
-    final bool isWitness1Empty =
-        witness1NameController.text.trim().isEmpty &&
-        witness1CnicController.text.trim().isEmpty &&
-        witness1PhoneController.text.trim().isEmpty &&
-        witness1AddressController.text.trim().isEmpty &&
-        witness1CnicFrontPath.value == null &&
-        witness1CnicBackPath.value == null;
-
-    if (isWitness1Empty) {
-      missingFields.add('Witness 1 (All details missing)');
-    } else {
-      if (witness1CnicFrontPath.value == null) missingFields.add('Witness 1 CNIC Front Image');
-      if (witness1CnicBackPath.value == null) missingFields.add('Witness 1 CNIC Back Image');
-
-      if (witness1NameController.text.trim().isEmpty) missingFields.add('Witness 1 Name');
-      if (witness1CnicController.text.trim().isEmpty) missingFields.add('Witness 1 CNIC');
-      if (witness1PhoneController.text.trim().isEmpty) missingFields.add('Witness 1 Phone');
-      if (witness1AddressController.text.trim().isEmpty) missingFields.add('Witness 1 Address');
-    }
-
-    // Witness 2 Validation
-    final bool isWitness2Empty =
-        witness2NameController.text.trim().isEmpty &&
-        witness2CnicController.text.trim().isEmpty &&
-        witness2PhoneController.text.trim().isEmpty &&
-        witness2AddressController.text.trim().isEmpty &&
-        witness2CnicFrontPath.value == null &&
-        witness2CnicBackPath.value == null;
-
-    if (isWitness2Empty) {
-      missingFields.add('Witness 2 (All details missing)');
-    } else {
-      if (witness2CnicFrontPath.value == null) missingFields.add('Witness 2 CNIC Front Image');
-      if (witness2CnicBackPath.value == null) missingFields.add('Witness 2 CNIC Back Image');
-
-      if (witness2NameController.text.trim().isEmpty) missingFields.add('Witness 2 Name');
-      if (witness2CnicController.text.trim().isEmpty) missingFields.add('Witness 2 CNIC');
-      if (witness2PhoneController.text.trim().isEmpty) missingFields.add('Witness 2 Phone');
-      if (witness2AddressController.text.trim().isEmpty) missingFields.add('Witness 2 Address');
-    }
+    // Witness validation (optional fields, same rules for both)
+    missingFields.addAll(witnessMissingFields(1,
+        name: witness1NameController.text,
+        cnic: witness1CnicController.text,
+        phone: witness1PhoneController.text,
+        address: witness1AddressController.text,
+        hasFront: witness1CnicFrontPath.value != null,
+        hasBack: witness1CnicBackPath.value != null));
+    missingFields.addAll(witnessMissingFields(2,
+        name: witness2NameController.text,
+        cnic: witness2CnicController.text,
+        phone: witness2PhoneController.text,
+        address: witness2AddressController.text,
+        hasFront: witness2CnicFrontPath.value != null,
+        hasBack: witness2CnicBackPath.value != null));
 
     // === LOSS WARNING: Check if selling below purchase price ===
     if (saleType.value == SaleType.cash && selectedBike.value != null) {
@@ -688,7 +697,7 @@ class NewSaleController extends GetxController {
       // Copy all photos into Media/ BEFORE the transaction: image
       // compression is slow and must not hold the DB write lock.
       final fileService = Get.find<FileService>();
-      final cnicForMedia = customerCnicController.text;
+      final cnicForMedia = customerCnicForSale(customerCnicController.text);
       Future<String?> saveCustomer(String? path, String type) async =>
           path == null ? null : fileService.saveCustomerImage(File(path), cnicForMedia, type);
       Future<String?> saveWitness(String? path, int index, String side, String tag) async =>
@@ -712,7 +721,7 @@ class NewSaleController extends GetxController {
         // Check if customer with this CNIC already exists
         customer = await _isarService.isar.customers
             .filter()
-            .cnicNumberEqualTo(customerCnicController.text)
+            .cnicNumberEqualTo(cnicForMedia)
             .findFirst();
 
         if (customer != null) {
@@ -733,7 +742,7 @@ class NewSaleController extends GetxController {
             ..fatherName = customerFatherNameController.text.isNotEmpty
                 ? customerFatherNameController.text
                 : null
-            ..cnicNumber = customerCnicController.text
+            ..cnicNumber = cnicForMedia
             ..phoneNumber = customerPhoneController.text
             ..address = customerAddressController.text
             ..dateRegistered = DateTime.now();
@@ -841,7 +850,7 @@ class NewSaleController extends GetxController {
                 .id; // Use negative sale ID for cash sales to distinguish from contract IDs
 
         // Save Witness 1 only if filled
-        if (witness1NameController.text.trim().isNotEmpty) {
+        if (shouldSaveWitness(name: witness1NameController.text, cnic: witness1CnicController.text)) {
           final witness1 = Witness()
             ..fullName = witness1NameController.text
             ..cnicNumber = witness1CnicController.text
@@ -860,8 +869,7 @@ class NewSaleController extends GetxController {
         }
 
         // Save Witness 2 (Optional)
-        if (witness2NameController.text.trim().isNotEmpty &&
-            witness2CnicController.text.trim().isNotEmpty) {
+        if (shouldSaveWitness(name: witness2NameController.text, cnic: witness2CnicController.text)) {
           final witness2 = Witness()
             ..fullName = witness2NameController.text
             ..cnicNumber = witness2CnicController.text

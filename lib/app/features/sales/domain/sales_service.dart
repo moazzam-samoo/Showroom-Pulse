@@ -295,8 +295,15 @@ class SalesService {
     final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
     final daysPassed = now.day;
     final projectedRevenue = (monthlyRevenue / daysPassed) * daysInMonth;
-    const monthlyTarget = 8400000.0; // You can make this configurable
-    final isRevenueOnTrack = projectedRevenue >= monthlyTarget * 0.9; // 90% threshold
+    // Target = last month's revenue (was a hard-coded Rs 8,400,000)
+    final firstDayOfLastMonth = DateTime(now.year, now.month - 1, 1);
+    final lastMonthSales = await isar.sales
+        .filter()
+        .saleDateBetween(firstDayOfLastMonth, firstDayOfMonth, includeUpper: false)
+        .findAll();
+    final lastMonthRevenue =
+        lastMonthSales.fold<double>(0, (sum, sale) => sum + sale.receivedAmount);
+    final isRevenueOnTrack = projectedRevenue >= lastMonthRevenue * 0.9; // 90% threshold
 
     return {
       'totalDailySales': totalDailySales,
