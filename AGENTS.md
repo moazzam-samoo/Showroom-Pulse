@@ -119,35 +119,35 @@ Images are compressed to max 1200 px wide, JPEG q75 (`_compressImage`).
 
 | Collection | Key fields | Relations |
 |---|---|---|
-| `Bike` | unique `engineNumber`, unique `chassisNumber`, `model`, `brand`, `color`, `modelYear`, `purchasePrice`, `cashSalePrice`, `status` (available/sold/installment), `condition` (newBike/usedBike), `fundedByPersonal/Partnership/Other/Loan`, `investmentAmount`, purchaser* (used bikes), dealer/customer paper flags & promised dates, `dateAdded`, `dateSold` (never set) | `batch` → `PurchaseBatch` |
+| `Bike` | unique `engineNumber`, unique `chassisNumber`, `model`, `brand`, `color`, `modelYear`, `purchasePrice`, `cashSalePrice`, `status` (available/sold/installment), `condition` (newBike/usedBike), `fundedByPersonal/Partnership/Other/Loan`, `investmentAmount`, purchaser* (used bikes), dealer/customer paper flags & promised dates, `dateAdded`, `dateSold` | `batch` → `PurchaseBatch` |
 | `Customer` | unique `cnicNumber`, `fullName`, `fatherName`, `phoneNumber`, image filenames | none |
 | `Sale` | `saleType` (cash/installment), `bikeId`, `customerId`, `totalAmount`, `receivedAmount`, `installmentContractId?`, `discountAmount/Percentage` | id refs only |
 | `InstallmentContract` | `bikeId`, `customerId`, `cashPrice`, `markupType` (percentage/fixed), `markupValue`, `totalMarkupAmount`, `totalAmount`, `downPayment`, `months`, `monthlyEMI`, `firstDueDate`, `dayOfMonth`, `nextDueDate`, `status` (active/partiallyPaid/overdue/completed/defaulted), `totalPaid`, `paymentsMade`, `discountAmount`, `isWaived` | id refs |
 | `Payment` | `contractId` (0 for cash sale), `amount`, `paymentDate`, `method`, `isDownPayment` | id refs |
 | `Witness` | `contractId` = contract id for installments, **`-saleId` for cash sales** | id refs |
-| `Supplier` | `name`, **unique `cnic` with `replace: true`**, `phone` | backlink `batches` |
+| `Supplier` | `name`, indexed `cnic` (optional; non-empty CNICs kept unique by `SupplierService`), `phone` | backlink `batches` |
 | `PurchaseBatch` | `purchaseDate`, `totalAmount`, `totalUnits`, `billImageFilename` | `supplier` link, backlink `bikes` |
 | `Expense` | `category`, `amount`, `date` | none |
 | `Investment` | `type` (capitalInjection/bikePurchase/withdrawal/bikeSale/installmentPayment), `category`, `amount`, `profitAmount`, `bikeId?`, `purchaseBatchId?`, `saleId?`, `installmentContractId?`, `returnPersonal/Partnership/Other/Loan` | id refs |
 | `AppSettings` | singleton row: markup default, late fee, showroom info, currency, date format, EMI rounding (unused), expense categories, owner, brand/model/year lists | none |
-| `User` | unique `username` (lower-cased), `passwordHash` (SHA-256, unsalted) | none |
+| `User` | unique `username` (lower-cased), `passwordHash` (`v2$salt$sha256`; legacy unsalted hashes upgrade on login) | none |
 | `NotificationAlert` | plain class, not persisted | none |
 
 ### ⚠️ Naming inversion: Bike.model vs Bike.brand
 In the UI and controllers, **`Bike.model` holds the MAKER** (Honda, Suzuki…) and **`Bike.brand` holds the HORSE POWER / variant** (CG125, CD70…).
-See `InventoryController.addBike`: `model = data['maker']`, `brand = data['horsePower']`. Display strings are usually `'${bike.model} ${bike.brand}'` → "Honda CG125". Some labels get this backwards (BUG_REPORT M8). Do not "fix" one side without migrating the data.
+See `InventoryController.addBike`: `model = data['maker']`, `brand = data['horsePower']`. Display strings are usually `'${bike.model} ${bike.brand}'` → "Honda CG125". Do not "fix" one side without migrating the data.
 
 ## 8. Business rules & formulas
 
 - **Installment calculation** (`core/utils/installment_calculator.dart`):
-  `markup = percentage ? cashPrice×v/100 : v`; `grandTotal = cashPrice + markup`; `loan = max(0, grandTotal − down)`; `EMI = round(loan/months / 100) × 100`.
+  `markup = percentage ? cashPrice×v/100 : v`; `grandTotal = cashPrice + markup`; `loan = max(0, grandTotal − down)`; `EMI` = loan/months rounded **up** to 100 (falling back to 50/10/1 so the plan keeps all months); the last installment is smaller (`lastInstallment`).
   Here `cashPrice` = `bike.cashSalePrice − discount`. The setting `AppSettings.emiRounding` is **ignored**. The default markup type in the New Sale form is **Fixed**.
-- **Contract creation** (`NewSaleController._executeSale`): `firstDueDate = now + 30 days`, `dayOfMonth = firstDue.day`, `totalPaid = downPayment`, `paymentsMade = 1`. A `Payment(isDownPayment: true)` is written. The bike status becomes `installment` (or `sold` for cash).
-- **Payment** (`InstallmentRepository.recordPayment`): `totalPaid += amt`, `paymentsMade += 1`. The contract becomes `completed` when `totalPaid >= totalAmount` (and `months = paymentsMade`), otherwise `partiallyPaid`. Then `nextDueDate = DateTime(lastPayment.year, lastPayment.month+1, dayOfMonth)`.
-- **Overdue**: `updateOverdueContracts()` flips any contract with `nextDueDate < now` to `overdue` on each Installments load.
-- **Legacy repair**: `repairLegacyData()` + `fixOverpaymentAndRounding()` run on **every** Installments load. They rewrite EMI, totals and counts. See BUG_REPORT C7 before touching them.
+- **Contract creation** (`NewSaleController._executeSale`): `firstDueDate` = same day next month (clamped), `totalPaid = downPayment`, `paymentsMade = 0` (it counts installments, not the down payment). A `Payment(isDownPayment: true)` is written. The bike status becomes `installment` (or `sold` for cash).
+- **Payment** (`InstallmentRepository.recordPayment`): rejects `<= 0` and over-payment; `totalPaid += amt`, `paymentsMade += 1`; `nextDueDate` and `status` come from `InstallmentSchedule` (slot = `firstDueDate + n months`, n from the outstanding balance), so late/partial/double payments land on the right month.
+- **Overdue**: `updateOverdueContracts()` re-derives every open contract's status (overdue ↔ partiallyPaid/active) on each Installments load.
+- **Legacy repair**: `repairLegacyData()` runs once per Installments screen open. It only re-derives `totalPaid`/`paymentsMade`/due date/status from payment records (`reconcileContracts`); it never rewrites `totalAmount` or the EMI.
 - **Profit (Investment module)** uses cost recovery. An installment payment counts as profit only after cumulative `totalPaid` exceeds `bike.purchasePrice`. A cash sale's profit is `saleAmount − purchasePrice`.
-- **Profit (Reports module)** uses a **different** formula: `cashSalePrice − purchasePrice − discount` (+ `totalMarkupAmount` for completed contracts). The two modules disagree (BUG_REPORT H3).
+- **Profit (Reports module)**: cash sale = amount received − purchase price; completed installment = total paid − purchase price (running installments are not counted yet). Over a contract's life this matches the Investment module. Net Profit = period profit − period expenses.
 - **Capital pools**: `InvestmentService.getCategoryFinancials` computes `available = injected − withdrawn − Σbike.fundedBy<pool> + returns<pool>`. Funding is allocated in this priority: Personal → Partnership → Other → Loan (`InventoryController.addBike`, `SupplierController._allocateFundingForBikes`). Sale and installment revenue is split back to the pools in proportion to the bike's `fundedBy*`.
 - **Cash-sale witnesses** use `Witness.contractId = -sale.id`.
 - **Notifications**: alerts are critical when overdue or due today, and warning when due in 1–3 days. Up to 3 Windows toasts fire per check, at startup and every 6 h.
@@ -229,7 +229,32 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 - `WalkthroughService` uses prefs `walkthrough_completed` and `walkthrough_completed_<tab>`. `WalkthroughController` has `currentPage`.
 - Widgets: `WalkthroughView`, `IntroSlide`, `CoachMarkOverlay` (custom painter), `CoachMarkTarget`, `InvestmentIntroOverlay`.
 
-## 11. Conventions & gotchas for agents
+## 11. Tests
+
+```bash
+flutter test                      # whole suite (~229 tests, about 1 min)
+flutter test test/core            # services, utils, PDFs
+flutter test test/features/<x>    # one feature
+```
+
+- `test/helpers/test_env.dart` → `TestEnv.create()` gives each test a temp root folder, a **real Isar DB** (it loads `isar.dll` from the `isar_flutter_libs` package), `FileService` and `IsarService` registered in GetX, and mocked SharedPreferences. Fixtures: `addBike`, `addCustomer`, `addContract`. Always `tearDown(() => env.dispose())`.
+- `test/helpers/pump.dart` → `pumpWidgetInApp(tester, widget)` wraps a widget in `GetMaterialApp` with the app theme on a 1400×900 window.
+- Widget tests that touch Isar must run DB calls inside `tester.runAsync(...)` (see `test/widgets/login_flow_test.dart`).
+- Logic lives in services/repositories or in `static` helpers on controllers (for example `NewSaleController.installmentBlockingError`, `SalesController.invoiceDataFor`), so it can be tested without UI.
+- Workflow used on this repo: write the failing test, watch it fail, then fix (TDD).
+
+## 12. Core helpers added during the bug-fix pass
+
+| Helper | Use it for |
+|---|---|
+| `core/utils/installment_schedule.dart` | **All** due-date, remaining-installment, arrears and status math. Never derive due dates from the payment date. |
+| `features/sales/domain/sale_reversal.dart` → `reverseSaleInTxn` | Undoing a sale anywhere (sales delete, customer delete). |
+| `core/services/pdf_output.dart` | Folder and unique file name for every generated PDF/ZIP. |
+| `core/services/media_path_repair.dart`, `features/inventory/domain/bike_data_repair.dart` | Idempotent startup repairs for data written by older versions. |
+| `FileService.bikeMedia(stored)` / `resolveMediaIn` | Turning a stored media filename (or legacy absolute path) into a path for widgets. |
+| `core/utils/app_restarter.dart` | Restarting the app (works with the single-instance guard). |
+
+## 13. Conventions & gotchas for agents
 
 1. **Run `build_runner`** after any change to an `@collection` model. Then also update `BackupService` (`_xToMap` + deserializer). Export and import are hand-written per field, so new fields are silently dropped.
 2. **Isar transactions**: keep file I/O and network calls out of `writeTxn`. Do not fire un-awaited reads (`loadInvestmentData()`) from inside a txn.

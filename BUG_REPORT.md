@@ -23,6 +23,45 @@
 
 ---
 
+## Fix status (branch `appBugsFixes`)
+
+Every bug below was fixed test-first (a failing test was written and watched fail before the fix), except where noted.
+The suite went from 4 tests to **229 passing tests**, and `flutter analyze` reports 0 errors.
+
+| Bugs | Status | Commit |
+|---|---|---|
+| C1 | ✅ Fixed | `0b9d96e` |
+| C2, C3, H13 | ✅ Fixed (restore builds a validated DB first and snapshots the live DB) | `97be3d6` |
+| C4, M3, H18, H19 | ✅ Fixed (staged checkpoint is applied on startup; restart helper) | `f68d554` |
+| C7, C8, C9, H8, M12, M13 | ✅ Fixed (`InstallmentSchedule`; EMI rounded **up**) | `39f1840` |
+| C10, C11, H9, M8 | ✅ Fixed (`reverseSaleInTxn`; sold stock cannot be deleted) | `272aa17` |
+| C13 | ✅ Fixed (unique+replace index removed; duplicate check in service) | `03e50bd` |
+| C5, C6, H14 | ✅ Fixed (`MediaPathRepair` runs on startup) | `cd28a08` |
+| H10, H11, H12 | ✅ Fixed | `09d6080` |
+| C12, H1, H17 | ✅ Fixed (startup repair moves old batch papers to dealer fields) | `caf9ace` |
+| H2, H3, H4, H5, H6, H7, M7 | ✅ Fixed (one profit definition from money received) | `53f2d25` |
+| H21 | ✅ Fixed (salted hashes, lockout, current password required) | `4c9ce0c` |
+| M6, H22, M14, M20 | ✅ Fixed | `ef529cb` |
+| H15, H16, M16 | ✅ Fixed | `7cde5ec` |
+| H20 | ✅ Fixed (device-bound cache token; **first start after update needs internet once**) | `8c341c3` |
+| M4, M5 | ✅ Fixed | `89cabef` |
+| M9, M10, M11 | ✅ Fixed | `b4a1934` |
+| M1, M2, M15, M17, H23 | ✅ Fixed (no unit test: app lifecycle / UI wiring) | `bdb7ed0` |
+| M18 (ad-hoc `Get.put`), M19 (migration flags in prefs) | ⏸ Not changed (architecture-level; low risk) | — |
+
+### Bugs found while fixing (not in the original audit)
+
+| # | Problem | Fix |
+|---|---|---|
+| N1 | A new customer saved without a CNIC was looked up by `''` and **overwrote the previous CNIC-less customer** (two people merged) | Blank CNIC gets a unique `NO-CNIC-…` placeholder (`b4a1934`) |
+| N2 | Sale revenue was silently skipped when `InvestmentService` was not registered yet | Registered on demand, written in the sale transaction (`7cde5ec`) |
+| N3 | Deleting an unsold bike refunded its capital **before** checking whether the delete was allowed | Status check runs first (`272aa17`) |
+| N4 | Customer screens showed no bike photos (raw filenames were opened as paths) | Resolved through `FileService.bikeMedia` (`cd28a08`) |
+| N5 | Statements and customer exports went to the user's **Downloads**, ignoring the PDF location setting; a second report on the same day **overwrote** the first; the customer profile PDF needed **internet** for its font | `PdfOutput` for all PDFs, time-stamped names, offline font fallback (`0be0c42`) |
+| N6 | Customer statement PDFs counted only the **down payment** as paid for installment purchases | Rows use the contract's total paid (`879514f`) |
+
+---
+
 ## 🔴 Critical
 
 ### C1. App does not compile (uncommitted change)
