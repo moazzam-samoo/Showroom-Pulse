@@ -26,7 +26,7 @@
 ## Fix status (branch `appBugsFixes`)
 
 Every bug below was fixed test-first (a failing test was written and watched fail before the fix), except where noted.
-The suite went from 4 tests to **229 passing tests**, and `flutter analyze` reports 0 errors.
+The suite went from 4 tests to **239 passing tests**, and `flutter analyze` reports 0 errors.
 
 | Bugs | Status | Commit |
 |---|---|---|
@@ -59,6 +59,18 @@ The suite went from 4 tests to **229 passing tests**, and `flutter analyze` repo
 | N4 | Customer screens showed no bike photos (raw filenames were opened as paths) | Resolved through `FileService.bikeMedia` (`cd28a08`) |
 | N5 | Statements and customer exports went to the user's **Downloads**, ignoring the PDF location setting; a second report on the same day **overwrote** the first; the customer profile PDF needed **internet** for its font | `PdfOutput` for all PDFs, time-stamped names, offline font fallback (`0be0c42`) |
 | N6 | Customer statement PDFs counted only the **down payment** as paid for installment purchases | Rows use the contract's total paid (`879514f`) |
+| N7 | Payment dialog suggested a full EMI for the smaller last installment, which the over-payment check then rejected; the dialog accepted 0 | Suggests the amount due capped to the balance; validates > 0 and ≤ balance (`159bb0b`) |
+| N8 | Progress "4/12" counted payment records (two half payments showed 2/12) | Counts fully paid installments from the schedule (`159bb0b`) |
+| N9 | A cash sale with an empty/zero amount was only a warning, so the bike was sold for Rs 0 | Blocked (`67e1054`) |
+| N10 | The dark/light choice was never applied on start, and the dashboard toggle did not save it | Saved theme applied at startup, every change saved (`67e1054`) |
+| N11 | A supplier with an Urdu-only name mapped to the `Suppliers` folder itself, so deleting them **deleted every supplier's media**; same-name suppliers shared one folder | Hash folder for such names, shared folders kept (`84da993`) |
+
+**Second review pass** (after the fixes): dialogs, controllers and screens were checked again, and N7–N11 above came out of it. Areas checked with no new problems: withdrawals and capital, the expense tracker, sales filters, sale/customer detail dialogs (they reload the bike from the DB before saving), the discount dialog, and navigation arguments.
+
+**Known, intentionally left:**
+- Purchase/selling price 0 on a manually added bike is still only a warning. The design allows entering prices later.
+- The Dart package and exe are still named `tahir_showroom`.
+- M18 and M19 are unchanged.
 
 ---
 
