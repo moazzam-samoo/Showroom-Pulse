@@ -1,12 +1,12 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
+import 'pdf_output.dart';
 import 'package:path/path.dart' as p;
 import 'package:tahir_showroom/app/core/services/file_service.dart';
 import 'package:tahir_showroom/app/core/services/report_pdf_service.dart';
 import 'package:tahir_showroom/app/data/models/customer.dart';
 import 'package:tahir_showroom/app/features/customers/data/repositories/customer_repository.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:intl/intl.dart';
 
 class CustomerExportService extends GetxService {
@@ -18,18 +18,6 @@ class CustomerExportService extends GetxService {
     super.onInit();
     _fileService = Get.find<FileService>();
     _pdfService = Get.find<ReportPdfService>();
-  }
-
-  Future<String> _getDownloadsPath() async {
-    if (Platform.isWindows) {
-      final userProfile = Platform.environment['USERPROFILE'];
-      if (userProfile != null) {
-        final dir = Directory(p.join(userProfile, 'Downloads'));
-        if (await dir.exists()) return dir.path;
-      }
-    }
-    final dir = await getApplicationDocumentsDirectory();
-    return dir.path;
   }
 
   /// Use PowerShell Compress-Archive to create ZIP (no external packages needed)
@@ -134,9 +122,9 @@ class CustomerExportService extends GetxService {
       await _stageCustomerMedia(customer, stagingDir);
 
       // 3. Create ZIP using PowerShell
-      final downloadsPath = await _getDownloadsPath();
-      final zipFilename = 'Customer_${customer.fullName.replaceAll(' ', '_')}_${DateTime.now().millisecondsSinceEpoch}.zip';
-      final zipFilePath = p.join(downloadsPath, zipFilename);
+      final zipFilePath = PdfOutput.uniquePath(
+          await PdfOutput.outputDir(), 'Customer_${customer.fullName.replaceAll(' ', '_')}',
+          ext: '.zip');
 
       final success = await _createZip(stagingDir.path, zipFilePath);
 
@@ -192,8 +180,8 @@ class CustomerExportService extends GetxService {
       }
 
       // 3. Create ZIP using PowerShell
-      final downloadsPath = await _getDownloadsPath();
-      final zipFilePath = p.join(downloadsPath, '$exportFolderName.zip');
+      final zipFilePath =
+          PdfOutput.uniquePath(await PdfOutput.outputDir(), exportFolderName, ext: '.zip');
 
       final success = await _createZip(stagingDir.path, zipFilePath);
 

@@ -347,7 +347,7 @@ class InstallmentsController extends GetxController {
     final service = StatementService();
     final path = await service.generateSingleStatement(data);
     if (path != null) {
-      AppToast.showSuccess(title: 'Success', message: 'Statement saved to Downloads folder');
+      AppToast.showSuccess(title: 'Success', message: 'Saved in the "Showroom Pulse PDFs" folder');
     } else {
       AppNotificationDialog.showError(title: 'Error', message: 'Failed to generate statement');
     }
@@ -366,7 +366,7 @@ class InstallmentsController extends GetxController {
     final zipPath = await service.generateGlobalZip(contracts.toList());
 
     if (pdfPath != null && zipPath != null) {
-      AppToast.showSuccess(title: 'Success', message: 'All statements saved to Downloads folder');
+      AppToast.showSuccess(title: 'Success', message: 'Saved in the "Showroom Pulse PDFs" folder');
     } else {
       AppNotificationDialog.showError(title: 'Error', message: 'Failed to generate statements');
     }

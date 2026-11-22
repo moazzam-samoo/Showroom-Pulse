@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:archive/archive.dart';
@@ -12,6 +11,7 @@ import 'package:tahir_showroom/app/data/models/payment.dart';
 import 'package:tahir_showroom/app/features/installments/presentation/controllers/installments_controller.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'pdf_output.dart';
 import 'package:isar/isar.dart';
 import 'package:tahir_showroom/app/core/constants/app_assets.dart';
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
@@ -26,7 +26,7 @@ class StatementService {
   );
   final _dateFormat = DateFormat('dd/MM/yyyy');
 
-  /// Generate a single customer statement PDF and save to Downloads
+  /// Generate a single customer statement PDF (saved via [PdfOutput])
   Future<String?> generateSingleStatement(ContractDisplayData data) async {
     try {
       final isar = Get.find<IsarService>().isar;
@@ -35,10 +35,9 @@ class StatementService {
       final pdf = pw.Document();
       await _addStatementPage(pdf, data, settings);
 
-      final outputPath = await _getDownloadsPath();
+      final outputPath = await PdfOutput.outputDir();
       final sanitizedName = data.customer.fullName.replaceAll(RegExp(r'[^\w\s]'), '').replaceAll(' ', '_');
-      final fileName = 'Statement_${sanitizedName}_${DateFormat('yyyyMMdd').format(DateTime.now())}.pdf';
-      final file = File('$outputPath/$fileName');
+      final file = File(PdfOutput.uniquePath(outputPath, 'Statement_$sanitizedName'));
 
       await file.writeAsBytes(await pdf.save());
       return file.path;
@@ -60,9 +59,8 @@ class StatementService {
         await _addStatementPage(pdf, data, settings);
       }
 
-      final outputPath = await _getDownloadsPath();
-      final fileName = 'All_Statements_${DateFormat('yyyyMMdd').format(DateTime.now())}.pdf';
-      final file = File('$outputPath/$fileName');
+      final outputPath = await PdfOutput.outputDir();
+      final file = File(PdfOutput.uniquePath(outputPath, 'All_Statements'));
 
       await file.writeAsBytes(await pdf.save());
       return file.path;
@@ -79,7 +77,6 @@ class StatementService {
       final settings = await isar.appSettings.where().findFirst() ?? AppSettings();
 
       final archive = Archive();
-      final dateStamp = DateFormat('yyyyMMdd').format(DateTime.now());
 
       for (final data in allData) {
         final pdf = pw.Document();
@@ -92,9 +89,8 @@ class StatementService {
         archive.addFile(ArchiveFile(fileName, pdfBytes.length, pdfBytes));
       }
 
-      final outputPath = await _getDownloadsPath();
-      final zipFileName = 'All_Statements_$dateStamp.zip';
-      final zipFile = File('$outputPath/$zipFileName');
+      final outputPath = await PdfOutput.outputDir();
+      final zipFile = File(PdfOutput.uniquePath(outputPath, 'All_Statements', ext: '.zip'));
 
       final zipData = ZipEncoder().encode(archive);
       if (zipData != null) {
@@ -441,19 +437,6 @@ class StatementService {
         ],
       ),
     );
-  }
-
-  Future<String> _getDownloadsPath() async {
-    if (Platform.isWindows) {
-      final userProfile = Platform.environment['USERPROFILE'];
-      if (userProfile != null) {
-        final downloadsDir = Directory('$userProfile\\Downloads');
-        if (await downloadsDir.exists()) return downloadsDir.path;
-      }
-    }
-    // Fallback to application documents directory
-    final dir = await getApplicationDocumentsDirectory();
-    return dir.path;
   }
 }
 

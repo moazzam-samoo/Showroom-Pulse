@@ -7,10 +7,10 @@ import 'package:printing/printing.dart';
 
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'pdf_output.dart';
 import 'package:isar/isar.dart';
 import 'package:tahir_showroom/app/core/constants/app_assets.dart';
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
-import 'package:tahir_showroom/app/core/services/file_service.dart';
 import 'package:tahir_showroom/app/data/models/app_settings.dart';
 import 'package:tahir_showroom/app/features/customers/data/repositories/customer_repository.dart';
 import 'package:tahir_showroom/app/data/models/supplier.dart';
@@ -196,6 +196,19 @@ class ReportPdfService {
         pw.SizedBox(height: 10),
       ],
     );
+  }
+
+  /// Inter from Google Fonts when online; the built-in PDF font otherwise
+  /// (the app is offline-first — this used to fail without internet).
+  Future<pw.ThemeData> _profileTheme() async {
+    try {
+      return pw.ThemeData.withFont(
+        base: await PdfGoogleFonts.interRegular().timeout(const Duration(seconds: 3)),
+        bold: await PdfGoogleFonts.interBold().timeout(const Duration(seconds: 3)),
+      );
+    } catch (_) {
+      return pw.ThemeData.base();
+    }
   }
 
   Future<pw.MemoryImage?> _loadLogo(AppSettings settings) async {
@@ -693,34 +706,10 @@ class ReportPdfService {
   }
 
   Future<String?> _savePdf(pw.Document pdf, String name) async {
-    final outputPath = await _getDownloadsPath();
-    final now = DateTime.now();
-    final date = '${now.day}_${now.month}_${now.year}';
-    final fileName = '${name}_$date.pdf';
-    final file = File('$outputPath/$fileName');
+    final file = File(PdfOutput.uniquePath(await PdfOutput.outputDir(), name));
 
     await file.writeAsBytes(await pdf.save());
     return file.path;
-  }
-
-  Future<String> _getDownloadsPath() async {
-    final isarService = Get.find<IsarService>();
-    final isar = isarService.isar;
-    final fileService = Get.find<FileService>();
-    final settings = await isar.appSettings.where().findFirst() ?? AppSettings();
-    
-    // 1. Use User Configured Path
-    if (settings.pdfDownloadLocation != null && settings.pdfDownloadLocation!.isNotEmpty) {
-      final customDir = Directory('${settings.pdfDownloadLocation}\\Showroom Pulse PDFs');
-      if (!await customDir.exists()) await customDir.create(recursive: true);
-      return customDir.path;
-    }
-
-    // 2. Default to Documents Path (User's specific request)
-    final documentsPath = fileService.documentsPath;
-    final defaultDir = Directory('$documentsPath\\Showroom Pulse PDFs');
-    if (!await defaultDir.exists()) await defaultDir.create(recursive: true);
-    return defaultDir.path;
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -1430,12 +1419,7 @@ class ReportPdfService {
     String? customTitle,
   }) async {
     try {
-      final pdf = pw.Document(
-        theme: pw.ThemeData.withFont(
-          base: await PdfGoogleFonts.interRegular(),
-          bold: await PdfGoogleFonts.interBold(),
-        ),
-      );
+      final pdf = pw.Document(theme: await _profileTheme());
 
       final isar = Get.find<IsarService>().isar;
       final settings = await isar.appSettings.where().findFirst();

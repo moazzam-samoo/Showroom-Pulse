@@ -183,7 +183,7 @@ class GeneralSettingsView extends GetView<SettingsController> {
           // PDF Download Location
           _buildSettingRow(
             title: 'PDF Download Location',
-            subtitle: settings.pdfDownloadLocation ?? 'Default Downloads folder',
+            subtitle: settings.pdfDownloadLocation ?? r'Default: Documents\Showroom Pulse PDFs',
             isDark: isDark,
             trailing: Row(
               mainAxisSize: MainAxisSize.min,

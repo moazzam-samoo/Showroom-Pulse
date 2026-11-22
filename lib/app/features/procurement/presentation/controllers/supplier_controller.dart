@@ -751,7 +751,7 @@ class SupplierController extends GetxController {
           await _pdfService.generateAllSuppliersReport(supplierData: supplierData);
       if (path != null) {
         AppToast.showSuccess(
-            title: 'PDF Exported', message: 'Report saved to Downloads');
+            title: 'PDF Exported', message: 'Saved in the "Showroom Pulse PDFs" folder');
       } else {
         AppToast.showError(
             title: 'Export Failed', message: 'Could not generate PDF');
@@ -784,7 +784,7 @@ class SupplierController extends GetxController {
 
       if (path != null) {
         AppToast.showSuccess(
-            title: 'PDF Exported', message: 'History saved to Downloads');
+            title: 'PDF Exported', message: 'Saved in the "Showroom Pulse PDFs" folder');
       } else {
         AppToast.showError(
             title: 'Export Failed', message: 'Could not generate PDF');
