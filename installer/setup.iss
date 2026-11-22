@@ -87,15 +87,17 @@ Name: "startupicon";    Description: "Launch app on Windows Startup"; GroupDescr
 ; ============================================================
 [Files]
 ; -- VC++ Redistributable (bundled) --
-Source: "D:\Tahir Showroom\installer\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
+; Paths are relative to this script's folder ({#SourcePath} = <repo>\installer\),
+; so the repo folder can have any name or location.
+Source: "{#SourcePath}vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
 
 ; -- App Icon (bundled for shortcuts) --
-Source: "D:\Tahir Showroom\assets\app_icon.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourcePath}..\assets\app_icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 ; -- Main App & all DLLs --
-Source: "D:\Tahir Showroom\build\windows\x64\runner\Release\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "D:\Tahir Showroom\build\windows\x64\runner\Release\*.dll";          DestDir: "{app}"; Flags: ignoreversion recursesubdirs
-Source: "D:\Tahir Showroom\build\windows\x64\runner\Release\data\*";         DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourcePath}..\build\windows\x64\runner\Release\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourcePath}..\build\windows\x64\runner\Release\*.dll";          DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+Source: "{#SourcePath}..\build\windows\x64\runner\Release\data\*";         DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 ; ============================================================
 [Icons]
