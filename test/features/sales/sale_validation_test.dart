@@ -25,6 +25,15 @@ void main() {
     test('discount cannot exceed the price', () => expect(check(discount: 200000), isNotNull));
   });
 
+  group('NewSaleController.cashBlockingError', () {
+    test('a cash sale needs an amount above zero', () {
+      expect(NewSaleController.cashBlockingError(''), isNotNull);
+      expect(NewSaleController.cashBlockingError('0'), isNotNull);
+      expect(NewSaleController.cashBlockingError('abc'), isNotNull);
+      expect(NewSaleController.cashBlockingError('1,50,000'), isNull);
+    });
+  });
+
   group('NewSaleController.customerCnicForSale', () {
     test('keeps an entered CNIC (trimmed)', () {
       expect(NewSaleController.customerCnicForSale(' 35201-1234567-1 '), '35201-1234567-1');

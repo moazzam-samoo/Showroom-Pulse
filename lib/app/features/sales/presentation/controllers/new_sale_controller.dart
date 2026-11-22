@@ -246,6 +246,15 @@ class NewSaleController extends GetxController {
     ];
   }
 
+  /// A cash sale without an amount would mark the bike sold for Rs 0.
+  static String? cashBlockingError(String amountText) {
+    final amount = double.tryParse(amountText.replaceAll(',', '').trim());
+    if (amount == null || amount <= 0) {
+      return 'Please enter the cash sale amount.';
+    }
+    return null;
+  }
+
   static const noCnicPrefix = 'NO-CNIC-';
   static int _noCnicCounter = 0;
 
@@ -584,10 +593,10 @@ class NewSaleController extends GetxController {
 
     // Validate payment details based on sale type
     if (saleType.value == SaleType.cash) {
-      final cashAmount =
-          double.tryParse(cashAmountController.text.replaceAll(',', ''));
-      if (cashAmount == null || cashAmount <= 0) {
-        missingFields.add('Cash Sale Amount');
+      final error = cashBlockingError(cashAmountController.text);
+      if (error != null) {
+        AppNotificationDialog.showError(title: 'Cannot Complete Sale', message: error);
+        return;
       }
     } else {
       // Installment validation (blocking)

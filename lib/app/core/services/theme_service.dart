@@ -5,19 +5,27 @@ import 'package:get/get.dart';
 /// Default theme is Dark (Executive Command Center)
 class ThemeService extends GetxService {
   final _isDarkMode = true.obs;
-  
+
   bool get isDarkMode => _isDarkMode.value;
 
-  /// Toggle between dark and light theme
-  void toggleTheme() {
-    _isDarkMode.value = !_isDarkMode.value;
-    Get.changeThemeMode(_isDarkMode.value ? ThemeMode.dark : ThemeMode.light);
+  /// Called with the new value whenever the user changes the theme, so the
+  /// choice can be saved (wired to AppSettings.isDarkTheme at startup).
+  void Function(bool isDark)? onChanged;
+
+  /// Applies the saved preference without reporting it as a change.
+  void applySaved({required bool isDark}) {
+    _isDarkMode.value = isDark;
+    Get.changeThemeMode(isDark ? ThemeMode.dark : ThemeMode.light);
   }
+
+  /// Toggle between dark and light theme
+  void toggleTheme() => setThemeMode(!_isDarkMode.value);
 
   /// Set specific theme mode
   void setThemeMode(bool isDark) {
     _isDarkMode.value = isDark;
     Get.changeThemeMode(isDark ? ThemeMode.dark : ThemeMode.light);
+    onChanged?.call(isDark);
   }
 
   /// Get current theme mode

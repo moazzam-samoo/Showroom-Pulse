@@ -43,6 +43,18 @@ Future<bool> initializeAsyncServices() async {
   final settingsController = SettingsController(settingsRepo);
   Get.put(settingsController, permanent: true);
 
+  // Apply the saved theme, and save every later change (dashboard toggle or
+  // Settings switch) to AppSettings.isDarkTheme.
+  final themeService = Get.find<ThemeService>();
+  themeService.applySaved(isDark: (await settingsRepo.getSettings()).isDarkTheme);
+  themeService.onChanged = (isDark) async {
+    final saved = await settingsRepo.getSettings();
+    saved.isDarkTheme = isDark;
+    await settingsRepo.updateSettings(saved);
+    settingsController.settings.value?.isDarkTheme = isDark;
+    settingsController.settings.refresh();
+  };
+
   // Initialize CheckpointService (auto-snapshots)
   final checkpointService = CheckpointService(fileService, isarService);
   Get.put(checkpointService);

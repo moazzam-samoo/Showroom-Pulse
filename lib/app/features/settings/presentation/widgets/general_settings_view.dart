@@ -170,9 +170,7 @@ class GeneralSettingsView extends GetView<SettingsController> {
               value: settings.isDarkTheme,
               activeThumbColor: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
               onChanged: (value) {
-                settings.isDarkTheme = value;
-                controller.settings.refresh();
-                controller.saveSettings();
+                // ThemeService saves the choice (see initializeAsyncServices)
                 Get.find<ThemeService>().setThemeMode(value);
                 AppToast.showSuccess(title: 'Settings Saved', message: 'Theme applied successfully');
               },
