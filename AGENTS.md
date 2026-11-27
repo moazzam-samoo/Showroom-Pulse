@@ -35,8 +35,8 @@ The brand was renamed from "Tahir Showroom" to **"Showroom Pulse"**. The package
 ```bash
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs   # after editing any @collection model
-flutter analyze            # baseline: ~380 issues, mostly deprecated withOpacity
-flutter test               # only test/unit/installment_calculator_test.dart is real
+flutter analyze            # 0 errors/warnings in app code; ~360 infos (withOpacity deprecations, generated files)
+flutter test               # ~240 tests, see §11
 flutter run -d windows
 ```
 The installer is `installer/setup.iss` (Inno Setup) with `installer/vc_redist.x64.exe`.
@@ -46,12 +46,12 @@ The installer is `installer/setup.iss` (Inno Setup) with `installer/vc_redist.x6
 1. `localNotifier.setup` → `Firebase.initializeApp` → `WindowsSingleInstance.ensureSingleInstance("ShowroomPulseInstance")` → `windowManager` (1280×720, min 800×600, `setPreventClose(true)`).
 2. `LicenseGateApp` → `DeviceLicense.isDeviceAuthorized()`:
    - Device id = motherboard UUID via PowerShell `Win32_ComputerSystemProduct`.
-   - Online: reads Firestore `allowed_devices/{uuid}.active` and caches the bool in SharedPreferences (`device_license_authorized`).
+   - Online: reads Firestore `allowed_devices/{uuid}.active` and caches a **device-bound token** in SharedPreferences (`device_license_authorized`); a plain bool or a token from another PC is ignored.
    - Offline: uses the cache. With no cache it shows `UnauthorizedApp` (`core/license/unauthorized_screen.dart`).
-   - Re-checks on every `AppLifecycleState.resumed`, throttled to once per 10 s.
-3. `TahirShowroomApp` uses a manual `MaterialApp` with `navigatorKey: Get.key` instead of `GetMaterialApp`, so it can set `themeAnimationDuration: Duration.zero`. It registers all `GetPage`s and sets up the tray menu (Show App / Exit). Closing the window calls `exit(0)`.
+   - Re-checks on `AppLifecycleState.resumed`, at most every 6 hours (`DeviceLicense.recheckInterval`). An unreadable device id is never authorized.
+3. `TahirShowroomApp` uses a manual `MaterialApp` with `navigatorKey: Get.key` instead of `GetMaterialApp`, so it can set `themeAnimationDuration: Duration.zero`. It registers GetX config, bindings and all `GetPage`s once in `initState`, and sets up the tray menu (Show App / Exit). Every exit (window close, tray, dashboard Exit, restart) goes through `AppShutdown`, which closes Isar first.
 4. `SplashScreen` → `initializeAsyncServices()` (`core/bindings/initial_binding.dart`), in this order:
-   `FileService` → `IsarService` → `SettingsRepository` + `SettingsController (permanent)` → `CheckpointService.autoCheckpoint()` → `AuthService` → `WalkthroughService` → `ensureDefaultUser()` (creates **admin / admin123** on an empty DB) → `NotificationService (permanent)` + first `checkAndNotify()` + 6h timer → `ReportPdfService` → `CustomerExportService`.
+   `FileService` (applies a staged checkpoint restore) → `IsarService` → `MediaPathRepair` + `BikeDataRepair` → `SettingsRepository` + `SettingsController (permanent)` + saved theme applied → `CheckpointService.autoCheckpoint()` → `AuthService` → `WalkthroughService` → `ensureDefaultUser()` (creates **admin / admin123** on an empty DB) → `NotificationService (permanent)` + first `checkAndNotify()` + 6h timer → `ReportPdfService` → `CustomerExportService`.
 5. Routing: a fresh DB goes to `/walkthrough`. If the walkthrough is not done it also goes to `/walkthrough`. A saved session goes to `/dashboard`, otherwise `/login`.
 
 ## 4. Routes (`main.dart`)
@@ -119,7 +119,7 @@ ShowroomPulse/
   Media/
     Bikes/bike_<engine>.jpg, purchaser_cnic_<front|back>_<engine>.jpg
     Customers/<cnic>/profile.jpg, cnic_front.jpg, cnic_back.jpg, Witness/
-    Suppliers/<sanitizedName>/Profile/profile.jpg, CNIC/cnic.jpg, <YYYY-MM-DD>/inv_<id>.jpg
+    Suppliers/<FileService.supplierFolderName>/Profile/profile.jpg, CNIC/cnic.jpg, <purchase YYYY-MM-DD>/inv_<id>.jpg
     Settings/logo_<ts>.<ext>       (stored as ABSOLUTE path in AppSettings)
     Profile/profile_<ts>.<ext>     (stored as ABSOLUTE path in AppSettings)
 ```
@@ -174,7 +174,7 @@ See `InventoryController.addBike`: `model = data['maker']`, `brand = data['horse
 | `AppProgressBar`, `StatusBadge`, `AppBikeImage`, `AppShowroomLogo`, `BlinkingFocusBuilder`, `ColorSkinSelector` | misc |
 | `SidebarNavigation` | left nav; routes via `Get.offNamed` |
 
-Note: a second `StatusBadge` class exists in `features/installments/presentation/widgets/progress_ring.dart`, so watch your imports.
+Contract statuses use `ContractStatusBadge` (`features/installments/presentation/widgets/progress_ring.dart`).
 
 ## 10. Features: controllers, state, widgets
 
@@ -187,7 +187,7 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 
 ### dashboard
 - `DashboardController`, state: `ownerName`, `ownerProfilePicPath`, `showroomName/Address/Phone`, `isLoading`, `totalDailySales`, `dailyGrowth`, `pendingInstallments`, `overdueInstallments`, `activeContracts`, `newContractsMonth`, `monthlyRevenue`, `revenueOnTrack`, `weeklySalesData`, `todaySalesCount`, `newModels*/preOwned*`, `totalAssetValue`, `totalAssetGrowth`, `totalInvestment`, `allocatedInvestment`, `availableInvestment`, `unitsInStock`, `lowStockAlert`, `totalInstallmentValue`, `netProfit`, `upcomingInstallments`.
-  Methods: `loadAllDashboardData`, `loadKPIData`, `loadUpcomingInstallments`, `checkOverduePapers`, `uploadProfilePicture` / `removeProfilePicture` (these duplicate the Settings implementation).
+  Methods: `loadAllDashboardData`, `loadKPIData`, `loadUpcomingInstallments` (active, partially paid and overdue contracts due within 7 days), `checkOverduePapers`. Owner name/photo follow `SettingsController` (no second copy).
 - Data comes from `SalesService.calculateDashboardStats`, `getWeeklySalesData`, `getStockAllocation`, `getLowStockAlert` and `InvestmentService`.
 - Widgets: `DashboardView`, `KpiSection`/`KpiCard`, `kpi_detail_dialogs.dart` (functions), `PerformanceChart`, `StockAllocationChart`, `InvestmentSnapshotWidget`, `QuickActionsRow`, `LiveTransactionFeed`, `UpcomingInstallmentsWidget`.
 
@@ -207,12 +207,12 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 - `SalesService` (`domain/`): `getAllSales` → `SaleCardData` (defined in `widgets/sale_card.dart`), dashboard stats, `deleteSaleWithCascade`.
 - `SalesController`: `allSales`, `isLoading`, `selectedDateRange`, `selectedStatus`, `selectedCustomerPapers`, `searchQuery`.
 - `NewSaleController` (about 1400 lines): `currentStep`, `selectedBike`, `selectedCustomer`, `isNewCustomer`, `customerProfileImagePath`, `customerCnicFront/BackPath`, `searchResults`, `isSearching`, `saleType`, `markupType`, `calculationResult`, `isProcessingSale`, `isCustomerPapersDelivered`, `customerPapersPromisedDate`, `availableBikes`, `expandedModel`. It also owns many `TextEditingController`s and `FocusNode`s (customer, witness 1/2, payment), with `FormNavigationManager` for Enter-to-next.
-  Flow: `finalizeSale()` validates (most fields only raise an "optional" warning) → `_executeSale()` (one Isar txn for the customer, bike, sale, contract, witnesses and down payment) → investment revenue (outside the txn) → refresh controllers → success dialog / invoice PDF.
-  The bike picker reads **`InventoryController.filteredBikes`**.
+  Flow: `finalizeSale()` validates (blocking: cash amount, installment price/months/down payment/discount; customer and witness details are "optional" warnings) → photos copied into Media/ → `_executeSale()` (one Isar txn for the customer, bike, sale, contract, witnesses, down payment **and** investment revenue) → refresh controllers → success dialog / invoice PDF.
+  The bike picker has its own list and search (`availableBikes`, `bikeSearchController`), independent of the Inventory screen filters.
 - Widgets: `SalesView`, `NewSaleView`, `BikeSelector`, `CustomerFormStep`, `WitnessFormStep`, `PaymentPlanStep`, `CustomerPaperTrackingStep`, `PriceSummaryCard`, `SaleCard`, `SalesCardGrid`, `SalesFilterBar`, `SalesStatsRow`, `RecentSalesTable`, `CashSaleDetailDialog`, `InstallmentSaleDetailDialog`.
 
 ### installments
-- `InstallmentRepository`: queries, `recordPayment`, `adminCompleteContract` (paid or waived), `applyDiscountToContract`, `updateOverdueContracts`, `repairLegacyData`, `fixOverpaymentAndRounding`.
+- `InstallmentRepository`: queries (`getContractsDueSoon`, `getUpcomingOrOverdue`), `recordPayment`, `adminCompleteContract` (paid or waived), `applyDiscountToContract(newRemainingAmount)`, `updateOverdueContracts`, `repairLegacyData` → `reconcileContracts`.
 - `InstallmentsController`: `contracts: List<ContractDisplayData>`, `isLoading`, `selectedContractId`, `searchQuery`, `dateFilter`, `statusFilter`, `showDueThisWeek`. Has `downloadStatement` / `downloadAllStatements` (`StatementService`).
 - Widgets: `InstallmentsView`, `CustomerCard`, `PaymentSummaryCards`, `PaymentTimeline`, `ProgressRing`, `RecordPaymentDialog`, `ApplyDiscountDialog`.
 
@@ -228,7 +228,7 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 
 ### reports
 - `ReportsRepository`: profit-by-model, monthly/daily/annual trends, stock distribution, expenses CRUD.
-- `ReportsController`: `isLoading`, `selectedTab`, `filterMode` (monthly/yearly/allTime), `selectedMonth`, `selectedYear`, `totalRevenue` (**actually available cash**), `totalExpenses` (**actually withdrawals**), `netProfit`, `monthlyProfitData`, `stockDistribution`, `profitByBrand`, `revenueTrend`, `revenueChartFilter`, `yearlyBreakdownData`, `expenses`, `expenseCategories`.
+- `ReportsController`: `isLoading`, `selectedTab`, `filterMode` (monthly/yearly/allTime), `selectedMonth`, `selectedYear`, `totalRevenue` (**available cash**, shown on the "Available Cash" card), `totalExpenses` (expense records of the period), `netProfit` (period profit − expenses), `monthlyProfitData`, `stockDistribution`, `profitByBrand`, `revenueTrend`, `revenueChartFilter`, `yearlyBreakdownData`, `expenses`, `expenseCategories`.
 - Widgets: `ReportsView`, `KpiSummaryCards`, `MonthlyProfitChart`, `RevenueLineChart`, `StockDistributionChart`, `ProfitSummaryTable`, `ExpenseTracker`. PDFs come from `ReportPdfService`.
 
 ### settings
@@ -243,7 +243,7 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 ## 11. Tests
 
 ```bash
-flutter test                      # whole suite (~229 tests, about 1 min)
+flutter test                      # whole suite (~240 tests, about 1 min)
 flutter test test/core            # services, utils, PDFs
 flutter test test/features/<x>    # one feature
 ```
@@ -264,6 +264,8 @@ flutter test test/features/<x>    # one feature
 | `core/services/media_path_repair.dart`, `features/inventory/domain/bike_data_repair.dart` | Idempotent startup repairs for data written by older versions. |
 | `FileService.bikeMedia(stored)` / `resolveMediaIn` | Turning a stored media filename (or legacy absolute path) into a path for widgets. |
 | `core/utils/app_restarter.dart` | Restarting the app (works with the single-instance guard). |
+| `core/utils/app_shutdown.dart` | Exiting the app (closes Isar, then exits). Never call `exit(0)` directly. |
+| `core/widgets/sidebar_navigation.dart` → `performLogout` | Logging out (ends the saved session too). |
 
 ## 13. Conventions & gotchas for agents
 
