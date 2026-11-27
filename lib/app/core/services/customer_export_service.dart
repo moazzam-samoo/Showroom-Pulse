@@ -7,7 +7,6 @@ import 'package:tahir_showroom/app/core/services/file_service.dart';
 import 'package:tahir_showroom/app/core/services/report_pdf_service.dart';
 import 'package:tahir_showroom/app/data/models/customer.dart';
 import 'package:tahir_showroom/app/features/customers/data/repositories/customer_repository.dart';
-import 'package:intl/intl.dart';
 
 class CustomerExportService extends GetxService {
   late final FileService _fileService;

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/core/utils/app_shutdown.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:tahir_showroom/app/core/constants/app_colors.dart';
@@ -558,7 +559,7 @@ class _DashboardViewState extends State<DashboardView> {
             ),
           ),
           ElevatedButton(
-            onPressed: () => exit(0),
+            onPressed: AppShutdown.shutdown,
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             child: const Text('Yes, Exit', style: TextStyle(color: Colors.white)),
           ),

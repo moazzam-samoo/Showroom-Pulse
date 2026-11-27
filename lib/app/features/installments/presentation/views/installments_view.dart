@@ -626,9 +626,9 @@ class _InstallmentsViewState extends State<InstallmentsView> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              _buildInfoChip('Horse Power: ${data.bike.model}', isDark),
+              _buildInfoChip('Bike: ${data.bike.model} ${data.bike.brand}', isDark),
               const SizedBox(height: 4),
-              _buildInfoChip('Chassis: ${data.bike.chassisNumber ?? 'N/A'}', isDark),
+              _buildInfoChip('Chassis: ${data.bike.chassisNumber}', isDark),
               if (data.contract.discountAmount > 0) ...[
                 const SizedBox(height: 4),
                 _buildInfoChip('Discount Added: Rs ${NumberFormat('#,###').format(data.contract.discountAmount)}', isDark, isDiscount: true),
@@ -739,42 +739,6 @@ class _InstallmentsViewState extends State<InstallmentsView> {
     }
   }
 
-  void _handleNavigation(int index) {
-    switch (index) {
-      case 0:
-        Get.offNamed('/dashboard');
-        break;
-      case 1:
-        Get.offNamed('/procurement');
-        break;
-      case 2:
-        Get.offNamed('/inventory');
-        break;
-      case 3:
-        Get.offNamed('/sales');
-        break;
-      case 4:
-        // Already on installments
-        break;
-      case 5:
-        Get.offNamed('/customers');
-        break;
-      case 6:
-        Get.offNamed('/reports');
-        break;
-      case 7:
-
-        Get.offNamed('/investment');
-
-        break;
-
-      case 8:
-
-        Get.offNamed('/settings');
-
-        break;
-    }
-  }
 
   /// Show dialog to manually complete an installment
   void _showCompleteInstallmentDialog(BuildContext context, InstallmentsController controller) {

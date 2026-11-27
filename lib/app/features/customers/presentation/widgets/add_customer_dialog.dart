@@ -416,7 +416,7 @@ class _AddCustomerDialogState extends State<AddCustomerDialog> {
     Color border,
     Color? labelColor,
     FocusNode focusNode,
-    {bool isNumber = false, bool isPhone = false, bool isCnic = false, bool isOptional = false, bool autofocus = false, bool isAlpha = false}
+    {bool isNumber = false, bool isPhone = false, bool isCnic = false, bool autofocus = false, bool isAlpha = false}
   ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

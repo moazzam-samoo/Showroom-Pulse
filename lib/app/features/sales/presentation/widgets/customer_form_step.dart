@@ -19,7 +19,6 @@ class CustomerFormStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = Get.find<NewSaleController>();
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

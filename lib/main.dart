@@ -13,7 +13,7 @@ import 'firebase_options.dart';
 import 'package:windows_single_instance/windows_single_instance.dart';
 
 import 'app/core/bindings/initial_binding.dart';
-import 'app/core/services/isar_service.dart';
+import 'app/core/utils/app_shutdown.dart';
 import 'app/core/theme/app_theme.dart';
 import 'app/core/constants/app_colors.dart';
 import 'app/features/auth/presentation/views/login_view.dart';
@@ -200,16 +200,7 @@ class _TahirShowroomAppState extends State<TahirShowroomApp>
     Get.addPages(_pages);
   }
 
-  /// Closes the database cleanly before the process ends.
-  Future<void> _shutdown() async {
-    try {
-      if (Get.isRegistered<IsarService>()) {
-        final isar = Get.find<IsarService>().isar;
-        if (isar.isOpen) await isar.close();
-      }
-    } catch (_) {}
-    exit(0);
-  }
+  Future<void> _shutdown() => AppShutdown.shutdown();
 
   static final List<GetPage> _pages = [
     GetPage(

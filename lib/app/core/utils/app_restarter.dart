@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'app_shutdown.dart';
+
 /// Restarts the desktop app.
 ///
 /// The new process is launched through `cmd` with a short delay so that the
@@ -16,7 +18,7 @@ class AppRestarter {
       mode: ProcessStartMode.detached,
       runInShell: false,
     );
-    exit(0);
+    await AppShutdown.shutdown();
   }
 }
 

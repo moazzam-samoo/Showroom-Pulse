@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/features/auth/data/auth_service.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:tahir_showroom/app/core/constants/app_colors.dart';
 import 'package:tahir_showroom/app/core/constants/app_spacing.dart';
-import 'package:tahir_showroom/app/features/settings/presentation/controllers/settings_controller.dart';
 import 'package:tahir_showroom/app/core/widgets/app_showroom_logo.dart';
 
 /// Sidebar Navigation Widget
@@ -140,31 +140,6 @@ class _SidebarNavigationState extends State<SidebarNavigation> {
     );
   }
 
-  IconData _getSelectedIcon(int index) {
-    switch (index) {
-      case 0:
-        return LucideIcons.layoutDashboard;
-      case 1:
-        return LucideIcons.truck;
-      case 2:
-        return LucideIcons.bike;
-      case 3:
-        return LucideIcons.shoppingCart;
-      case 4:
-        return LucideIcons.wallet;
-      case 5:
-        return LucideIcons.users;
-      case 6:
-        return LucideIcons.barChart3;
-      case 7:
-        return LucideIcons.piggyBank;
-      case 8:
-        return LucideIcons.settings;
-      default:
-        return LucideIcons.bike;
-    }
-  }
-
   Widget _buildLogo(bool isDark) {
     return const AppShowroomLogo(
       size: 44,
@@ -266,7 +241,7 @@ class _SidebarNavigationState extends State<SidebarNavigation> {
     );
     
     if (confirmed == true) {
-      Get.offAllNamed('/login');
+      await performLogout();
     }
   }
 
@@ -306,3 +281,13 @@ class _SidebarNavigationState extends State<SidebarNavigation> {
 }
 
 // Authored by: Moazzam Samoo
+
+/// Ends the session (including a saved "keep me logged in" session) and
+/// goes to the login screen. Used to only navigate, so the next start
+/// logged the user straight back in.
+Future<void> performLogout() async {
+  if (Get.isRegistered<AuthService>()) {
+    await Get.find<AuthService>().logout();
+  }
+  Get.offAllNamed('/login');
+}
