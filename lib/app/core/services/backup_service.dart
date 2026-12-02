@@ -948,7 +948,7 @@ class BackupService {
 
     return {
       'appName': 'Showroom Pulse',
-      'appVersion': '1.0.0',
+      'appVersion': '1.0.5',
       'formatVersion': 2,
       'backupDate': DateTime.now().toIso8601String(),
       'isarVersion': '3.1.0+1',
