@@ -226,6 +226,10 @@ class SupplierController extends GetxController {
     calculateTotal();
   }
 
+  /// Text for a failed supplier save (duplicate CNIC, file or DB error).
+  static String saveErrorMessage(Object error) =>
+      error is ArgumentError ? '${error.message}' : '$error';
+
   Future<void> createSupplier(String name, String cnic, String phone, File? profilePic, {File? cnicPic}) async {
     await _supplierService.createSupplier(name, cnic, phone, profilePic: profilePic, cnicPic: cnicPic);
     await loadSuppliers();

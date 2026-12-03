@@ -806,7 +806,7 @@ class SupplierHistoryView extends GetView<SupplierController> {
       if (controller.newSupplierProfilePic.value == null) missingFields.add('Profile Picture');
       if (controller.newSupplierCnicPic.value == null) missingFields.add('CNIC Image');
 
-      void executeSave() async {
+      Future<void> saveSupplier() async {
         if (supplier != null) {
           await controller.updateSupplier(
             supplier,
@@ -828,6 +828,17 @@ class SupplierHistoryView extends GetView<SupplierController> {
           );
           Get.back(); // close Add/Edit dialog
           AppToast.showSuccess(title: 'Success', message: 'Supplier added successfully');
+        }
+      }
+
+      void executeSave() async {
+        try {
+          await saveSupplier();
+        } catch (e) {
+          AppNotificationDialog.showError(
+            title: 'Supplier Not Saved',
+            message: SupplierController.saveErrorMessage(e),
+          );
         }
       }
 
