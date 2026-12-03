@@ -78,6 +78,37 @@ void main() {
       expect(await env.isar.expenses.count(), 1);
     });
 
+    test('two expenses at the SAME time cannot overspend', () async {
+      await cash(100000);
+
+      final results = await Future.wait([
+        service.addExpense(expense(60000)).then((_) => 'ok').catchError(
+            (Object e) => e is InsufficientCashException ? 'refused' : 'other: $e'),
+        service.addExpense(expense(60000)).then((_) => 'ok').catchError(
+            (Object e) => e is InsufficientCashException ? 'refused' : 'other: $e'),
+      ]);
+
+      expect(results..sort(), ['ok', 'refused']);
+      expect(await invest.getAvailableBalance(), 40000);
+      expect(await env.isar.expenses.count(), 1);
+    });
+
+    test('an edit and an add at the same time cannot overspend', () async {
+      await cash(100000);
+      final first = await service.addExpense(expense(40000));
+
+      first.amount = 90000; // needs 50k more
+      final results = await Future.wait([
+        service.updateExpense(first).then((_) => 'ok').catchError(
+            (Object e) => e is InsufficientCashException ? 'refused' : 'other: $e'),
+        service.addExpense(expense(55000)).then((_) => 'ok').catchError(
+            (Object e) => e is InsufficientCashException ? 'refused' : 'other: $e'),
+      ]);
+
+      expect(results..sort(), ['ok', 'refused']);
+      expect(await invest.getAvailableBalance(), greaterThanOrEqualTo(0));
+    });
+
     test('with no cash at all nothing can be spent', () async {
       await expectLater(
         service.addExpense(expense(1)),

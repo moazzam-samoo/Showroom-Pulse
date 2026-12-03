@@ -138,6 +138,50 @@ void main() {
     });
   });
 
+  group('withdrawals', () {
+    test('cannot take more from a pool than it holds', () async {
+      await service.addCapitalInvestment(amount: 100000, date: DateTime(2026));
+      await expectLater(
+        service.recordWithdrawal(
+            amount: 150000,
+            date: DateTime(2026),
+            category: InvestmentCategoryEnum.personalUse,
+            deductPersonal: 150000),
+        throwsA(isA<InsufficientCashException>()),
+      );
+      expect(await service.getAvailableBalance(), 100000);
+    });
+
+    test('two withdrawals at the same time cannot overdraw', () async {
+      await service.addCapitalInvestment(amount: 100000, date: DateTime(2026));
+      Future<String> take() => service
+          .recordWithdrawal(
+              amount: 60000,
+              date: DateTime(2026),
+              category: InvestmentCategoryEnum.personalUse,
+              deductPersonal: 60000)
+          .then((_) => 'ok')
+          .catchError((Object e) => e is InsufficientCashException ? 'refused' : 'other: $e');
+
+      final results = await Future.wait([take(), take()]);
+
+      expect(results..sort(), ['ok', 'refused']);
+      expect(await service.getAvailableBalance(), 40000);
+    });
+
+    test('the deductions must add up to the amount', () async {
+      await service.addCapitalInvestment(amount: 100000, date: DateTime(2026));
+      await expectLater(
+        service.recordWithdrawal(
+            amount: 50000,
+            date: DateTime(2026),
+            category: InvestmentCategoryEnum.personalUse,
+            deductPersonal: 10000),
+        throwsArgumentError,
+      );
+    });
+  });
+
   group('cash guard', () {
     test('ensureCash passes up to the available cash and fails above it', () async {
       await service.addCapitalInvestment(amount: 100000, date: DateTime(2026));

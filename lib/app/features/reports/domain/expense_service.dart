@@ -61,10 +61,12 @@ class ExpenseService {
     if (expense.amount <= 0) {
       throw ArgumentError.value(expense.amount, 'amount', 'Amount must be greater than zero');
     }
-    await _invest.ensureCash(expense.amount);
-    final split = InvestmentService.splitAcrossPools(expense.amount, await _poolsAvailable());
-
+    // Check, split and write in ONE write transaction. Isar runs write
+    // transactions one at a time, so a second expense saved at the same
+    // moment sees the first one and cannot spend the same cash again.
     await _isar.writeTxn(() async {
+      await _invest.ensureCash(expense.amount);
+      final split = InvestmentService.splitAcrossPools(expense.amount, await _poolsAvailable());
       await _isar.expenses.put(expense);
       final row = Investment();
       _fill(row, expense, split);
@@ -80,18 +82,18 @@ class ExpenseService {
     if (expense.amount <= 0) {
       throw ArgumentError.value(expense.amount, 'amount', 'Amount must be greater than zero');
     }
-    final row = await _ledgerRow(expense.id);
-    if (row == null) {
-      await _isar.writeTxn(() => _isar.expenses.put(expense));
-      return;
-    }
-
-    await _invest.ensureCash(expense.amount, releasing: row.amount);
-    final split = InvestmentService.splitAcrossPools(
-      expense.amount,
-      await _poolsAvailable(releasing: row),
-    );
     await _isar.writeTxn(() async {
+      // read the ledger row inside the transaction so it is current
+      final row = await _ledgerRow(expense.id);
+      if (row == null) {
+        await _isar.expenses.put(expense);
+        return;
+      }
+      await _invest.ensureCash(expense.amount, releasing: row.amount);
+      final split = InvestmentService.splitAcrossPools(
+        expense.amount,
+        await _poolsAvailable(releasing: row),
+      );
       await _isar.expenses.put(expense);
       _fill(row, expense, split);
       await _isar.investments.put(row);

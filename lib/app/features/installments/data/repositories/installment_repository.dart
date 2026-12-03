@@ -140,10 +140,40 @@ class InstallmentRepository {
     }
   }
 
+  /// The ledger service. Created when no screen registered it yet, so a
+  /// payment never goes without its revenue record.
+  InvestmentService get _invest =>
+      Get.isRegistered<InvestmentService>() ? Get.find<InvestmentService>() : InvestmentService();
+
+  /// Writes the revenue row for a payment inside the current transaction.
+  /// Errors are NOT swallowed: if the revenue cannot be written, the whole
+  /// payment is rolled back instead of leaving the ledger out of step.
+  Future<void> _recordRevenueInTxn({
+    required InstallmentContract contract,
+    required double amount,
+    required double previousTotalPaid,
+    required String label,
+  }) async {
+    final bike = await _isar.bikes.get(contract.bikeId);
+    await _invest.recordInstallmentPaymentRevenue(
+      contractId: contract.id,
+      amount: amount,
+      bikeId: contract.bikeId,
+      previousTotalPaid: previousTotalPaid,
+      purchasePrice: bike?.purchasePrice ?? 0.0,
+      description: bike != null
+          ? '$label — ${bike.model} ${bike.brand}'
+          : '$label — Contract #${contract.id}',
+      inTransaction: true,
+    );
+  }
+
   /// Record a new installment payment for a contract.
   ///
   /// Throws [ArgumentError] when the amount is not positive or exceeds the
-  /// outstanding balance.
+  /// outstanding balance. The balance is checked inside the write
+  /// transaction, so two payments saved at the same moment cannot together
+  /// pay more than is owed.
   Future<void> recordPayment({
     required int contractId,
     required double amount,
@@ -152,22 +182,23 @@ class InstallmentRepository {
     String? notes,
     DateTime? paymentDate,
   }) async {
-    final existing = await _isar.installmentContracts.get(contractId);
-    if (existing == null) {
-      throw ArgumentError('Contract #$contractId not found');
-    }
     if (amount <= 0) {
       throw ArgumentError.value(amount, 'amount', 'Payment must be greater than zero');
     }
-    if (amount > existing.remainingBalance + 0.5) {
-      throw ArgumentError.value(
-        amount,
-        'amount',
-        'Payment is more than the remaining balance (${existing.remainingBalance.toStringAsFixed(0)})',
-      );
-    }
 
     await _isar.writeTxn(() async {
+      final contract = await _isar.installmentContracts.get(contractId);
+      if (contract == null) {
+        throw ArgumentError('Contract #$contractId not found');
+      }
+      if (amount > contract.remainingBalance + 0.5) {
+        throw ArgumentError.value(
+          amount,
+          'amount',
+          'Payment is more than the remaining balance (${contract.remainingBalance.toStringAsFixed(0)})',
+        );
+      }
+
       final payment = Payment()
         ..contractId = contractId
         ..amount = amount
@@ -177,7 +208,6 @@ class InstallmentRepository {
         ..paymentDate = paymentDate ?? DateTime.now();
       await _isar.payments.put(payment);
 
-      final contract = (await _isar.installmentContracts.get(contractId))!;
       final previousTotalPaid = contract.totalPaid;
       contract.totalPaid += amount;
       contract.paymentsMade += 1;
@@ -188,26 +218,12 @@ class InstallmentRepository {
       }
       await _isar.installmentContracts.put(contract);
 
-      // === INVESTMENT TRACKING: Record installment payment revenue ===
-      if (Get.isRegistered<InvestmentService>()) {
-        try {
-          final investmentService = Get.find<InvestmentService>();
-          final bike = await _isar.bikes.get(contract.bikeId);
-          await investmentService.recordInstallmentPaymentRevenue(
-            contractId: contractId,
-            amount: amount,
-            bikeId: contract.bikeId,
-            previousTotalPaid: previousTotalPaid,
-            purchasePrice: bike?.purchasePrice ?? 0.0,
-            description: bike != null
-                ? 'Monthly Payment — ${bike.model} ${bike.brand}'
-                : 'Monthly Payment — Contract #$contractId',
-            inTransaction: true,
-          );
-        } catch (e) {
-          debugPrint('InvestmentService payment recording warning: $e');
-        }
-      }
+      await _recordRevenueInTxn(
+        contract: contract,
+        amount: amount,
+        previousTotalPaid: previousTotalPaid,
+        label: 'Monthly Payment',
+      );
     });
 
     _refreshInvestmentKPIs();
@@ -238,26 +254,12 @@ class InstallmentRepository {
           contract.totalPaid = contract.totalAmount;
           contract.paymentsMade += 1;
 
-          // === INVESTMENT TRACKING: Record final payment as revenue ===
-          if (Get.isRegistered<InvestmentService>()) {
-            try {
-              final investmentService = Get.find<InvestmentService>();
-              final bike = await _isar.bikes.get(contract.bikeId);
-              await investmentService.recordInstallmentPaymentRevenue(
-                contractId: contractId,
-                amount: remaining,
-                bikeId: contract.bikeId,
-                previousTotalPaid: previousTotalPaid,
-                purchasePrice: bike?.purchasePrice ?? 0.0,
-                description: bike != null
-                    ? 'Final Payment (Admin) — ${bike.model} ${bike.brand}'
-                    : 'Final Payment (Admin) — Contract #$contractId',
-                inTransaction: true,
-              );
-            } catch (e) {
-              debugPrint('InvestmentService admin-complete revenue recording warning: $e');
-            }
-          }
+          await _recordRevenueInTxn(
+            contract: contract,
+            amount: remaining,
+            previousTotalPaid: previousTotalPaid,
+            label: 'Final Payment (Admin)',
+          );
         }
       } else {
         // Waive remaining → don't add to revenue

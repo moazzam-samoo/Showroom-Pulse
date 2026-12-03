@@ -1,7 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+import 'package:isar/isar.dart';
 import 'package:tahir_showroom/app/data/models/installment_contract.dart';
+import 'package:tahir_showroom/app/data/models/investment.dart';
 import 'package:tahir_showroom/app/data/models/payment.dart';
 import 'package:tahir_showroom/app/features/installments/data/repositories/installment_repository.dart';
+import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
 
 import '../../helpers/test_env.dart';
 
@@ -69,6 +73,40 @@ void main() {
       }
       expect((await reload(c.id)).totalPaid, 10000);
       expect(await env.isar.payments.count(), 1);
+    });
+
+    test('two payments at the SAME time cannot pay more than the balance', () async {
+      final c = await newContract(); // 120,000 left
+
+      final results = await Future.wait([
+        repo
+            .recordPayment(contractId: c.id, amount: 70000, method: PaymentMethod.cash)
+            .then((_) => 'ok')
+            .catchError((Object e) => e is ArgumentError ? 'refused' : 'other: $e'),
+        repo
+            .recordPayment(contractId: c.id, amount: 70000, method: PaymentMethod.cash)
+            .then((_) => 'ok')
+            .catchError((Object e) => e is ArgumentError ? 'refused' : 'other: $e'),
+      ]);
+
+      expect(results..sort(), ['ok', 'refused']);
+      final r = await reload(c.id);
+      expect(r.totalPaid, 80000);
+      expect(await env.isar.payments.count(), 2); // down payment + one
+    });
+
+    test('revenue is recorded even when InvestmentService was never opened', () async {
+      final c = await newContract();
+      expect(Get.isRegistered<InvestmentService>(), isFalse);
+
+      await repo.recordPayment(contractId: c.id, amount: 10000, method: PaymentMethod.cash);
+
+      final rows = await env.isar.investments
+          .filter()
+          .typeEqualTo(InvestmentTypeEnum.installmentPayment)
+          .findAll();
+      expect(rows.single.amount, 10000);
+      expect(rows.single.installmentContractId, c.id);
     });
   });
 

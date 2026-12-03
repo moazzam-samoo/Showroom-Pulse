@@ -213,6 +213,14 @@ class InvestmentService extends GetxService {
     double deductLoan = 0.0,
     String? description,
   }) async {
+    if (amount <= 0) {
+      throw ArgumentError.value(amount, 'amount', 'Amount must be greater than zero');
+    }
+    final deducted = deductPersonal + deductPartnership + deductOther + deductLoan;
+    if ((deducted - amount).abs() > 0.5) {
+      throw ArgumentError('The amounts taken from the pools ($deducted) must add up to $amount');
+    }
+
     final inv = Investment()
       ..amount = amount
       ..date = date
@@ -224,7 +232,22 @@ class InvestmentService extends GetxService {
       ..returnOther = deductOther
       ..returnLoan = deductLoan;
 
+    // Pool balances are checked inside the write transaction, so two
+    // withdrawals at the same moment cannot take the same cash twice.
     await _isar.writeTxn(() async {
+      final pools = {for (final p in await getCategoryFinancials()) p.category: p.available};
+      final asked = {
+        InvestmentCategoryEnum.personalCapital: deductPersonal,
+        InvestmentCategoryEnum.partnership: deductPartnership,
+        InvestmentCategoryEnum.other: deductOther,
+        InvestmentCategoryEnum.loan: deductLoan,
+      };
+      for (final entry in asked.entries) {
+        final have = pools[entry.key] ?? 0;
+        if (entry.value > have + 0.5) {
+          throw InsufficientCashException(requested: entry.value, available: have);
+        }
+      }
       await _isar.investments.put(inv);
     });
     return inv;
