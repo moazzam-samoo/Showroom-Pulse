@@ -282,7 +282,11 @@ class AddInvestmentDialog extends GetView<InvestmentController> {
                     final selected = controller.selectedWithdrawalSources;
                     final isDistributed = selected.length == allSources.length;
                     
-                    return Column(
+                    // Transparent Material: the tiles paint their hover and
+                    // click highlights on it instead of under the coloured box.
+                    return Material(
+                      type: MaterialType.transparency,
+                      child: Column(
                       children: [
                          CheckboxListTile(
                            value: isDistributed,
@@ -312,6 +316,7 @@ class AddInvestmentDialog extends GetView<InvestmentController> {
                             );
                          }).toList(),
                       ],
+                      ),
                     );
                   }),
                 ),
