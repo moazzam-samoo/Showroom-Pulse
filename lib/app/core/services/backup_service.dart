@@ -274,15 +274,41 @@ class BackupService {
 
     onProgress?.call('Replacing media files...');
     final media = Directory(_fileService.mediaPath);
-    if (await Directory(mediaOld).exists()) {
-      await Directory(mediaOld).delete(recursive: true);
+    var liveMediaMoved = false;
+    try {
+      debugFailAt?.call('media-start');
+      if (await Directory(mediaOld).exists()) {
+        await Directory(mediaOld).delete(recursive: true);
+      }
+      if (await media.exists()) {
+        await media.rename(mediaOld);
+        liveMediaMoved = true;
+      }
+      debugFailAt?.call('media-between-renames');
+      await Directory(mediaNew).rename(_fileService.mediaPath);
+    } catch (_) {
+      // Roll back BOTH: the old media folder and the pre-restore database.
+      if (liveMediaMoved && await Directory(mediaOld).exists()) {
+        if (await media.exists()) await media.delete(recursive: true);
+        await Directory(mediaOld).rename(_fileService.mediaPath);
+      }
+      try {
+        if (await Directory(mediaNew).exists()) await Directory(mediaNew).delete(recursive: true);
+      } catch (_) {}
+      if (_isarService.isar.isOpen) await _isarService.isar.close();
+      await File(snapshot).copy(liveDb.path);
+      await _reopenIsar();
+      rethrow;
     }
-    if (await media.exists()) await media.rename(mediaOld);
-    await Directory(mediaNew).rename(_fileService.mediaPath);
     try {
       await Directory(mediaOld).delete(recursive: true);
     } catch (_) {}
   }
+
+  /// Tests only: called with the name of each restore phase, so a test can
+  /// throw there and check the rollback.
+  @visibleForTesting
+  static void Function(String phase)? debugFailAt;
 
   Future<void> _ensureLiveIsarOpen() async {
     try {

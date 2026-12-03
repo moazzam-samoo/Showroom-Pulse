@@ -106,6 +106,41 @@ void main() {
     expect(await img.readAsString(), 'new-img');
   });
 
+  group('a failure during the media switch rolls back database AND media (review #3)', () {
+    tearDown(() => BackupService.debugFailAt = null);
+
+    for (final phase in ['media-start', 'media-between-renames']) {
+      test('failure at $phase', () async {
+        await env.addBike(engine: 'OLD', chassis: 'OLD-CH');
+        final oldImg = File(p.join(env.fileService.bikesMediaPath, 'bike_OLD.jpg'));
+        await oldImg.writeAsString('old-img');
+        final zip = await writeBackupZip({
+          'bikes': [
+            {
+              'id': 7, 'engineNumber': 'NEW', 'chassisNumber': 'NEW-CH',
+              'model': 'Suzuki', 'brand': 'GS150', 'color': 'Black',
+              'modelYear': 2025, 'purchasePrice': 1, 'cashSalePrice': 2,
+              'status': 0, 'condition': 0,
+              'dateAdded': DateTime(2026).toIso8601String(),
+            }
+          ],
+        }, extraFiles: {'media/Bikes/bike_NEW.jpg': 'new-img'});
+
+        BackupService.debugFailAt = (p) {
+          if (p == phase) throw StateError('injected at $p');
+        };
+        final ok = await backup.importBackup(zip);
+
+        expect(ok, isFalse);
+        expect(env.isarService.isar.isOpen, isTrue);
+        final bikes = await env.isarService.isar.bikes.where().findAll();
+        expect(bikes.map((b) => b.engineNumber), ['OLD']);
+        expect(await oldImg.readAsString(), 'old-img');
+        expect(File(p.join(env.fileService.bikesMediaPath, 'bike_NEW.jpg')).existsSync(), isFalse);
+      });
+    }
+  });
+
   test('import ignores archive entries that escape the media folder', () async {
     final name = 'escaped_${DateTime.now().microsecondsSinceEpoch}.txt';
     final escaped = File(p.normalize(p.join(env.root.path, '..', name)));
