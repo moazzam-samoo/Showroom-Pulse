@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:get/get.dart';
@@ -10,9 +11,13 @@ import 'package:tahir_showroom/app/core/services/isar_service.dart';
 
 /// AuthService - Handles user authentication and session management
 ///
-/// Passwords are stored as `v2$<salt>$<sha256(salt + password)>` with a random
-/// per-user salt. Older unsalted SHA-256 hashes are still accepted and are
-/// upgraded on the next successful login.
+/// Passwords are stored as `v3$<iterations>$<salt>$<PBKDF2-HMAC-SHA256>`
+/// with a random per-user salt. Older formats (`v2$salt$sha256(salt+pw)` and
+/// unsalted SHA-256) are still accepted and are upgraded to v3 on the next
+/// successful login.
+///
+/// Failed attempts and the lockout end are kept in SharedPreferences, so
+/// restarting the app does not reset them.
 class AuthService extends GetxService {
   static const String _sessionKey = 'logged_in_user_id';
   static const String _keepLoggedInKey = 'keep_logged_in';
@@ -20,6 +25,13 @@ class AuthService extends GetxService {
   static const int maxFailedAttempts = 5;
   static const Duration lockoutDuration = Duration(minutes: 2);
   static const String invalidCredentialsMessage = 'Invalid username or password';
+
+  /// PBKDF2 work factor for new hashes (stored in each hash, so it can be
+  /// raised later without breaking old ones).
+  static const int pbkdf2Iterations = 100000;
+
+  static const String _failedAttemptsKey = 'auth_failed_attempts';
+  static const String _lockedUntilKey = 'auth_locked_until_ms';
 
   late SharedPreferences _prefs;
 
@@ -29,8 +41,26 @@ class AuthService extends GetxService {
   // Observable for login state
   bool get isLoggedIn => currentUser.value != null;
 
-  int _failedAttempts = 0;
-  DateTime? _lockedUntil;
+  int get _failedAttempts => _prefs.getInt(_failedAttemptsKey) ?? 0;
+  DateTime? get _lockedUntil {
+    final ms = _prefs.getInt(_lockedUntilKey);
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  Future<void> _recordFailure() async {
+    final n = _failedAttempts + 1;
+    if (n >= maxFailedAttempts) {
+      await _prefs.setInt(_lockedUntilKey, DateTime.now().add(lockoutDuration).millisecondsSinceEpoch);
+      await _prefs.setInt(_failedAttemptsKey, 0);
+    } else {
+      await _prefs.setInt(_failedAttemptsKey, n);
+    }
+  }
+
+  Future<void> _resetFailures() async {
+    await _prefs.remove(_failedAttemptsKey);
+    await _prefs.remove(_lockedUntilKey);
+  }
 
   /// Initialize the AuthService
   Future<AuthService> init() async {
@@ -41,27 +71,57 @@ class AuthService extends GetxService {
   Isar get _isar => Get.find<IsarService>().isar;
 
   /// Unsalted SHA-256 used by older versions.
-  String legacyHash(String password) =>
+  String legacyHash(String password) => _legacy(password);
+  static String _legacy(String password) =>
       sha256.convert(utf8.encode(password)).toString();
 
-  String _saltedHash(String password, String salt) =>
+  static String _saltedHash(String password, String salt) =>
       sha256.convert(utf8.encode('$salt$password')).toString();
 
-  /// Hash a password for storage (salted).
+  /// PBKDF2-HMAC-SHA256, one 32-byte block, as hex.
+  static String pbkdf2(String password, String salt, int iterations) {
+    final hmac = Hmac(sha256, utf8.encode(password));
+    var u = hmac.convert([...utf8.encode(salt), 0, 0, 0, 1]).bytes;
+    final out = List<int>.from(u);
+    for (var i = 1; i < iterations; i++) {
+      u = hmac.convert(u).bytes;
+      for (var j = 0; j < out.length; j++) {
+        out[j] ^= u[j];
+      }
+    }
+    return out.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  /// Hash a password for storage (PBKDF2, random salt).
   String hashPassword(String password) {
     final rnd = Random.secure();
     final salt = base64Url.encode(List<int>.generate(16, (_) => rnd.nextInt(256)));
-    return 'v2\$$salt\$${_saltedHash(password, salt)}';
+    return 'v3\$$pbkdf2Iterations\$$salt\$${pbkdf2(password, salt, pbkdf2Iterations)}';
   }
 
-  bool _isLegacy(String stored) => !stored.startsWith('v2\$');
+  /// True when [stored] is in an older, weaker format.
+  bool _needsUpgrade(String stored) => !stored.startsWith('v3\$');
 
-  /// Checks [password] against a stored hash (salted or legacy).
-  bool verifyPassword(String password, String stored) {
-    if (_isLegacy(stored)) return legacyHash(password) == stored;
+  /// Checks [password] against a stored hash (v3, v2 or legacy).
+  bool verifyPassword(String password, String stored) => verifyHash(password, stored);
+
+  /// Same check off the UI thread (PBKDF2 takes a moment by design).
+  Future<bool> verifyPasswordAsync(String password, String stored) =>
+      Isolate.run(() => verifyHash(password, stored));
+
+  static bool verifyHash(String password, String stored) {
     final parts = stored.split('\$');
-    if (parts.length != 3) return false;
-    return _saltedHash(password, parts[1]) == parts[2];
+    if (parts[0] == 'v3') {
+      if (parts.length != 4) return false;
+      final iterations = int.tryParse(parts[1]);
+      if (iterations == null || iterations < 1) return false;
+      return pbkdf2(password, parts[2], iterations) == parts[3];
+    }
+    if (parts[0] == 'v2') {
+      if (parts.length != 3) return false;
+      return _saltedHash(password, parts[1]) == parts[2];
+    }
+    return _legacy(password) == stored;
   }
 
   /// Check if there's a saved session (for "Keep me logged in")
@@ -107,12 +167,8 @@ class AuthService extends GetxService {
         .findFirst();
 
     // Same message for unknown user and wrong password (no username probing)
-    if (user == null || !verifyPassword(password, user.passwordHash)) {
-      _failedAttempts++;
-      if (_failedAttempts >= maxFailedAttempts) {
-        _lockedUntil = DateTime.now().add(lockoutDuration);
-        _failedAttempts = 0;
-      }
+    if (user == null || !await verifyPasswordAsync(password, user.passwordHash)) {
+      await _recordFailure();
       return LoginResult.failure(invalidCredentialsMessage);
     }
 
@@ -120,12 +176,11 @@ class AuthService extends GetxService {
       return LoginResult.failure('Account is deactivated');
     }
 
-    _failedAttempts = 0;
-    _lockedUntil = null;
+    await _resetFailures();
 
     user.lastLogin = DateTime.now();
-    if (_isLegacy(user.passwordHash)) {
-      user.passwordHash = hashPassword(password); // upgrade to salted
+    if (_needsUpgrade(user.passwordHash)) {
+      user.passwordHash = hashPassword(password); // upgrade to PBKDF2
     }
     await _isar.writeTxn(() async {
       await _isar.users.put(user);
@@ -192,7 +247,7 @@ class AuthService extends GetxService {
   }) async {
     final user = currentUser.value;
     if (user == null) return false;
-    if (currentPassword == null || !verifyPassword(currentPassword, user.passwordHash)) {
+    if (currentPassword == null || !await verifyPasswordAsync(currentPassword, user.passwordHash)) {
       return false;
     }
 

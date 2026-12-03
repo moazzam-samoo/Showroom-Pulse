@@ -41,6 +41,30 @@ void main() {
       expect(stored, isNot(auth.legacyHash('pw123')));
       expect((await login('old', 'pw123')).success, isTrue);
     });
+
+    test('new hashes use PBKDF2 (v3) with a stored iteration count (review #11)', () {
+      final h = auth.hashPassword('secret');
+      final parts = h.split('\$');
+      expect(parts[0], 'v3');
+      expect(int.parse(parts[1]), greaterThanOrEqualTo(AuthService.pbkdf2Iterations));
+      expect(auth.verifyPassword('secret', h), isTrue);
+      expect(auth.verifyPassword('Secret', h), isFalse);
+    });
+
+    test('v2 single-SHA-256 hashes still log in and are upgraded to v3', () async {
+      // v2 = sha256(salt + password)
+      const salt = 'abc';
+      final v2 = 'v2\$$salt\$${auth.legacyHash('${salt}pw123')}';
+      final u = User()
+        ..username = 'mid'
+        ..displayName = 'Mid'
+        ..passwordHash = v2;
+      await env.isar.writeTxn(() => env.isar.users.put(u));
+
+      expect((await login('mid', 'pw123')).success, isTrue);
+      expect((await env.isar.users.get(u.id))!.passwordHash, startsWith('v3\$'));
+      expect((await login('mid', 'pw123')).success, isTrue);
+    });
   });
 
   group('login', () {
@@ -65,6 +89,28 @@ void main() {
       }
       final r = await login('admin', 'pw');
       expect(r.success, isFalse);
+      expect(r.errorMessage, contains('Too many'));
+    });
+
+    test('the lockout survives an app restart (review #11)', () async {
+      await auth.createUser(username: 'admin', password: 'pw', displayName: 'A');
+      for (var i = 0; i < 5; i++) {
+        await login('admin', 'bad');
+      }
+      final restarted = await AuthService().init();
+      final r = await restarted.login(username: 'admin', password: 'pw', keepLoggedIn: false);
+      expect(r.success, isFalse);
+      expect(r.errorMessage, contains('Too many'));
+    });
+
+    test('failed attempts before a restart still count after it', () async {
+      await auth.createUser(username: 'admin', password: 'pw', displayName: 'A');
+      for (var i = 0; i < 4; i++) {
+        await login('admin', 'bad');
+      }
+      final restarted = await AuthService().init();
+      await restarted.login(username: 'admin', password: 'bad', keepLoggedIn: false);
+      final r = await restarted.login(username: 'admin', password: 'pw', keepLoggedIn: false);
       expect(r.errorMessage, contains('Too many'));
     });
 
