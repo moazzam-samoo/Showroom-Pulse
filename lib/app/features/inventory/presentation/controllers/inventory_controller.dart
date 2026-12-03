@@ -135,7 +135,7 @@ class InventoryController extends GetxController {
       }
 
       await loadBikes();
-      DataRefresher.refreshAll();
+      await DataRefresher.refreshAll();
       
       // Trigger Investment UI Refresh
       if (Get.isRegistered<InvestmentController>()) {
@@ -262,7 +262,7 @@ class InventoryController extends GetxController {
       await _inventoryService.updateBike(bike);
       
       await loadBikes();
-      DataRefresher.refreshAll();
+      await DataRefresher.refreshAll();
       
       // Trigger Investment UI Refresh
       if (Get.isRegistered<InvestmentController>()) {
