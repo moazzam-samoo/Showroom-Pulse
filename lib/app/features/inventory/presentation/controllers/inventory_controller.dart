@@ -5,9 +5,7 @@ import 'package:tahir_showroom/app/core/utils/data_refresher.dart';
 import 'package:file_picker/file_picker.dart';
 
 import 'package:tahir_showroom/app/core/services/file_service.dart';
-import 'package:intl/intl.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
-import 'package:tahir_showroom/app/data/models/investment.dart';
 import 'package:tahir_showroom/app/features/inventory/domain/inventory_service.dart';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
 import 'package:tahir_showroom/app/features/investment/presentation/controllers/investment_controller.dart';
@@ -109,111 +107,33 @@ class InventoryController extends GetxController {
         ..isDealerPapersCollected = data['isDealerPapersCollected'] ?? false
         ..dealerPapersPromisedDate = data['dealerPapersPromisedDate'];
 
-      // Handle Image
-      if (data['imageFile'] != null && data['imageFile'] is File) {
-        final File imageFile = data['imageFile'];
-        final filename = await _fileService.saveBikeImage(
-          imageFile,
-          bike.engineNumber,
-        );
-        bike.imageFilename = filename; // Save filename in DB
-      }
-
-      // Handle Purchaser CNIC Images
-      if (data['purchaserCnicFront'] != null && data['purchaserCnicFront'] is File) {
-        bike.purchaserCnicFrontFilename = await _fileService.saveBikePurchaserCnic(
-          data['purchaserCnicFront'],
-          bike.engineNumber,
-          'front',
-        );
-      }
-      if (data['purchaserCnicBack'] != null && data['purchaserCnicBack'] is File) {
-        bike.purchaserCnicBackFilename = await _fileService.saveBikePurchaserCnic(
-          data['purchaserCnicBack'],
-          bike.engineNumber,
-          'back',
-        );
-      }
-
       bike.purchaserName = data['purchaserName'];
       bike.purchaserPhone = data['purchaserPhone'];
       bike.purchaserCnic = data['purchaserCnic'];
 
-      // Assign investment amount if provided
       final investmentAmount = double.tryParse(data['investmentAmount']?.toString() ?? '0') ?? 0.0;
-      bike.investmentAmount = investmentAmount;
 
-      if (investmentAmount > 0) {
-        final invService = _getInvestmentService();
-        final availableBalance = await invService.getAvailableBalance();
-        if (investmentAmount > availableBalance) {
-          final format = NumberFormat('#,##0', 'en_US');
-          AppNotificationDialog.showError(
-            title: 'Not Enough Capital',
-            message: 'You cannot use Rs ${format.format(investmentAmount)} because your available balance is only Rs ${format.format(availableBalance)}.\n\nPlease go to the Investment screen and invest more cash first.',
-          );
-          return false;
-        }
-
-        // --- Priority Distribution (Funding Snapshot) ---
-        final financials = await invService.getCategoryFinancials();
-        double remainingToFund = investmentAmount;
-
-        final priorityOrder = [
-          InvestmentCategoryEnum.personalCapital,
-          InvestmentCategoryEnum.partnership,
-          InvestmentCategoryEnum.other,
-          InvestmentCategoryEnum.loan,
-        ];
-
-        for (final cat in priorityOrder) {
-          if (remainingToFund <= 0) break;
-          
-          final catData = financials.firstWhere(
-            (e) => e.category == cat, 
-            orElse: () => CategoryFinancials(category: cat, injected: 0, available: 0)
-          );
-          
-          final availableForCat = catData.available;
-          if (availableForCat > 0) {
-            double assigned = 0.0;
-            if (availableForCat >= remainingToFund) {
-              assigned = remainingToFund;
-              remainingToFund = 0;
-            } else {
-              assigned = availableForCat;
-              remainingToFund -= availableForCat;
-            }
-
-            switch(cat) {
-               case InvestmentCategoryEnum.personalCapital: bike.fundedByPersonal = assigned; break;
-               case InvestmentCategoryEnum.partnership: bike.fundedByPartnership = assigned; break;
-               case InvestmentCategoryEnum.other: bike.fundedByOther = assigned; break;
-               case InvestmentCategoryEnum.loan: bike.fundedByLoan = assigned; break;
-               default: break;
-            }
-          }
-        }
+      // Duplicate check, photos, cash check, funding, bike and purchase
+      // record — in the safe order and in one transaction (InventoryService).
+      try {
+        await _inventoryService.addBikeWithMedia(
+          bike,
+          imageFile: data['imageFile'] is File ? data['imageFile'] as File : null,
+          cnicFrontFile: data['purchaserCnicFront'] is File ? data['purchaserCnicFront'] as File : null,
+          cnicBackFile: data['purchaserCnicBack'] is File ? data['purchaserCnicBack'] as File : null,
+          investmentAmount: investmentAmount,
+        );
+      } on DuplicateBikeException catch (e) {
+        AppNotificationDialog.showError(title: 'Duplicate Bike', message: e.message);
+        return false;
+      } on InsufficientCashException catch (e) {
+        AppNotificationDialog.showError(
+          title: 'Not Enough Capital',
+          message: '${e.message}\n\nPlease go to the Investment screen and invest more cash first.',
+        );
+        return false;
       }
 
-
-
-      final addedId = await _inventoryService.addBike(bike);
-      
-      // Record investment if capital was injected
-      if (investmentAmount > 0) {
-        try {
-          final invService = _getInvestmentService();
-          await invService.recordBikePurchaseInvestment(
-            amount: investmentAmount,
-            date: DateTime.now(),
-            bikeId: addedId,
-          );
-        } catch (e) {
-          debugPrint('Failed to record investment: $e');
-        }
-      }
-      
       await loadBikes();
       DataRefresher.refreshAll();
       
