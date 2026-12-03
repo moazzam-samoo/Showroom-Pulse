@@ -1,5 +1,7 @@
+import 'package:tahir_showroom/app/features/settings/presentation/widgets/tax_settings_section.dart';
+import 'package:tahir_showroom/app/features/sales/domain/sale_reversal.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
 import 'package:tahir_showroom/app/features/sales/domain/sales_service.dart';
@@ -196,6 +198,7 @@ class SalesController extends GetxController {
                 'amountPaid': s.amountPaid,
                 'saleDate': s.saleDate,
                 'sellingPrice': s.sellingPrice ?? s.amountPaid,
+                'taxReceipt': s.taxReceipt,
               })
           .toList();
 
@@ -210,6 +213,7 @@ class SalesController extends GetxController {
                 'monthlyPayment': s.installmentMonthlyPayment ?? 0,
                 'duration': s.installmentDuration ?? 0,
                 'amountRemaining': s.amountRemaining ?? 0,
+                'taxReceipt': s.taxReceipt,
               })
           .toList();
 
@@ -264,6 +268,7 @@ class SalesController extends GetxController {
       'installmentMonthlyPayment': data.installmentMonthlyPayment,
       'installmentDuration': data.installmentDuration,
       'saleDate': data.saleDate,
+      if (data.taxReceipt != null) 'taxReceipt': data.taxReceipt,
       'witnesses': (data.witnesses != null && data.witnesses!.isNotEmpty)
           ? data.witnesses!
               .map((w) => {
@@ -317,8 +322,30 @@ class SalesController extends GetxController {
   /// Delete a sale (cascade delete)
   Future<void> deleteSale(int saleId) async {
     try {
+      final data = await _salesService.getSaleById(saleId);
+      TaxCancellation? cancellation;
+      if (data?.taxReceipt != null) {
+        final context = Get.context;
+        if (context == null || !context.mounted) return;
+        var reason = '';
+        final confirmed = await Get.dialog<bool>(AlertDialog(
+          title: const Text('Cancel taxed sale'),
+          content: TextField(autofocus: true, onChanged: (value) => reason = value.trim(),
+            decoration: const InputDecoration(labelText: 'Cancellation reason')),
+          actions: [TextButton(onPressed: () => Get.back(result: false), child: const Text('Keep sale')),
+            FilledButton(onPressed: () => Get.back(result: true), child: const Text('Continue'))],
+        ));
+        if (confirmed != true || !context.mounted) return;
+        if (reason.isEmpty) {
+          AppNotificationDialog.showError(title: 'Cancellation reason required', message: 'Enter a reason to cancel a taxed sale.');
+          return;
+        }
+        final operatorName = await confirmTaxPassword(context);
+        if (operatorName == null) return;
+        cancellation = (operatorName: operatorName, reason: reason);
+      }
       isLoading.value = true;
-      final success = await _salesService.deleteSaleWithCascade(saleId);
+      final success = await _salesService.deleteSaleWithCascade(saleId, cancellation: cancellation);
 
       if (success) {
         AppToast.showSuccess(

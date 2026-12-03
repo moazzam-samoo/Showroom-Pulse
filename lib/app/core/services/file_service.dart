@@ -25,6 +25,7 @@ class FileService extends GetxService {
   String get databasePath => p.join(_rootPath, 'Database');
   String get checkpointPath => p.join(_rootPath, 'Checkpoints');
   String get stagingPath => p.join(_rootPath, 'RestoreStaging');
+  File get receiptSeriesResetMarker => File(p.join(_rootPath, 'reset_tax_receipt_series'));
   String get mediaPath => p.join(_rootPath, 'Media');
   String get bikesMediaPath => p.join(mediaPath, 'Bikes');
   String get customersMediaPath => p.join(mediaPath, 'Customers');
@@ -100,6 +101,7 @@ class FileService extends GetxService {
       }
       final lock = File(p.join(databasePath, 'default.isar.lock'));
       if (await lock.exists()) await lock.delete();
+      await receiptSeriesResetMarker.writeAsString('checkpoint restore', flush: true);
       await staged.copy(live.path);
       await Directory(stagingPath).delete(recursive: true);
       debugPrint('FileService: applied staged checkpoint restore');
@@ -230,11 +232,12 @@ class FileService extends GetxService {
   Future<String> saveCustomerImage(
     File sourceFile,
     String cnic,
-    String imageType,
-  ) async {
+    String imageType, {
+    String? tag,
+  }) async {
     final customerPath = await getCustomerMediaPath(cnic);
     final compressed = await _compressImage(sourceFile);
-    final filename = '$imageType.jpg';
+    final filename = tag == null ? '$imageType.jpg' : '${imageType}_$tag.jpg';
     final destPath = p.join(customerPath, filename);
     
     await compressed.copy(destPath);

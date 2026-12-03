@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tahir_showroom/app/features/sales/presentation/widgets/tax_receipt_summary.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:tahir_showroom/app/core/utils/installment_schedule.dart';
@@ -496,6 +497,7 @@ class _InstallmentsViewState extends State<InstallmentsView> {
             children: [
               // Customer Header Card
               _buildCustomerHeader(selected, isDark),
+              TaxReceiptSummary(receipt: selected.taxReceipt),
               const SizedBox(height: AppSpacing.base),
               // Payment Summary Cards
               PaymentSummaryCards(

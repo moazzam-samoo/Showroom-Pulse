@@ -6,6 +6,9 @@ import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/payment.dart';
 import 'package:tahir_showroom/app/data/models/customer.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
+import 'package:tahir_showroom/app/data/models/sale.dart';
+import 'package:tahir_showroom/app/data/models/sales_tax.dart';
+import 'package:tahir_showroom/app/features/sales/domain/sales_tax_service.dart';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
 import 'package:tahir_showroom/app/features/investment/presentation/controllers/investment_controller.dart';
 
@@ -19,6 +22,11 @@ class InstallmentRepository {
   Isar get _isar => Get.find<IsarService>().isar;
 
   InstallmentRepository();
+
+  Future<SaleTaxRecord?> taxReceipt(int contractId) async {
+    final sale = await _isar.sales.filter().installmentContractIdEqualTo(contractId).findFirst();
+    return sale == null ? null : SalesTaxService(_isar).receiptForSale(sale.id);
+  }
 
   static const _openStatuses = [
     ContractStatusEnum.active,

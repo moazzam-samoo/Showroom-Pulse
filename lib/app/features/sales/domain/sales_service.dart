@@ -1,3 +1,4 @@
+import 'package:tahir_showroom/app/data/models/sales_tax.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:tahir_showroom/app/features/sales/domain/sale_reversal.dart';
@@ -158,6 +159,7 @@ class SalesService {
     )).toList();
 
     return SaleCardData(
+      taxReceipt: await isar.saleTaxRecords.filter().saleIdEqualTo(sale.id).cancelledAtIsNull().findFirst(),
       id: sale.id,
       bikeModel: '${bike.model} ${bike.brand}',
       bikeBrand: bike.brand,
@@ -410,13 +412,13 @@ class SalesService {
   }
 
   /// Delete a sale and all its associated records (cascade delete)
-  Future<bool> deleteSaleWithCascade(int saleId) async {
+  Future<bool> deleteSaleWithCascade(int saleId, {TaxCancellation? cancellation}) async {
     final isar = _isarService.isar;
     try {
       return await isar.writeTxn(() async {
         final sale = await isar.sales.get(saleId);
         if (sale == null) return false;
-        await reverseSaleInTxn(isar, sale);
+        await reverseSaleInTxn(isar, sale, cancellation: cancellation);
         return true;
       });
     } catch (e) {

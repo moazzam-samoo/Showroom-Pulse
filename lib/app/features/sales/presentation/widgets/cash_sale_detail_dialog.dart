@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'tax_receipt_summary.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -144,6 +145,7 @@ class _CashSaleDetailDialogState extends State<CashSaleDetailDialog> {
                     const SizedBox(height: AppSpacing.xl),
 
                     // Witness Section
+                    TaxReceiptSummary(receipt: data.taxReceipt),
                     _buildWitnessSection(isDark),
 
                     const SizedBox(height: AppSpacing.xl),

@@ -38,6 +38,7 @@ class InstallmentCalculator {
     required double markupValue,
     required double downPayment,
     required int months,
+    bool roundMarkupToPaisa = false,
   }) {
     if (months <= 0) {
       throw ArgumentError('Months must be greater than 0');
@@ -53,6 +54,9 @@ class InstallmentCalculator {
       totalMarkup = markupValue;
     }
 
+    if (roundMarkupToPaisa && totalMarkup.isFinite) {
+      totalMarkup = (totalMarkup * 100).round() / 100;
+    }
     double grandTotal = cashPrice + totalMarkup;
     double loanAmount = grandTotal - downPayment;
     

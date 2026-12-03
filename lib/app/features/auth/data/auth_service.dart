@@ -41,6 +41,22 @@ class AuthService extends GetxService {
   // Observable for login state
   bool get isLoggedIn => currentUser.value != null;
 
+  /// Re-authenticates a sensitive action using the same lockout as login.
+  Future<String?> reauthenticate(String password) async {
+    final user = currentUser.value;
+    if (user == null || !user.isActive || password.isEmpty) return null;
+    if (_lockedUntil?.isAfter(DateTime.now()) == true) return null;
+    final stored = await _isar.users.get(user.id);
+    if (stored == null || !stored.isActive ||
+        !await verifyPasswordAsync(password, stored.passwordHash)) {
+      await _recordFailure();
+      return null;
+    }
+    if (!identical(currentUser.value, user)) return null;
+    await _resetFailures();
+    return stored.username;
+  }
+
   int get _failedAttempts => _prefs.getInt(_failedAttemptsKey) ?? 0;
   DateTime? get _lockedUntil {
     final ms = _prefs.getInt(_lockedUntilKey);

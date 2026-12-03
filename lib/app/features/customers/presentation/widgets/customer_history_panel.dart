@@ -66,8 +66,8 @@ class CustomerHistoryPanel extends GetView<CustomersController> {
                  final dateComparison = dateB.compareTo(dateA);
                  
                  if (dateComparison == 0) {
-                   final amountA = a.contract?.totalAmount ?? a.sale.totalAmount;
-                   final amountB = b.contract?.totalAmount ?? b.sale.totalAmount;
+                   final amountA = a.invoiceTotal;
+                   final amountB = b.invoiceTotal;
                    return amountB.compareTo(amountA);
                  }
                  

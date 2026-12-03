@@ -41,6 +41,7 @@ The app's code is in `lib/` and its tests are in `test/`. Start with [`../README
 - [export-size-analysis.md](plans/export-size-analysis.md) and [export-storage-fix.md](plans/export-storage-fix.md): why backups were 400+ MB, and the fix
 - [settings-refinements.md](plans/settings-refinements.md): profile and settings changes
 - [auto-comma-formatting.md](plans/auto-comma-formatting.md): thousands separators on money inputs
+- [sales-tax.md](plans/sales-tax.md): sales tax on cash and installment sales (**implemented**; accountant answers in §10 still to fill)
 
 ## Where to put a new document
 

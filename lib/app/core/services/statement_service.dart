@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../../features/sales/domain/sales_tax_service.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
@@ -130,6 +131,8 @@ class StatementService {
           pw.SizedBox(height: 12),
           // Contract Summary
           _buildContractSummary(contract),
+          if (data.taxReceipt != null)
+            pw.Text('Tax collected at sale: ${SalesTaxService.money(data.taxReceipt!.taxPaisa)}'),
           pw.SizedBox(height: 12),
 
           // Witnesses - Only if actually present (placeholder has no height if hidden)

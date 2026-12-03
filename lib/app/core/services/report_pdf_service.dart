@@ -1,3 +1,5 @@
+import '../../data/models/sales_tax.dart';
+import '../../features/sales/domain/sales_tax_service.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -840,7 +842,7 @@ class ReportPdfService {
                     '${e.key + 1}',
                     s['customerName'] ?? '',
                     s['bikeModel'] ?? '',
-                    'Rs ${NumberFormat('#,###').format((s['amountPaid'] as num?)?.toDouble() ?? 0)}',
+                    _salesReportAmount(s),
                     s['saleDate'] ?? '',
                   ];
                 }).toList(),
@@ -891,7 +893,7 @@ class ReportPdfService {
                     '${e.key + 1}',
                     s['customerName'] ?? '',
                     s['bikeModel'] ?? '',
-                    'Rs ${NumberFormat('#,###').format((s['amountPaid'] as num?)?.toDouble() ?? 0)}',
+                    _salesReportAmount(s),
                     'Rs ${NumberFormat('#,###').format((s['monthlyPayment'] as num?)?.toDouble() ?? 0)}',
                     '${s['duration'] ?? 0}',
                     'Rs ${NumberFormat('#,###').format((s['amountRemaining'] as num?)?.toDouble() ?? 0)}',
@@ -1116,7 +1118,16 @@ class ReportPdfService {
     );
   }
 
+  String _salesReportAmount(Map<String, dynamic> sale) {
+    final tax = sale['taxReceipt'] as SaleTaxRecord?;
+    if (tax == null) return _currencyFormat.format(sale['amountPaid'] ?? 0);
+    return 'Net ${SalesTaxService.money(tax.netPaisa)}\n'
+        'Tax ${SalesTaxService.money(tax.taxPaisa)}\n'
+        'Gross ${SalesTaxService.money(tax.grossPaisa)}';
+  }
+
   pw.Widget _buildInvoiceFinancials(Map<String, dynamic> saleData) {
+    final tax = saleData['taxReceipt'] as SaleTaxRecord?;
     final isCash = saleData['isCash'] == true;
     final totalAmount = saleData['amountPaid'] as double;
     final sellingPrice = saleData['sellingPrice'] as double?;
@@ -1151,7 +1162,20 @@ class ReportPdfService {
           pw.SizedBox(height: 15),
           pw.Divider(color: PdfColors.grey300),
           pw.SizedBox(height: 10),
-          if (isCash) ...[
+          if (tax != null) ...[
+            _financialRow('Receipt', tax.receiptNumber),
+            if (tax.strn.isNotEmpty) _financialRow('STRN', tax.strn),
+            _financialRow('Net sale total', SalesTaxService.money(tax.netPaisa)),
+            for (final line in tax.lines) _financialRow(line.name, SalesTaxService.money(line.amountPaisa)),
+            _financialRow('Total including tax', SalesTaxService.money(tax.grossPaisa), isBold: true),
+            _financialRow('Collected at sale', SalesTaxService.money(tax.upfrontPaisa)),
+            if (!isCash) ...[
+              _financialRow('Balance at sale', SalesTaxService.money(tax.grossPaisa - tax.upfrontPaisa)),
+              _financialRow('Duration', '${tax.originalMonths ?? duration} Months'),
+              _financialRow('Monthly Installment', tax.originalMonthlyPaisa == null
+                  ? _currencyFormat.format(monthly ?? 0) : SalesTaxService.money(tax.originalMonthlyPaisa!)),
+            ],
+          ] else if (isCash) ...[
             _financialRow(
                 'Total Sale Price', _currencyFormat.format(totalAmount),
                 isBold: true, size: 16),
@@ -1393,7 +1417,7 @@ class ReportPdfService {
                 children: [
                   _tableCell(tx['date']),
                   _tableCell(tx['vehicle']),
-                  _tableCell(tx['type'],
+                  _tableCell(tx['saleTax'] == null ? tx['type'] : '${tx['type']}\nTax ${_currencyFormat.format(tx['saleTax'])}',
                       color:
                           tx['type'] == 'Cash' ? _successColor : _warningColor,
                       bold: true),
@@ -1493,10 +1517,9 @@ class ReportPdfService {
                     double totalPurchased = 0;
                     double totalPaid = 0;
                     for (var tx in customerData.transactions) {
-                      totalPurchased += tx.isInstallment
-                          ? (tx.contract?.totalAmount ?? tx.sale.totalAmount)
-                          : tx.sale.totalAmount;
-                      totalPaid += tx.sale.receivedAmount;
+                      totalPurchased += tx.invoiceTotal;
+                      totalPaid += (tx.contract?.totalPaid ?? tx.sale.receivedAmount) +
+                          (tx.taxReceipt?.taxPaisa ?? 0) / 100;
                     }
                     final balance = totalPurchased - totalPaid;
 

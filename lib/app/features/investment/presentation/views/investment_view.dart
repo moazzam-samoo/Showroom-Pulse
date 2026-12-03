@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tahir_showroom/app/features/reports/presentation/widgets/tax_report_view.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:tahir_showroom/app/features/investment/presentation/controllers/investment_controller.dart';
@@ -112,6 +113,7 @@ class InvestmentView extends GetView<InvestmentController> {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       _buildSectionTitle('Core Financials', textCol),
+                                      const TaxLiabilityTile(),
                                       _buildGrid(context, [
                                         InvestmentSummaryCard(
                                           title: 'Total Invested',

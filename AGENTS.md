@@ -36,7 +36,7 @@ The brand was renamed from "Tahir Showroom" to **"Showroom Pulse"**. The package
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs   # after editing any @collection model
 flutter analyze            # 0 errors/warnings in app code; ~360 infos (withOpacity deprecations, generated files)
-flutter test               # ~325 tests, see §11
+flutter test               # ~355 tests, see §11
 flutter run -d windows
 ```
 The installer is `installer/setup.iss` (Inno Setup) with `installer/vc_redist.x64.exe`.
@@ -143,6 +143,9 @@ Images are compressed to max 1200 px wide, JPEG q75 (`_compressImage`).
 | `AppSettings` | singleton row: markup default, late fee, showroom info, currency, date format, EMI rounding (unused), expense categories, owner, brand/model/year lists | none |
 | `User` | unique `username` (lower-cased), `passwordHash` (`v3$iterations$salt$pbkdf2-sha256`; `v2` and legacy unsalted hashes upgrade on login). Failed attempts/lockout live in SharedPreferences (`auth_failed_attempts`, `auth_locked_until_ms`) | none |
 | `NotificationAlert` | plain class, not persisted | none |
+| `TaxConfig` (`sales_tax.dart`) | singleton id 1: `enabled`, `mode` (addOn/included), `strn`, receipt `series` + `nextNumber`, embedded `TaxRule`s (`value` = basis points or fixed paisa, scope new/used and cash/installment, `federal`, `verified`) | none |
+| `SaleTaxRecord` | `saleId`, unique `receiptNumber`, net/tax/gross/upfront in **paisa**, line snapshot (`SaleTaxLine`), `cancelledAt/By/Reason` (kept after the sale is undone) | id ref |
+| `TaxRemittance` | tax paid to the authority: `date`, `federal`, `amountPaisa`, `reference` | none |
 
 ### ⚠️ Naming inversion: Bike.model vs Bike.brand
 In the UI and controllers, **`Bike.model` holds the MAKER** (Honda, Suzuki…) and **`Bike.brand` holds the HORSE POWER / variant** (CG125, CD70…).
@@ -162,6 +165,7 @@ See `InventoryController.addBike`: `model = data['maker']`, `brand = data['horse
 - **Capital pools**: `InvestmentService.getCategoryFinancials` computes `available = injected − withdrawn − Σbike.fundedBy<pool> + returns<pool>`. Funding is allocated in this priority: Personal → Partnership → Other → Loan (`InvestmentService.splitAcrossPools`), always **inside the write transaction** that saves the stock and its `bikePurchase` ledger row (`InventoryService.addBikeWithMedia`, `SupplierService.savePurchaseBatch` / `updateFullPurchaseBatch`; a batch edit counts back the funding of every original bike first). Sale and installment revenue is split back to the pools in proportion to the bike's `fundedBy*`.
 - **Cash rule: nothing may spend more than the available cash** (`InvestmentService.getAvailableBalance`). Expenses go through `ExpenseService` (`features/reports/domain/`): it checks the cash, saves the `Expense`, and records a ledger withdrawal (`Investment.type = withdrawal`, `category = expense`, `expenseId` = the expense) taken from the pools Personal → Partnership → Other → Loan; edit adjusts it and delete gives the cash back. Never write `Expense` rows directly. Single-bike and batch purchases are checked against the cash (a batch edit only needs the *increase*), and raising a funded bike's purchase price needs the extra cash (`InvestmentService.ensureCashForPriceChange`). Expenses that were entered before this rule have no ledger row; `linkLegacyExpenses()` connects the ones copied by the old migration, the rest are left as they are.
 - **Cash-sale witnesses** use `Witness.contractId = -sale.id`.
+- **Sales tax** (`features/sales/domain/sales_tax_service.dart`, plan in `docs/plans/sales-tax.md`): off by default. All tax math is integer paisa (`SalesTaxService.quote`). `Sale`, contracts, payments and the Investment ledger hold **tax-exclusive** amounts; the tax lives only in `SaleTaxRecord`. Installments collect all tax upfront (`upfrontPaisa` = down payment + tax). Every sale goes through `SaleService.commit`, which re-quotes inside the write transaction and refuses a stale quote (`TaxValidationException`). Federal rules need a 13-digit STRN; for registered used/installment sales they also need a verified taxable value + reference. A taxed sale can only be undone with a reason and password (`reverseSaleInTxn(cancellation: ...)`); customer delete-with-history refuses it. A restore (backup or checkpoint) starts a new receipt series (`rotateReceiptSeries`). Liability = collections − cancellations − remittances (Reports → tax view).
 - **Notifications**: alerts are critical when overdue or due today, and warning when due in 1–3 days. Up to 3 Windows toasts fire per check, at startup and every 6 h.
 - **Papers**: dealer papers are collected from the supplier, customer papers are delivered to the buyer. `DashboardController.checkOverduePapers` shows an OS toast and a snackbar.
 
@@ -246,7 +250,7 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 **Before changing code, read [docs/testing/TESTING_GUIDE.md](docs/testing/TESTING_GUIDE.md): it lists the tests you must write for each kind of change** (money, installments, sales, deletes, new DB fields, PDFs, dialogs, ...).
 
 ```bash
-flutter test                      # whole suite (~325 tests, about 1 min)
+flutter test                      # whole suite (~355 tests, about 1 min)
 flutter test test/core            # services, utils, PDFs
 flutter test test/features/<x>    # one feature
 ```
@@ -263,6 +267,8 @@ flutter test test/features/<x>    # one feature
 |---|---|
 | `core/utils/installment_schedule.dart` | **All** due-date, remaining-installment, arrears and status math. Never derive due dates from the payment date. |
 | `features/sales/domain/sale_reversal.dart` → `reverseSaleInTxn` | Undoing a sale anywhere (sales delete, customer delete). |
+| `features/sales/domain/sale_service.dart` → `SaleService.commit` | Saving a sale (customer, bike, contract, witnesses, revenue, tax receipt) in one transaction. |
+| `data/models/isar_schemas.dart` → `allSchemas` | The one schema list used by `IsarService` and `BackupService`. |
 | `core/services/pdf_output.dart` | Folder and unique file name for every generated PDF/ZIP. |
 | `core/services/media_path_repair.dart`, `features/inventory/domain/bike_data_repair.dart` | Idempotent startup repairs for data written by older versions. |
 | `FileService.bikeMedia(stored)` / `resolveMediaIn` | Turning a stored media filename (or legacy absolute path) into a path for widgets. |
@@ -272,7 +278,7 @@ flutter test test/features/<x>    # one feature
 
 ## 13. Conventions & gotchas for agents
 
-1. **Run `build_runner`** after any change to an `@collection` model. Then also update `BackupService` (`_xToMap` + deserializer). Export and import are hand-written per field, so new fields are silently dropped.
+1. **Run `build_runner`** after any change to an `@collection` model. A new collection goes in `allSchemas`. Then also update `BackupService` (`_xToMap` + deserializer). Export and import are hand-written per field, so new fields are silently dropped.
 2. **Isar transactions**: keep file I/O and network calls out of `writeTxn`. Do not fire un-awaited reads (`loadInvestmentData()`) from inside a txn.
 3. **Do not persist absolute paths.** Store the filename and resolve it with `FileService`. Never `put()` an object whose image fields were rewritten for display.
 4. **Isar filter precedence**: wrap `or()` chains in `.group(...)` when they are combined with other conditions.

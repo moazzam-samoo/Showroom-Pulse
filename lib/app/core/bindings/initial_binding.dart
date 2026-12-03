@@ -1,3 +1,4 @@
+import '../../features/sales/domain/sales_tax_service.dart';
 import 'package:get/get.dart';
 import '../services/file_service.dart';
 import '../services/isar_service.dart';
@@ -31,6 +32,11 @@ Future<bool> initializeAsyncServices() async {
   
   // Initialize IsarService (database)
   final isarService = await IsarService().init();
+  final receiptResetMarker = fileService.receiptSeriesResetMarker;
+  if (await receiptResetMarker.exists()) {
+    await SalesTaxService.rotateReceiptSeries(isarService.isar);
+    await receiptResetMarker.delete();
+  }
   Get.put(isarService);
 
   // Fix media paths saved by older versions (absolute paths, witness photos

@@ -91,6 +91,16 @@ Put the math in `core/utils/installment_schedule.dart` / `installment_calculator
 - photos are copied into `Media/` before the transaction, and only filenames are stored
 - see: `features/sales/sale_validation_test.dart`, `features/sales/bike_picker_test.dart`, `features/sales/sale_commit_test.dart`, `features/sales/invoice_bike_fields_test.dart`
 
+### Sales tax (`SalesTaxService`, `SaleService.commit`, receipts)
+- money is **integer paisa**: check add-on (gross = net + tax) and tax-included (gross = entered price exactly) over many random prices, with percentage and fixed rules together
+- `Sale`, contract, payments and Investment rows stay **tax-exclusive**; the tax is only in `SaleTaxRecord`
+- a quote made before a rate, STRN or bike-price change is **refused** and nothing is written (no sale, no receipt, receipt counter unchanged)
+- receipt numbers are unique under `Future.wait` and never reused after a cancel or a restore (new series)
+- installments: all tax upfront, EMI from the tax-exclusive total, later payments do not touch the receipt
+- a taxed sale needs a reason to cancel; customer delete-with-history refuses it; the cancelled receipt is kept
+- backup round-trip keeps receipts; a tampered receipt makes the import fail with live data kept
+- see: `features/sales/sales_tax_test.dart`, `features/sales/sales_tax_simulation_test.dart`, `features/sales/sale_service_test.dart`, `widgets/tax_settings_section_test.dart`
+
 ### Anything that deletes
 - deleting a sale: the bike is free again, and the contract, payments, witnesses and **revenue/profit records are gone** (use `reverseSaleInTxn`)
 - a **sold** bike, or a batch/supplier that contains one, **cannot** be deleted
@@ -197,7 +207,7 @@ Be honest about these when you touch them, and test by hand:
 | `test/features/investment/` | pools, profit, ROI, cash guard |
 | `test/features/procurement/` | suppliers, duplicate numbers, batch entry, batch cash |
 | `test/features/reports/` | profit and expense rules, expense service, reports controller |
-| `test/features/sales/` | validation, bike picker, deleting a sale |
+| `test/features/sales/` | validation, bike picker, deleting a sale, sale commit, sales tax and its simulations |
 | `test/features/settings/` | settings row, backup info |
 | `test/widgets/` | core widgets, feature widgets, dialogs, login flow, theme |
 | `test/helpers/` | `TestEnv`, `pumpWidgetInApp` |

@@ -4,6 +4,7 @@ import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/investment.dart';
 import 'package:tahir_showroom/app/data/models/payment.dart';
 import 'package:tahir_showroom/app/data/models/sale.dart';
+import 'package:tahir_showroom/app/data/models/sales_tax.dart';
 import 'package:tahir_showroom/app/data/models/witness.dart';
 
 /// Fully undoes [sale]. Must be called inside an Isar write transaction.
@@ -13,7 +14,20 @@ import 'package:tahir_showroom/app/data/models/witness.dart';
 /// - every Investment revenue row of this sale is removed (matched by
 ///   `saleId` / `installmentContractId`, never by description text)
 /// - the sale record is deleted
-Future<void> reverseSaleInTxn(Isar isar, Sale sale) async {
+typedef TaxCancellation = ({String operatorName, String reason});
+
+Future<void> reverseSaleInTxn(Isar isar, Sale sale, {TaxCancellation? cancellation}) async {
+  final tax = await isar.saleTaxRecords.filter().saleIdEqualTo(sale.id).cancelledAtIsNull().findFirst();
+  if (tax != null) {
+    if (cancellation == null || cancellation.reason.trim().isEmpty || cancellation.operatorName.isEmpty) {
+      throw StateError('Cancel this taxed sale in Sales before deleting its history.');
+    }
+    tax
+      ..cancelledAt = DateTime.now()
+      ..cancelledBy = cancellation.operatorName
+      ..cancellationReason = cancellation.reason.trim();
+    await isar.saleTaxRecords.put(tax);
+  }
   final bike = await isar.bikes.get(sale.bikeId);
   if (bike != null) {
     bike
@@ -37,7 +51,7 @@ Future<void> reverseSaleInTxn(Isar isar, Sale sale) async {
     await isar.witness.filter().contractIdEqualTo(-sale.id).deleteAll();
     // Older versions also wrote a "Full Cash Payment" row (contractId 0,
     // no sale reference). Match it by amount and the moment of the sale.
-    await isar.payments
+    if (tax == null) await isar.payments
         .filter()
         .contractIdEqualTo(0)
         .isDownPaymentEqualTo(false)

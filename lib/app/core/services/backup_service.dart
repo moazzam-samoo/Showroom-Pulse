@@ -22,6 +22,9 @@ import '../../data/models/purchase_batch.dart';
 import '../../data/models/sale.dart';
 import '../../data/models/expense.dart';
 import '../../data/models/investment.dart';
+import '../../data/models/isar_schemas.dart';
+import '../../data/models/sales_tax.dart';
+import '../../features/sales/domain/sales_tax_service.dart';
 
 /// BackupService — Handles database export and import operations
 ///
@@ -216,6 +219,7 @@ class BackupService {
       final tmpIsar = await _openIsarAt(validateDir.path);
       try {
         await deserializeAllData(dataJson, target: tmpIsar);
+        await SalesTaxService.rotateReceiptSeries(tmpIsar);
       } finally {
         await tmpIsar.close();
       }
@@ -337,7 +341,11 @@ class BackupService {
       final newDbFile = File(p.join(validateDir.path, '$_validateDbName.isar'));
       await newDbFile.writeAsBytes(dbEntry.content as List<int>);
       final tmpIsar = await _openIsarAt(validateDir.path);
-      await tmpIsar.close();
+      try {
+        await SalesTaxService.rotateReceiptSeries(tmpIsar);
+      } finally {
+        await tmpIsar.close();
+      }
 
       // 2. Swap it in.
       await _swapInRestore(archive, newDbFile, onProgress: onProgress);
@@ -362,7 +370,10 @@ class BackupService {
   @visibleForTesting
   Future<Map<String, dynamic>> exportDataAsJson() async {
     final isar = _isarService.isar;
+    return isar.txn(() => _exportSnapshot(isar));
+  }
 
+  Future<Map<String, dynamic>> _exportSnapshot(Isar isar) async {
     // Fetch all records
     final bikes = await isar.bikes.where().findAll();
     final customers = await isar.customers.where().findAll();
@@ -376,6 +387,9 @@ class BackupService {
     final investments = await isar.investments.where().findAll();
     final settingsList = await isar.appSettings.where().findAll();
     final users = await isar.users.where().findAll();
+    final taxConfig = await isar.taxConfigs.get(1);
+    final taxRecords = await isar.saleTaxRecords.where().findAll();
+    final remittances = await isar.taxRemittances.where().findAll();
 
     // Load IsarLinks before serialization
     for (final bike in bikes) {
@@ -398,6 +412,9 @@ class BackupService {
       'investments': investments.map(_investmentToMap).toList(),
       'appSettings': settingsList.map(_settingsToMap).toList(),
       'users': users.map(_userToMap).toList(),
+      'taxConfig': taxConfig?.toJson(),
+      'saleTaxRecords': taxRecords.map((record) => record.toJson()).toList(),
+      'taxRemittances': remittances.map((entry) => entry.toJson()).toList(),
     };
   }
 
@@ -695,6 +712,7 @@ class BackupService {
 
     final sales = _deserializeSales(data['sales']);
     await isar.writeTxn(() => isar.sales.putAll(sales));
+    await _restoreTaxes(isar, data, sales.map((sale) => sale.id).toSet());
 
     final expenses = _deserializeExpenses(data['expenses']);
     await isar.writeTxn(() => isar.expenses.putAll(expenses));
@@ -1038,42 +1056,43 @@ class BackupService {
 
   static const _validateDbName = 'restore_validate';
 
-  static const _schemas = [
-    BikeSchema,
-    CustomerSchema,
-    InstallmentContractSchema,
-    PaymentSchema,
-    WitnessSchema,
-    UserSchema,
-    AppSettingsSchema,
-    SupplierSchema,
-    PurchaseBatchSchema,
-    SaleSchema,
-    ExpenseSchema,
-    InvestmentSchema,
-  ];
+  Future<void> _restoreTaxes(Isar isar, Map<String, dynamic> data, Set<int> saleIds) async {
+    final rawConfig = data['taxConfig'] as Map<String, dynamic>?;
+    final config = rawConfig == null ? null : TaxConfig.fromJson(rawConfig);
+    if (config != null) SalesTaxService.validate(config);
+    final records = ((data['saleTaxRecords'] as List?) ?? []).cast<Map<String, dynamic>>()
+        .map(SaleTaxRecord.fromJson).toList();
+    final remittances = ((data['taxRemittances'] as List?) ?? []).cast<Map<String, dynamic>>()
+        .map(TaxRemittance.fromJson).toList();
+    final active = <int>{};
+    for (final record in records) {
+      if (record.netPaisa <= 0 || record.taxPaisa < 0 || record.lines.isEmpty ||
+          record.lines.any((line) => line.amountPaisa < 0) ||
+          record.lines.fold<int>(0, (sum, line) => sum + line.amountPaisa) != record.taxPaisa ||
+          record.netPaisa + record.taxPaisa != record.grossPaisa ||
+          record.upfrontPaisa < record.taxPaisa || record.upfrontPaisa > record.grossPaisa ||
+          (record.cancelledAt == null && (!saleIds.contains(record.saleId) || !active.add(record.saleId)))) {
+        throw const FormatException('Invalid tax receipt data');
+      }
+    }
+    if (remittances.any((entry) => entry.amountPaisa <= 0 || entry.reference.trim().isEmpty)) {
+      throw const FormatException('Invalid tax remittance data');
+    }
+    await isar.writeTxn(() async {
+      if (config != null) await isar.taxConfigs.put(config);
+      await isar.saleTaxRecords.putAll(records);
+      await isar.taxRemittances.putAll(remittances);
+    });
+  }
 
   /// Opens a throw-away Isar instance in [dir] (different instance name so
   /// it can coexist with the live 'default' instance).
   Future<Isar> _openIsarAt(String dir) =>
-      Isar.open(_schemas, directory: dir, name: _validateDbName);
+      Isar.open(allSchemas, directory: dir, name: _validateDbName);
 
   Future<void> _reopenIsar() async {
     final isar = await Isar.open(
-      [
-        BikeSchema,
-        CustomerSchema,
-        InstallmentContractSchema,
-        PaymentSchema,
-        WitnessSchema,
-        UserSchema,
-        AppSettingsSchema,
-        SupplierSchema,
-        PurchaseBatchSchema,
-        SaleSchema,
-        ExpenseSchema,
-        InvestmentSchema,
-      ],
+      allSchemas,
       directory: _fileService.databasePath,
       name: 'default',
     );

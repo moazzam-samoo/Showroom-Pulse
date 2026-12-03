@@ -5,6 +5,7 @@ import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/payment.dart';
 import 'package:tahir_showroom/app/data/models/customer.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
+import 'package:tahir_showroom/app/data/models/sales_tax.dart';
 import 'package:tahir_showroom/app/features/installments/data/repositories/installment_repository.dart';
 import 'package:tahir_showroom/app/core/services/statement_service.dart';
 import 'package:tahir_showroom/app/core/services/notification_service.dart';
@@ -15,12 +16,14 @@ enum DateFilter { all, thisMonth, lastMonth, last3Months, thisYear }
 
 /// Data class for displaying contract with related info
 class ContractDisplayData {
+  final SaleTaxRecord? taxReceipt;
   final InstallmentContract contract;
   final Customer customer;
   final Bike bike;
   final List<Payment> payments;
 
   ContractDisplayData({
+    this.taxReceipt,
     required this.contract,
     required this.customer,
     required this.bike,
@@ -140,6 +143,7 @@ class InstallmentsController extends GetxController {
             contract.dayOfMonth = contract.firstDueDate.day;
           }
           displayData.add(ContractDisplayData(
+            taxReceipt: await _repository.taxReceipt(contract.id),
             contract: contract,
             customer: customer,
             bike: bike,

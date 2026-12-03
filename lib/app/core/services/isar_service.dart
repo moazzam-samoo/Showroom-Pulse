@@ -1,20 +1,8 @@
 import 'package:get/get.dart';
 import 'package:isar/isar.dart';
-import 'file_service.dart';
 
-// Import all models
-import '../../data/models/bike.dart';
-import '../../data/models/customer.dart';
-import '../../data/models/installment_contract.dart';
-import '../../data/models/payment.dart';
-import '../../data/models/witness.dart';
-import '../../data/models/user.dart';
-import '../../data/models/app_settings.dart';
-import '../../data/models/supplier.dart';
-import '../../data/models/purchase_batch.dart';
-import '../../data/models/sale.dart';
-import '../../data/models/expense.dart';
-import '../../data/models/investment.dart';
+import '../../data/models/isar_schemas.dart';
+import 'file_service.dart';
 
 /// IsarService - Handles Isar database operations
 ///
@@ -34,20 +22,7 @@ class IsarService extends GetxService {
     final fileService = Get.find<FileService>();
     
     _isar = await Isar.open(
-      [
-        BikeSchema,
-        CustomerSchema,
-        InstallmentContractSchema,
-        PaymentSchema,
-        WitnessSchema,
-        UserSchema,
-        AppSettingsSchema,
-        SupplierSchema,
-        PurchaseBatchSchema,
-        SaleSchema,
-        ExpenseSchema,
-        InvestmentSchema,
-      ],
+      allSchemas,
       directory: fileService.databasePath,
       name: 'default',
     );

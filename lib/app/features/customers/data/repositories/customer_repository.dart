@@ -1,5 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:isar/isar.dart';
+import 'package:tahir_showroom/app/data/models/sales_tax.dart';
+import 'package:tahir_showroom/app/features/sales/domain/sales_tax_service.dart';
 import 'package:get/get.dart';
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
 import 'package:tahir_showroom/app/data/models/customer.dart';
@@ -42,6 +44,7 @@ class CustomerWithTransactions {
 
 /// Data class for a single transaction record
 class TransactionRecord {
+  final SaleTaxRecord? taxReceipt;
   final Sale sale;
   final Bike bike;
   final InstallmentContract? contract;
@@ -54,6 +57,7 @@ class TransactionRecord {
   final List<Witness> witnesses;
 
   TransactionRecord({
+    this.taxReceipt,
     required this.sale,
     required this.bike,
     this.contract,
@@ -66,6 +70,7 @@ class TransactionRecord {
   });
 
   bool get isInstallment => sale.saleType == SaleType.installment;
+  double get invoiceTotal => taxReceipt == null ? (contract?.totalAmount ?? sale.totalAmount) : taxReceipt!.grossPaisa / 100;
   
   String get statusText {
     if (!isInstallment) return 'Paid';
@@ -143,6 +148,7 @@ class CustomerRepository {
         // Get the bike
         final bike = await _isar.bikes.get(sale.bikeId);
         if (bike == null) continue;
+        final taxReceipt = await SalesTaxService(_isar).receiptForSale(sale.id);
 
         // Update last purchase date
         if (lastPurchaseDate == null || sale.saleDate.isAfter(lastPurchaseDate)) {
@@ -174,6 +180,7 @@ class CustomerRepository {
                 : null;
 
              transactions.add(TransactionRecord(
+              taxReceipt: taxReceipt,
               sale: sale,
               bike: bike,
               contract: contract,
@@ -199,6 +206,7 @@ class CustomerRepository {
             : null;
 
         transactions.add(TransactionRecord(
+          taxReceipt: taxReceipt,
           sale: sale,
           bike: bike,
           contract: contract,
@@ -366,12 +374,14 @@ class CustomerRepository {
           ? (contract?.totalPaid ?? tx.sale.receivedAmount)
           : (tx.sale.receivedAmount > 0 ? tx.sale.receivedAmount : tx.sale.totalAmount);
       final remaining = total - paid;
+      final tax = (tx.taxReceipt?.taxPaisa ?? 0) / 100;
       return <String, dynamic>{
         'date': dateFormat.format(tx.sale.saleDate),
         'vehicle': '${tx.bike.model} ${tx.bike.brand}',
         'type': tx.isInstallment ? 'Installment' : 'Cash',
-        'totalPrice': total,
-        'amountPaid': paid,
+        'totalPrice': total + tax,
+        'amountPaid': paid + tax,
+        if (tx.taxReceipt != null) 'saleTax': tax,
         'amountRemaining': remaining < 0 ? 0.0 : remaining,
       };
     }).toList();

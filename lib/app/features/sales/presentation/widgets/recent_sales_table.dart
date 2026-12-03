@@ -39,8 +39,8 @@ class _RecentSalesTableState extends State<RecentSalesTable> {
         if (dateComparison == 0) {
           // Secondary Sort: Price Descending
           // Use sellingPrice (Installment) or amountPaid/bikePrice (Cash)
-          final priceA = a.sellingPrice ?? a.bikePrice ?? a.amountPaid;
-          final priceB = b.sellingPrice ?? b.bikePrice ?? b.amountPaid;
+          final priceA = a.invoiceTotal;
+          final priceB = b.invoiceTotal;
           return priceB.compareTo(priceA);
         }
         return dateComparison;

@@ -4,6 +4,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../controllers/settings_controller.dart';
+import 'tax_settings_section.dart';
 
 class FinancialSettingsView extends GetView<SettingsController> {
   final GlobalKey? markupSliderKey;
@@ -37,6 +38,8 @@ class FinancialSettingsView extends GetView<SettingsController> {
                   : AppColors.lightTextPrimary,
             ),
           ),
+          const SizedBox(height: AppSpacing.lg),
+          const TaxSettingsSection(),
           const SizedBox(height: AppSpacing.lg),
 
           // Installment Markup

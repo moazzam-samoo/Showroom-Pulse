@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'tax_receipt_summary.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -163,6 +164,7 @@ class _InstallmentSaleDetailDialogState
 
                       // Financials
                       _buildFinancialSection(isDark, controller),
+                      TaxReceiptSummary(receipt: data.taxReceipt),
                     ],
                   ),
                 ),

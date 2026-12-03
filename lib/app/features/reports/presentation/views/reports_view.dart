@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/tax_report_view.dart';
 import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:intl/intl.dart';
@@ -105,9 +106,11 @@ class _ReportsViewState extends State<ReportsView> {
                       _buildHeader(isDark, controller),
                       // Content
                       Expanded(
-                        child: Obx(() => controller.selectedTab.value == 0
-                            ? _buildReportsTab(isDark, controller, currencyFormat)
-                            : _buildRevenueTab(isDark, controller, currencyFormat)),
+                        child: Obx(() => switch (controller.selectedTab.value) {
+                          0 => _buildReportsTab(isDark, controller, currencyFormat),
+                          1 => _buildRevenueTab(isDark, controller, currencyFormat),
+                          _ => const TaxReportView(),
+                        }),
                       ),
                     ],
                   );
@@ -293,12 +296,13 @@ class _ReportsViewState extends State<ReportsView> {
               children: [
                 _buildTabButton('Reports', 0, controller, isDark),
                 _buildTabButton('Revenue', 1, controller, isDark),
+                _buildTabButton('Taxes', 2, controller, isDark),
               ],
             ),
           )),
           const SizedBox(width: AppSpacing.md),
           // Download PDF
-          FilledButton.icon(
+          Obx(() => controller.selectedTab.value == 2 ? const SizedBox.shrink() : FilledButton.icon(
             onPressed: () => _downloadReport(controller),
             icon: const Icon(LucideIcons.download, size: 16),
             label: const Text('Download PDF'),
@@ -308,7 +312,7 @@ class _ReportsViewState extends State<ReportsView> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             ),
-          ),
+          )),
         ],
       ),
     );
