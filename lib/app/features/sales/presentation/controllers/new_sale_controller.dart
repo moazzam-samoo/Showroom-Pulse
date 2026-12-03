@@ -8,6 +8,7 @@ import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/sale.dart';
 import 'package:tahir_showroom/app/data/models/payment.dart';
 import 'package:tahir_showroom/app/data/models/witness.dart';
+import 'package:tahir_showroom/app/features/sales/domain/sale_guard.dart';
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
 import 'package:tahir_showroom/app/core/utils/installment_calculator.dart';
 import 'package:tahir_showroom/app/features/sales/presentation/controllers/sales_controller.dart';
@@ -761,8 +762,9 @@ class NewSaleController extends GetxController {
 
         await _isarService.isar.customers.put(customer);
 
-        // B. Update Bike Status
-        final bike = selectedBike.value!;
+        // B. Update Bike Status — re-read it here: another screen may have
+        // sold or edited it since it was picked.
+        final bike = await claimBikeForSaleInTxn(_isarService.isar, selectedBike.value!.id);
         bike.status = saleType.value == SaleType.cash
             ? BikeStatusEnum.sold
             : BikeStatusEnum.installment;
@@ -892,20 +894,16 @@ class NewSaleController extends GetxController {
           await _isarService.isar.witness.put(witness2);
         }
 
-        // E. Create Initial Payment Record
-        final payment = Payment()
-          ..amount = sale.receivedAmount
-          ..paymentDate = DateTime.now()
-          ..notes = saleType.value == SaleType.cash
-              ? 'Full Cash Payment'
-              : 'Down Payment'
-          ..isDownPayment = saleType.value == SaleType.installment
-          ..contractId = (saleType.value == SaleType.installment &&
-                  sale.installmentContractId != null)
-              ? sale.installmentContractId!
-              : 0; // For cash sales, use 0 as there's no contract
-
-        await _isarService.isar.payments.put(payment);
+        // E. Down payment record (installments only; a cash sale is fully
+        // described by its Sale row and needs no orphan Payment).
+        if (saleType.value == SaleType.installment && sale.installmentContractId != null) {
+          await _isarService.isar.payments.put(Payment()
+            ..amount = sale.receivedAmount
+            ..paymentDate = DateTime.now()
+            ..notes = 'Down Payment'
+            ..isDownPayment = true
+            ..contractId = sale.installmentContractId!);
+        }
 
         // F. Revenue for the Investment ledger, in the SAME transaction so a
         // sale can never exist without its revenue record (or vice versa).
@@ -1150,7 +1148,10 @@ class NewSaleController extends GetxController {
       String title = 'Sale Failed';
 
       // Check for specific error types
-      if (errorMessage.contains('unique') ||
+      if (e is BikeNotAvailableException) {
+        title = 'Bike Not Available';
+        errorMessage = e.message;
+      } else if (errorMessage.contains('unique') ||
           errorMessage.contains('UniqueViolation') ||
           errorMessage.contains('duplicate') ||
           errorMessage.contains('already exists')) {

@@ -35,6 +35,18 @@ Future<void> reverseSaleInTxn(Isar isar, Sale sale) async {
     await isar.installmentContracts.delete(contractId);
   } else {
     await isar.witness.filter().contractIdEqualTo(-sale.id).deleteAll();
+    // Older versions also wrote a "Full Cash Payment" row (contractId 0,
+    // no sale reference). Match it by amount and the moment of the sale.
+    await isar.payments
+        .filter()
+        .contractIdEqualTo(0)
+        .isDownPaymentEqualTo(false)
+        .amountBetween(sale.receivedAmount - 0.5, sale.receivedAmount + 0.5)
+        .paymentDateBetween(
+          sale.saleDate.subtract(const Duration(minutes: 1)),
+          sale.saleDate.add(const Duration(minutes: 1)),
+        )
+        .deleteAll();
   }
 
   await isar.investments.filter().saleIdEqualTo(sale.id).deleteAll();
