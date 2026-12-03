@@ -62,18 +62,20 @@ The rule: **nothing may spend more than the available cash.** Test every one of 
 - an amount **exactly equal** to the cash works
 - an amount **above** the cash (by Rs 1) is refused, with a message that names the available cash
 - when it is refused, **nothing is saved** (no record, no ledger row, cash unchanged)
-- **two** actions together cannot pass the cash
+- **two** actions together cannot pass the cash. Start them with `Future.wait([a(), b()])`, **not** one after the other: a test that awaits the first one never finds the race. The check, the pool split and every write must be inside **one** `writeTxn`
 - **zero and negative** amounts are refused
 - **editing**: raising within the free cash works, raising above it is refused and the old value stays, lowering gives cash back, changing only the text does not move cash
 - **deleting** gives the cash back
 - old records created before a rule existed still open, edit and delete
 - the **dialog** shows the available cash and shows the error **inline** without closing (widget test)
-- see: `features/reports/expense_service_test.dart`, `widgets/expense_tracker_test.dart`, `features/investment/investment_service_test.dart` (group "cash guard")
+- the money record (ledger row) is written **in the same transaction** as the thing it pays for (bike, batch, expense, payment)
+- batch edits: replace a funded bike with a new one at the same price while free cash is 0: the new bike must be fully funded
+- see: `features/reports/expense_service_test.dart`, `widgets/expense_tracker_test.dart`, `features/investment/investment_service_test.dart` (groups "cash guard", "withdrawals"), `features/inventory/inventory_add_bike_test.dart`, `features/procurement/batch_funding_test.dart`
 
 ### Installments, EMI, due dates, statuses
 Put the math in `core/utils/installment_schedule.dart` / `installment_calculator.dart` and test:
 - first, middle and last installment (the last one is smaller)
-- a **late** payment, a **partial** payment, **two installments at once**, an over-payment (refused)
+- a **late** payment, a **partial** payment, **two installments at once**, an over-payment (refused), and **two payments at the same moment** (`Future.wait`) cannot overpay
 - due date on the **31st** (February, 30-day months), leap year, December to January
 - a **discount** in the middle of a plan, and the repair that runs on screen load (it must not change totals)
 - zero down payment, down payment bigger than the price, 1 month, 36 months
@@ -84,8 +86,10 @@ Put the math in `core/utils/installment_schedule.dart` / `installment_calculator
 - what **blocks** the sale (no price, 0 amount, bad months, down payment too high) and what is only a warning
 - the sale, bike status, contract, witnesses, payment **and revenue record** are saved together (a failure leaves nothing half-saved)
 - a customer without a CNIC never overwrites another customer
+- the bike is **re-read inside the transaction**: a bike sold or deleted since it was picked is refused, and two sales of one bike at the same moment give one sale
+- the invoice shows Maker = `Bike.model`, Horse Power = `Bike.brand`, the same on the new-sale and sales-history invoices
 - photos are copied into `Media/` before the transaction, and only filenames are stored
-- see: `features/sales/sale_validation_test.dart`, `features/sales/bike_picker_test.dart`
+- see: `features/sales/sale_validation_test.dart`, `features/sales/bike_picker_test.dart`, `features/sales/sale_commit_test.dart`, `features/sales/invoice_bike_fields_test.dart`
 
 ### Anything that deletes
 - deleting a sale: the bike is free again, and the contract, payments, witnesses and **revenue/profit records are gone** (use `reverseSaleInTxn`)
@@ -113,18 +117,20 @@ There is **one** definition of profit: cash sale = received - purchase price; co
 - the DB stores **filenames only**; a stored absolute path from an old version is still found (`FileService.resolveMediaIn`)
 - paths never escape the target folder (zip-slip), and one record can never point at the root folder
 - file names are unique, so a second report on the same day does not overwrite the first
+- a save that is **refused** (duplicate engine, not enough cash) never overwrites or leaves behind a photo; an invoice follows its batch to a new supplier/date
 - **every PDF generator** needs a test that creates the file, checks it starts with `%PDF-`, and checks it is saved by `PdfOutput`
 - see: `core/media_path_repair_test.dart`, `core/pdf_services_test.dart`, `core/pdf_reports_test.dart`
 
 ### Backup, restore, checkpoints
 - a **corrupt** backup must leave the current data and media untouched
 - a valid backup replaces data and media; a safety snapshot of the old DB is kept
+- a failure **in the middle** of the swap (use `BackupService.debugFailAt`) puts back the old database **and** the old media
 - a staged checkpoint is applied on the next start
 - see: `core/backup_service_test.dart`, `core/checkpoint_service_test.dart`
 
 ### Login, passwords, license
-- wrong user and wrong password give the **same** message; lockout after 5 failures
-- old password hashes still work and are upgraded
+- wrong user and wrong password give the **same** message; lockout after 5 failures, and it **survives a restart** (new `AuthService` instance)
+- old password hashes (legacy, `v2`) still work and are upgraded to `v3` (PBKDF2)
 - logout ends a saved "keep me logged in" session
 - the license cache is bound to the device, and an unknown device id is never authorized
 - see: `features/auth/*`, `core/device_license_test.dart`

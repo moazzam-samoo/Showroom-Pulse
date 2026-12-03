@@ -36,7 +36,7 @@ The brand was renamed from "Tahir Showroom" to **"Showroom Pulse"**. The package
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs   # after editing any @collection model
 flutter analyze            # 0 errors/warnings in app code; ~360 infos (withOpacity deprecations, generated files)
-flutter test               # ~290 tests, see §11
+flutter test               # ~325 tests, see §11
 flutter run -d windows
 ```
 The installer is `installer/setup.iss` (Inno Setup) with `installer/vc_redist.x64.exe`.
@@ -134,14 +134,14 @@ Images are compressed to max 1200 px wide, JPEG q75 (`_compressImage`).
 | `Customer` | unique `cnicNumber`, `fullName`, `fatherName`, `phoneNumber`, image filenames | none |
 | `Sale` | `saleType` (cash/installment), `bikeId`, `customerId`, `totalAmount`, `receivedAmount`, `installmentContractId?`, `discountAmount/Percentage` | id refs only |
 | `InstallmentContract` | `bikeId`, `customerId`, `cashPrice`, `markupType` (percentage/fixed), `markupValue`, `totalMarkupAmount`, `totalAmount`, `downPayment`, `months`, `monthlyEMI`, `firstDueDate`, `dayOfMonth`, `nextDueDate`, `status` (active/partiallyPaid/overdue/completed/defaulted), `totalPaid`, `paymentsMade`, `discountAmount`, `isWaived` | id refs |
-| `Payment` | `contractId` (0 for cash sale), `amount`, `paymentDate`, `method`, `isDownPayment` | id refs |
+| `Payment` | `contractId`, `amount`, `paymentDate`, `method`, `isDownPayment`. Installments only: cash sales write **no** Payment (old versions wrote one with `contractId = 0`; `reverseSaleInTxn` removes it) | id refs |
 | `Witness` | `contractId` = contract id for installments, **`-saleId` for cash sales** | id refs |
 | `Supplier` | `name`, indexed `cnic` (optional; non-empty CNICs kept unique by `SupplierService`), `phone` | backlink `batches` |
 | `PurchaseBatch` | `purchaseDate`, `totalAmount`, `totalUnits`, `billImageFilename` | `supplier` link, backlink `bikes` |
 | `Expense` | `category`, `amount`, `date` | none |
 | `Investment` | `type` (capitalInjection/bikePurchase/withdrawal/bikeSale/installmentPayment), `category`, `amount`, `profitAmount`, `bikeId?`, `purchaseBatchId?`, `saleId?`, `installmentContractId?`, `expenseId?`, `returnPersonal/Partnership/Other/Loan` | id refs |
 | `AppSettings` | singleton row: markup default, late fee, showroom info, currency, date format, EMI rounding (unused), expense categories, owner, brand/model/year lists | none |
-| `User` | unique `username` (lower-cased), `passwordHash` (`v2$salt$sha256`; legacy unsalted hashes upgrade on login) | none |
+| `User` | unique `username` (lower-cased), `passwordHash` (`v3$iterations$salt$pbkdf2-sha256`; `v2` and legacy unsalted hashes upgrade on login). Failed attempts/lockout live in SharedPreferences (`auth_failed_attempts`, `auth_locked_until_ms`) | none |
 | `NotificationAlert` | plain class, not persisted | none |
 
 ### ⚠️ Naming inversion: Bike.model vs Bike.brand
@@ -153,13 +153,13 @@ See `InventoryController.addBike`: `model = data['maker']`, `brand = data['horse
 - **Installment calculation** (`core/utils/installment_calculator.dart`):
   `markup = percentage ? cashPrice×v/100 : v`; `grandTotal = cashPrice + markup`; `loan = max(0, grandTotal − down)`; `EMI` = loan/months rounded **up** to 100 (falling back to 50/10/1 so the plan keeps all months); the last installment is smaller (`lastInstallment`).
   Here `cashPrice` = `bike.cashSalePrice − discount`. The setting `AppSettings.emiRounding` is **ignored**. The default markup type in the New Sale form is **Fixed**.
-- **Contract creation** (`NewSaleController._executeSale`): `firstDueDate` = same day next month (clamped), `totalPaid = downPayment`, `paymentsMade = 0` (it counts installments, not the down payment). A `Payment(isDownPayment: true)` is written. The bike status becomes `installment` (or `sold` for cash).
+- **Contract creation** (`NewSaleController._executeSale`): `firstDueDate` = same day next month (clamped), `totalPaid = downPayment`, `paymentsMade = 0` (it counts installments, not the down payment). A `Payment(isDownPayment: true)` is written. The bike is re-read inside the transaction with `claimBikeForSaleInTxn` (refuses a bike no longer in stock); its status becomes `installment` (or `sold` for cash). Invoices map Maker/Horse Power with `SalesController.invoiceBikeFields`.
 - **Payment** (`InstallmentRepository.recordPayment`): rejects `<= 0` and over-payment; `totalPaid += amt`, `paymentsMade += 1`; `nextDueDate` and `status` come from `InstallmentSchedule` (slot = `firstDueDate + n months`, n from the outstanding balance), so late/partial/double payments land on the right month.
 - **Overdue**: `updateOverdueContracts()` re-derives every open contract's status (overdue ↔ partiallyPaid/active) on each Installments load.
 - **Legacy repair**: `repairLegacyData()` runs once per Installments screen open. It only re-derives `totalPaid`/`paymentsMade`/due date/status from payment records (`reconcileContracts`); it never rewrites `totalAmount` or the EMI.
 - **Profit (Investment module)** uses cost recovery. An installment payment counts as profit only after cumulative `totalPaid` exceeds `bike.purchasePrice`. A cash sale's profit is `saleAmount − purchasePrice`.
 - **Profit (Reports module)**: cash sale = amount received − purchase price; completed installment = total paid − purchase price (running installments are not counted yet). Over a contract's life this matches the Investment module. Net Profit = period profit − period expenses.
-- **Capital pools**: `InvestmentService.getCategoryFinancials` computes `available = injected − withdrawn − Σbike.fundedBy<pool> + returns<pool>`. Funding is allocated in this priority: Personal → Partnership → Other → Loan (`InventoryController.addBike`, `SupplierController._allocateFundingForBikes`). Sale and installment revenue is split back to the pools in proportion to the bike's `fundedBy*`.
+- **Capital pools**: `InvestmentService.getCategoryFinancials` computes `available = injected − withdrawn − Σbike.fundedBy<pool> + returns<pool>`. Funding is allocated in this priority: Personal → Partnership → Other → Loan (`InvestmentService.splitAcrossPools`), always **inside the write transaction** that saves the stock and its `bikePurchase` ledger row (`InventoryService.addBikeWithMedia`, `SupplierService.savePurchaseBatch` / `updateFullPurchaseBatch`; a batch edit counts back the funding of every original bike first). Sale and installment revenue is split back to the pools in proportion to the bike's `fundedBy*`.
 - **Cash rule: nothing may spend more than the available cash** (`InvestmentService.getAvailableBalance`). Expenses go through `ExpenseService` (`features/reports/domain/`): it checks the cash, saves the `Expense`, and records a ledger withdrawal (`Investment.type = withdrawal`, `category = expense`, `expenseId` = the expense) taken from the pools Personal → Partnership → Other → Loan; edit adjusts it and delete gives the cash back. Never write `Expense` rows directly. Single-bike and batch purchases are checked against the cash (a batch edit only needs the *increase*), and raising a funded bike's purchase price needs the extra cash (`InvestmentService.ensureCashForPriceChange`). Expenses that were entered before this rule have no ledger row; `linkLegacyExpenses()` connects the ones copied by the old migration, the rest are left as they are.
 - **Cash-sale witnesses** use `Witness.contractId = -sale.id`.
 - **Notifications**: alerts are critical when overdue or due today, and warning when due in 1–3 days. Up to 3 Windows toasts fire per check, at startup and every 6 h.
@@ -246,7 +246,7 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 **Before changing code, read [docs/testing/TESTING_GUIDE.md](docs/testing/TESTING_GUIDE.md): it lists the tests you must write for each kind of change** (money, installments, sales, deletes, new DB fields, PDFs, dialogs, ...).
 
 ```bash
-flutter test                      # whole suite (~290 tests, about 1 min)
+flutter test                      # whole suite (~325 tests, about 1 min)
 flutter test test/core            # services, utils, PDFs
 flutter test test/features/<x>    # one feature
 ```

@@ -69,6 +69,23 @@ The suite went from 4 tests to **239 passing tests**, and `flutter analyze` repo
 | N13 | Raising a funded bike's purchase price spent more capital with no cash check | `ensureCashForPriceChange` (`a211176`) |
 | N14 | Editing a purchase batch compared the **whole** batch price with the cash (its bikes are already paid for), so lowering a price could be refused | Only the increase is checked (`a211176`) |
 
+### Project review of 2026-12-03 ([PROJECT_REVIEW_2026-12-03.md](PROJECT_REVIEW_2026-12-03.md))
+
+| # | Problem | Fix |
+|---|---|---|
+| R1 | Two expenses saved at the same moment could both pass the cash check (cash went negative) | Cash check, pool split and writes in one write transaction; withdrawals re-check each pool inside the transaction (`05d4076`) |
+| R2 | Two payments at the same moment could overpay a contract | Contract re-read and balance checked inside the transaction (`05d4076`) |
+| R3 | A restore that failed while switching media left the restored database live | Media failure rolls back the media folder **and** the database snapshot; failure-injection tests (`43138ba`) |
+| R4 | A rejected single-bike add (duplicate engine) overwrote the existing bike's photos | `InventoryService.addBikeWithMedia`: duplicate check before any file; photos removed again if the save fails (`ba23857`) |
+| R5 | Replacing a funded batch bike with a same-price bike saved it unfunded | `SupplierService` counts back the funding of the whole original batch and must fully fund the edited batch, inside the transaction (`8926eab`) |
+| R6 | A sale wrote the bike object held by the screen (could sell a bike twice or overwrite newer edits) | `claimBikeForSaleInTxn` re-reads the bike in the sale transaction and refuses one not in stock (`44ad3b7`) |
+| R7 | Deleting a cash sale left its `contractId = 0` payment row | New cash sales write no such row; reversal removes the old ones (amount + sale time) (`44ad3b7`) |
+| R8 | Invoices printed horse power as maker (new sale) or the full name as horse power (history) | One mapping: `SalesController.invoiceBikeFields`, PDF reads `bikeHorsePower` (`df86b25`) |
+| R9 | Changing a batch's supplier left its invoice in the old supplier folder | Invoice moved after the edit is saved (`FileService.moveInvoice`) (`8926eab`) |
+| R10 | Purchase ledger rows were written after the stock was saved; installment revenue could be skipped | Single-bike, batch and installment money records are written in the same transaction (`ba23857`, `8926eab`, `05d4076`) |
+| R11 | Weak local security | PBKDF2 password hashes (`v3$…`, old ones upgrade on login, checked off the UI thread) and a lockout kept in SharedPreferences (`4a9a0e2`). **Not changed (owner decision):** first-run default login `admin/admin123`, unencrypted backup ZIPs, no expiry on the offline license cache |
+| R12 | Scalability | `DataRefresher.refreshAll` can be awaited and logs failures (`88f7a6d`). Per-record queries in Sales/Customers/Investment left as they are until profiled with real data |
+
 **Second review pass** (after the fixes): dialogs, controllers and screens were checked again, and N7–N11 above came out of it. Areas checked with no new problems: withdrawals and capital, the expense tracker, sales filters, sale/customer detail dialogs (they reload the bike from the DB before saving), the discount dialog, and navigation arguments.
 
 **Known, intentionally left:**
