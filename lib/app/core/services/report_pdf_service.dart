@@ -1053,7 +1053,7 @@ class ReportPdfService {
                 _sectionTitle('VEHICLE DETAILS'),
                 pw.SizedBox(height: 8),
                 _infoRow('Maker:', saleData['bikeMaker'] ?? 'N/A'),
-                _infoRow('Horse Power:', saleData['bikeModel']),
+                _infoRow('Horse Power:', saleData['bikeHorsePower'] ?? 'N/A'),
                 _infoRow('Model:', saleData['bikeYear'] ?? 'N/A'),
                 _infoRow('Color:', saleData['bikeColor'] ?? 'N/A'),
                 _infoRow('Chassis No:', saleData['bikeChassisNumber']),

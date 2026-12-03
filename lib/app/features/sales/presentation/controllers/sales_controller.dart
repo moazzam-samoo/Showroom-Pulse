@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/data/models/bike.dart';
 import 'package:tahir_showroom/app/features/sales/domain/sales_service.dart';
 import 'package:tahir_showroom/app/features/sales/presentation/widgets/sale_card.dart';
 import 'package:tahir_showroom/app/core/services/report_pdf_service.dart';
@@ -231,6 +232,13 @@ class SalesController extends GetxController {
     }
   }
 
+  /// Maker / horse-power fields of an invoice. Bike.model holds the MAKER
+  /// and Bike.brand the HORSE POWER (see AGENTS.md naming inversion).
+  static Map<String, String> invoiceBikeFields(Bike bike) => {
+        'bikeMaker': bike.model,
+        'bikeHorsePower': bike.brand,
+      };
+
   /// Data map the invoice PDF is built from.
   static Map<String, dynamic> invoiceDataFor(SaleCardData data) {
     return {
@@ -240,6 +248,7 @@ class SalesController extends GetxController {
       'customerAddress': data.customerAddress,
       'bikeModel': data.bikeModel,
       'bikeMaker': data.bikeMaker,
+      'bikeHorsePower': data.bikeBrand, // Bike.brand holds the horse power
       'bikeYear': data.bikeYear,
       'bikeColor': data.bikeColor,
       'bikeChassisNumber': data.bikeChassisNumber,

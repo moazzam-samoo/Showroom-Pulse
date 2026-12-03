@@ -167,7 +167,7 @@ class SalesService {
       bikeChassisNumber: bike.chassisNumber,
       bikeEngineNumber: bike.engineNumber,
       bikeYear: bike.modelYear.toString(),
-      bikeMaker: bike.brand,
+      bikeMaker: bike.model, // Bike.model holds the maker (naming inversion)
       bikeRegistrationNumber: bike.condition == BikeConditionEnum.usedBike ? bike.registrationNumber : null,
       customerName: customer.fullName,
       customerCnic: customer.cnicNumber,
