@@ -7,6 +7,7 @@ The app's code is in `lib/` and its tests are in `test/`. Start with [`../README
 | [`audit/`](audit/) | Code audit and bug-fix history |
 | [`architecture/`](architecture/) | How the system is built |
 | [`design/`](design/) | UI design rules |
+| [`testing/`](testing/) | What tests to write when you change something |
 | [`features/`](features/) | What the app does now and what is planned |
 | [`project/`](project/) | Progress log and task tracker |
 | [`plans/`](plans/) | Design notes for specific changes (most are already implemented) |
@@ -20,6 +21,9 @@ The app's code is in `lib/` and its tests are in `test/`. Start with [`../README
 - [SOFTWARE_ANALYSIS.md](architecture/SOFTWARE_ANALYSIS.md): complete software analysis (tech stack, modules, data flow)
 - [ARCHITECTURE_REVIEW.md](architecture/ARCHITECTURE_REVIEW.md): senior engineering architecture and workflow review
 - [MASTER_IMPLEMENTATION_PLAN.md](architecture/MASTER_IMPLEMENTATION_PLAN.md): master technical documentation (v3.0)
+
+**testing/**
+- [TESTING_GUIDE.md](testing/TESTING_GUIDE.md): the tests to write for each kind of change, how to write them here, and known gaps. **Read before changing code.**
 
 **design/**
 - [DESIGN_SYSTEM.md](design/DESIGN_SYSTEM.md): design identity lock (colors, typography, components); read it before UI work

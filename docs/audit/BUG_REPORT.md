@@ -65,6 +65,10 @@ The suite went from 4 tests to **239 passing tests**, and `flutter analyze` repo
 | N10 | The dark/light choice was never applied on start, and the dashboard toggle did not save it | Saved theme applied at startup, every change saved (`67e1054`) |
 | N11 | A supplier with an Urdu-only name mapped to the `Suppliers` folder itself, so deleting them **deleted every supplier's media**; same-name suppliers shared one folder | Hash folder for such names, shared folders kept (`84da993`) |
 
+| N12 | **Expenses ignored the cash.** The Expense tracker saved any amount (Rs 85,00,000 of expenses with Rs 8,30,000 cash) and never reduced the cash; the one-time migration had only copied the *old* expenses into the ledger | `ExpenseService`: cash check, ledger withdrawal linked by `Investment.expenseId`, edit/delete keep cash right, dialog shows available cash and the error inline (`a211176`) |
+| N13 | Raising a funded bike's purchase price spent more capital with no cash check | `ensureCashForPriceChange` (`a211176`) |
+| N14 | Editing a purchase batch compared the **whole** batch price with the cash (its bikes are already paid for), so lowering a price could be refused | Only the increase is checked (`a211176`) |
+
 **Second review pass** (after the fixes): dialogs, controllers and screens were checked again, and N7–N11 above came out of it. Areas checked with no new problems: withdrawals and capital, the expense tracker, sales filters, sale/customer detail dialogs (they reload the bike from the DB before saving), the discount dialog, and navigation arguments.
 
 **Known, intentionally left:**

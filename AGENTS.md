@@ -36,7 +36,7 @@ The brand was renamed from "Tahir Showroom" to **"Showroom Pulse"**. The package
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs   # after editing any @collection model
 flutter analyze            # 0 errors/warnings in app code; ~360 infos (withOpacity deprecations, generated files)
-flutter test               # ~240 tests, see §11
+flutter test               # ~290 tests, see §11
 flutter run -d windows
 ```
 The installer is `installer/setup.iss` (Inno Setup) with `installer/vc_redist.x64.exe`.
@@ -139,7 +139,7 @@ Images are compressed to max 1200 px wide, JPEG q75 (`_compressImage`).
 | `Supplier` | `name`, indexed `cnic` (optional; non-empty CNICs kept unique by `SupplierService`), `phone` | backlink `batches` |
 | `PurchaseBatch` | `purchaseDate`, `totalAmount`, `totalUnits`, `billImageFilename` | `supplier` link, backlink `bikes` |
 | `Expense` | `category`, `amount`, `date` | none |
-| `Investment` | `type` (capitalInjection/bikePurchase/withdrawal/bikeSale/installmentPayment), `category`, `amount`, `profitAmount`, `bikeId?`, `purchaseBatchId?`, `saleId?`, `installmentContractId?`, `returnPersonal/Partnership/Other/Loan` | id refs |
+| `Investment` | `type` (capitalInjection/bikePurchase/withdrawal/bikeSale/installmentPayment), `category`, `amount`, `profitAmount`, `bikeId?`, `purchaseBatchId?`, `saleId?`, `installmentContractId?`, `expenseId?`, `returnPersonal/Partnership/Other/Loan` | id refs |
 | `AppSettings` | singleton row: markup default, late fee, showroom info, currency, date format, EMI rounding (unused), expense categories, owner, brand/model/year lists | none |
 | `User` | unique `username` (lower-cased), `passwordHash` (`v2$salt$sha256`; legacy unsalted hashes upgrade on login) | none |
 | `NotificationAlert` | plain class, not persisted | none |
@@ -160,6 +160,7 @@ See `InventoryController.addBike`: `model = data['maker']`, `brand = data['horse
 - **Profit (Investment module)** uses cost recovery. An installment payment counts as profit only after cumulative `totalPaid` exceeds `bike.purchasePrice`. A cash sale's profit is `saleAmount − purchasePrice`.
 - **Profit (Reports module)**: cash sale = amount received − purchase price; completed installment = total paid − purchase price (running installments are not counted yet). Over a contract's life this matches the Investment module. Net Profit = period profit − period expenses.
 - **Capital pools**: `InvestmentService.getCategoryFinancials` computes `available = injected − withdrawn − Σbike.fundedBy<pool> + returns<pool>`. Funding is allocated in this priority: Personal → Partnership → Other → Loan (`InventoryController.addBike`, `SupplierController._allocateFundingForBikes`). Sale and installment revenue is split back to the pools in proportion to the bike's `fundedBy*`.
+- **Cash rule: nothing may spend more than the available cash** (`InvestmentService.getAvailableBalance`). Expenses go through `ExpenseService` (`features/reports/domain/`): it checks the cash, saves the `Expense`, and records a ledger withdrawal (`Investment.type = withdrawal`, `category = expense`, `expenseId` = the expense) taken from the pools Personal → Partnership → Other → Loan; edit adjusts it and delete gives the cash back. Never write `Expense` rows directly. Single-bike and batch purchases are checked against the cash (a batch edit only needs the *increase*), and raising a funded bike's purchase price needs the extra cash (`InvestmentService.ensureCashForPriceChange`). Expenses that were entered before this rule have no ledger row; `linkLegacyExpenses()` connects the ones copied by the old migration, the rest are left as they are.
 - **Cash-sale witnesses** use `Witness.contractId = -sale.id`.
 - **Notifications**: alerts are critical when overdue or due today, and warning when due in 1–3 days. Up to 3 Windows toasts fire per check, at startup and every 6 h.
 - **Papers**: dealer papers are collected from the supplier, customer papers are delivered to the buyer. `DashboardController.checkOverduePapers` shows an OS toast and a snackbar.
@@ -242,8 +243,10 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 
 ## 11. Tests
 
+**Before changing code, read [docs/testing/TESTING_GUIDE.md](docs/testing/TESTING_GUIDE.md): it lists the tests you must write for each kind of change** (money, installments, sales, deletes, new DB fields, PDFs, dialogs, ...).
+
 ```bash
-flutter test                      # whole suite (~240 tests, about 1 min)
+flutter test                      # whole suite (~290 tests, about 1 min)
 flutter test test/core            # services, utils, PDFs
 flutter test test/features/<x>    # one feature
 ```
