@@ -470,8 +470,9 @@ class _ReportsViewState extends State<ReportsView> {
             child: ExpenseTracker(
               expenses: controller.expenses,
               categories: controller.expenseCategories,
-              onAdd: (expense) => controller.addExpense(expense),
-              onUpdate: (expense) => controller.updateExpense(expense),
+              availableCash: controller.totalRevenue.value,
+              onAdd: controller.addExpense,
+              onUpdate: controller.updateExpense,
               onDelete: (id) => controller.deleteExpense(id),
               totalExpenses: controller.totalExpenses.value,
               totalRevenue: controller.totalRevenue.value,

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/features/investment/presentation/controllers/investment_controller.dart';
+import 'package:tahir_showroom/app/features/reports/domain/expense_service.dart';
 import 'package:intl/intl.dart';
 
 import 'package:tahir_showroom/app/data/models/expense.dart';
@@ -14,6 +16,7 @@ import 'package:tahir_showroom/app/core/widgets/app_notification_dialog.dart';
 enum ReportFilterMode { monthly, yearly, allTime }
 
 class ReportsController extends GetxController {
+  final ExpenseService _expenseService = ExpenseService();
   late final ReportsRepository _repository;
   final _pdfService = ReportPdfService();
 
@@ -170,19 +173,42 @@ class ReportsController extends GetxController {
 
   // ─── Expense CRUD ──────────────────────────────────────────
 
-  Future<void> addExpense(Expense expense) async {
-    await _repository.addExpense(expense);
-    await loadData();
-  }
+  /// Saves an expense. Returns null on success, or a message to show the
+  /// user (for example when there is not enough cash). Nothing is saved
+  /// when a message is returned.
+  Future<String?> addExpense(Expense expense) =>
+      _runExpenseAction(() => _expenseService.addExpense(expense));
 
-  Future<void> updateExpense(Expense expense) async {
-    await _repository.updateExpense(expense);
-    await loadData();
-  }
+  Future<String?> updateExpense(Expense expense) =>
+      _runExpenseAction(() => _expenseService.updateExpense(expense));
 
   Future<void> deleteExpense(int id) async {
-    await _repository.deleteExpense(id);
+    await _expenseService.deleteExpense(id);
     await loadData();
+    _refreshInvestmentScreen();
+  }
+
+  /// Expenses move cash, so the Investment screen must show the new balance.
+  void _refreshInvestmentScreen() {
+    if (Get.isRegistered<InvestmentController>()) {
+      try {
+        Get.find<InvestmentController>().loadInvestmentData();
+      } catch (_) {}
+    }
+  }
+
+  Future<String?> _runExpenseAction(Future<void> Function() action) async {
+    try {
+      await action();
+    } on InsufficientCashException catch (e) {
+      await loadData(); // refresh the object the dialog edited
+      return e.message;
+    } on ArgumentError catch (e) {
+      return '${e.message}';
+    }
+    await loadData();
+    _refreshInvestmentScreen();
+    return null;
   }
 
   // ─── PDF Download ──────────────────────────────────────────

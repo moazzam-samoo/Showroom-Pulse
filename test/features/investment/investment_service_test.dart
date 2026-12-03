@@ -138,6 +138,59 @@ void main() {
     });
   });
 
+  group('cash guard', () {
+    test('ensureCash passes up to the available cash and fails above it', () async {
+      await service.addCapitalInvestment(amount: 100000, date: DateTime(2026));
+      await service.ensureCash(100000);
+      await expectLater(service.ensureCash(100001), throwsA(isA<InsufficientCashException>()));
+    });
+
+    test('ensureCash counts money that the change releases', () async {
+      await service.addCapitalInvestment(amount: 100000, date: DateTime(2026));
+      await service.ensureCash(150000, releasing: 50000);
+    });
+
+    test('splitAcrossPools uses personal, partnership, other, loan in that order', () {
+      final split = InvestmentService.splitAcrossPools(250, {
+        InvestmentCategoryEnum.personalCapital: 100,
+        InvestmentCategoryEnum.partnership: 100,
+        InvestmentCategoryEnum.other: 100,
+        InvestmentCategoryEnum.loan: 100,
+      });
+      expect((split.personal, split.partnership, split.other, split.loan), (100, 100, 50, 0));
+    });
+
+    test('splitAcrossPools skips empty and negative pools', () {
+      final split = InvestmentService.splitAcrossPools(60, {
+        InvestmentCategoryEnum.personalCapital: -500,
+        InvestmentCategoryEnum.partnership: 0,
+        InvestmentCategoryEnum.other: 100,
+      });
+      expect((split.personal, split.partnership, split.other, split.loan), (0, 0, 60, 0));
+    });
+
+    test('raising the price of a funded bike needs the extra cash', () async {
+      await service.addCapitalInvestment(amount: 100000, date: DateTime(2026));
+      final bike = await fundedBike(personal: 100000, price: 100000);
+
+      await service.ensureCashForPriceChange(bike, newPrice: 100000);
+      await expectLater(
+        service.ensureCashForPriceChange(bike, newPrice: 150000),
+        throwsA(isA<InsufficientCashException>()),
+      );
+    });
+
+    test('lowering a price never needs cash', () async {
+      final bike = await fundedBike(personal: 100000, price: 100000);
+      await service.ensureCashForPriceChange(bike, newPrice: 10000);
+    });
+
+    test('an unfunded bike (no capital used) is not limited by cash', () async {
+      final bike = await fundedBike(price: 100000);
+      await service.ensureCashForPriceChange(bike, newPrice: 900000);
+    });
+  });
+
   test('revenue can be recorded inside the caller\'s transaction', () async {
     final bike = await fundedBike(personal: 100000);
     await env.isar.writeTxn(() async {

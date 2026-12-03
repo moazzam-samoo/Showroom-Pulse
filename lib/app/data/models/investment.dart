@@ -63,6 +63,10 @@ class Investment {
   /// For installmentPayment type, links to the InstallmentContract
   int? installmentContractId;
 
+  /// For an expense recorded in the Expense tracker: the Expense this
+  /// ledger withdrawal belongs to, so editing/deleting it keeps cash in sync.
+  int? expenseId;
+
   // -- Return Ratios (V2) --
   /// The exact mathematical amount of Cash Revenue returned to Personal Capital
   double returnPersonal = 0.0;

@@ -268,6 +268,17 @@ class InventoryController extends GetxController {
   /// Update complete bike details
   Future<bool> updateBikeDetails(Bike bike, Map<String, dynamic> data) async {
     try {
+      // A higher purchase price takes more cash: check before changing anything.
+      try {
+        await _getInvestmentService().ensureCashForPriceChange(
+          bike,
+          newPrice: (data['purchasePrice'] as num?)?.toDouble() ?? 0.0,
+        );
+      } on InsufficientCashException catch (e) {
+        AppNotificationDialog.showError(title: 'Not Enough Cash', message: e.message);
+        return false;
+      }
+
       // Update bike fields
       bike.model = data['maker'] ?? '';
       bike.brand = data['horsePower'] ?? '';

@@ -533,6 +533,7 @@ class BackupService {
         'profitAmount': i.profitAmount,
         'saleId': i.saleId,
         'installmentContractId': i.installmentContractId,
+        'expenseId': i.expenseId,
         'returnPersonal': i.returnPersonal,
         'returnPartnership': i.returnPartnership,
         'returnOther': i.returnOther,
@@ -883,6 +884,7 @@ class BackupService {
         ..profitAmount = (m['profitAmount'] as num?)?.toDouble() ?? 0.0
         ..saleId = m['saleId'] as int?
         ..installmentContractId = m['installmentContractId'] as int?
+        ..expenseId = m['expenseId'] as int?
         ..returnPersonal = (m['returnPersonal'] as num?)?.toDouble() ?? 0.0
         ..returnPartnership = (m['returnPartnership'] as num?)?.toDouble() ?? 0.0
         ..returnOther = (m['returnOther'] as num?)?.toDouble() ?? 0.0

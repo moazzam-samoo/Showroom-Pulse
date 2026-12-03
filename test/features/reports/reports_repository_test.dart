@@ -3,6 +3,7 @@ import 'package:tahir_showroom/app/data/models/bike.dart';
 import 'package:tahir_showroom/app/data/models/expense.dart';
 import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/sale.dart';
+import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
 import 'package:tahir_showroom/app/features/reports/data/repositories/reports_repository.dart';
 
 import '../../helpers/test_env.dart';
@@ -122,6 +123,8 @@ void main() {
 
   group('net profit', () {
     test('subtracts expenses of the same period', () async {
+      // expenses are paid from cash, so there has to be some
+      await InvestmentService().addCapitalInvestment(amount: 500000, date: DateTime(2026, 1, 1));
       final bike = await env.addBike(purchase: 100000, price: 150000);
       await cashSale(bike, 150000);
       await repo.addExpense(Expense()

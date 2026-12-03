@@ -96,6 +96,14 @@ class BikeEntry {
 }
 
 class SupplierController extends GetxController {
+  /// Extra cash a batch save needs. For a new batch that is its whole price;
+  /// when editing, the old bikes' money is already spent, so only the
+  /// increase counts (and a lower price needs none).
+  static double batchCashNeeded({required double newTotal, required double previousTotal}) {
+    final extra = newTotal - previousTotal;
+    return extra > 0 ? extra : 0;
+  }
+
   final SupplierService _supplierService = Get.put(SupplierService());
   final FileService _fileService = Get.find<FileService>();
 
@@ -399,14 +407,21 @@ class SupplierController extends GetxController {
         final double batchTotal = totalBatchCost.value;
         final String supplierName = finalSupplier.name;
 
-        // Capital Guard
+        // Capital Guard: only the extra money counts when editing a batch
+        // (the bikes it already holds are paid for).
         final invService = _getInvestmentService();
+        double previousTotal = 0;
+        if (editingBatch.value != null) {
+          final oldBikes = await editingBatch.value!.bikes.filter().findAll();
+          previousTotal = oldBikes.fold<double>(0, (sum, b) => sum + b.purchasePrice);
+        }
+        final cashNeeded = batchCashNeeded(newTotal: batchTotal, previousTotal: previousTotal);
         final availableBalance = await invService.getAvailableBalance();
-        if (batchTotal > availableBalance) {
+        if (cashNeeded > availableBalance + 0.5) {
           final format = NumberFormat('#,##0', 'en_US');
           AppNotificationDialog.showError(
             title: 'Not Enough Capital',
-            message: 'You cannot use Rs ${format.format(batchTotal)} because your available balance is only Rs ${format.format(availableBalance)}.\n\nPlease go to the Investment screen and add capital first.',
+            message: 'This needs Rs ${format.format(cashNeeded)} more, but your available balance is only Rs ${format.format(availableBalance < 0 ? 0 : availableBalance)}.\n\nPlease go to the Investment screen and add capital first.',
           );
           return;
         }

@@ -43,48 +43,53 @@ const InvestmentSchema = CollectionSchema(
       name: r'description',
       type: IsarType.string,
     ),
-    r'installmentContractId': PropertySchema(
+    r'expenseId': PropertySchema(
       id: 5,
+      name: r'expenseId',
+      type: IsarType.long,
+    ),
+    r'installmentContractId': PropertySchema(
+      id: 6,
       name: r'installmentContractId',
       type: IsarType.long,
     ),
     r'profitAmount': PropertySchema(
-      id: 6,
+      id: 7,
       name: r'profitAmount',
       type: IsarType.double,
     ),
     r'purchaseBatchId': PropertySchema(
-      id: 7,
+      id: 8,
       name: r'purchaseBatchId',
       type: IsarType.long,
     ),
     r'returnLoan': PropertySchema(
-      id: 8,
+      id: 9,
       name: r'returnLoan',
       type: IsarType.double,
     ),
     r'returnOther': PropertySchema(
-      id: 9,
+      id: 10,
       name: r'returnOther',
       type: IsarType.double,
     ),
     r'returnPartnership': PropertySchema(
-      id: 10,
+      id: 11,
       name: r'returnPartnership',
       type: IsarType.double,
     ),
     r'returnPersonal': PropertySchema(
-      id: 11,
+      id: 12,
       name: r'returnPersonal',
       type: IsarType.double,
     ),
     r'saleId': PropertySchema(
-      id: 12,
+      id: 13,
       name: r'saleId',
       type: IsarType.long,
     ),
     r'type': PropertySchema(
-      id: 13,
+      id: 14,
       name: r'type',
       type: IsarType.byte,
       enumMap: _InvestmenttypeEnumValueMap,
@@ -130,15 +135,16 @@ void _investmentSerialize(
   writer.writeByte(offsets[2], object.category.index);
   writer.writeDateTime(offsets[3], object.date);
   writer.writeString(offsets[4], object.description);
-  writer.writeLong(offsets[5], object.installmentContractId);
-  writer.writeDouble(offsets[6], object.profitAmount);
-  writer.writeLong(offsets[7], object.purchaseBatchId);
-  writer.writeDouble(offsets[8], object.returnLoan);
-  writer.writeDouble(offsets[9], object.returnOther);
-  writer.writeDouble(offsets[10], object.returnPartnership);
-  writer.writeDouble(offsets[11], object.returnPersonal);
-  writer.writeLong(offsets[12], object.saleId);
-  writer.writeByte(offsets[13], object.type.index);
+  writer.writeLong(offsets[5], object.expenseId);
+  writer.writeLong(offsets[6], object.installmentContractId);
+  writer.writeDouble(offsets[7], object.profitAmount);
+  writer.writeLong(offsets[8], object.purchaseBatchId);
+  writer.writeDouble(offsets[9], object.returnLoan);
+  writer.writeDouble(offsets[10], object.returnOther);
+  writer.writeDouble(offsets[11], object.returnPartnership);
+  writer.writeDouble(offsets[12], object.returnPersonal);
+  writer.writeLong(offsets[13], object.saleId);
+  writer.writeByte(offsets[14], object.type.index);
 }
 
 Investment _investmentDeserialize(
@@ -155,17 +161,18 @@ Investment _investmentDeserialize(
           InvestmentCategoryEnum.personalCapital;
   object.date = reader.readDateTime(offsets[3]);
   object.description = reader.readStringOrNull(offsets[4]);
+  object.expenseId = reader.readLongOrNull(offsets[5]);
   object.id = id;
-  object.installmentContractId = reader.readLongOrNull(offsets[5]);
-  object.profitAmount = reader.readDouble(offsets[6]);
-  object.purchaseBatchId = reader.readLongOrNull(offsets[7]);
-  object.returnLoan = reader.readDouble(offsets[8]);
-  object.returnOther = reader.readDouble(offsets[9]);
-  object.returnPartnership = reader.readDouble(offsets[10]);
-  object.returnPersonal = reader.readDouble(offsets[11]);
-  object.saleId = reader.readLongOrNull(offsets[12]);
+  object.installmentContractId = reader.readLongOrNull(offsets[6]);
+  object.profitAmount = reader.readDouble(offsets[7]);
+  object.purchaseBatchId = reader.readLongOrNull(offsets[8]);
+  object.returnLoan = reader.readDouble(offsets[9]);
+  object.returnOther = reader.readDouble(offsets[10]);
+  object.returnPartnership = reader.readDouble(offsets[11]);
+  object.returnPersonal = reader.readDouble(offsets[12]);
+  object.saleId = reader.readLongOrNull(offsets[13]);
   object.type =
-      _InvestmenttypeValueEnumMap[reader.readByteOrNull(offsets[13])] ??
+      _InvestmenttypeValueEnumMap[reader.readByteOrNull(offsets[14])] ??
           InvestmentTypeEnum.capitalInjection;
   return object;
 }
@@ -191,11 +198,11 @@ P _investmentDeserializeProp<P>(
     case 5:
       return (reader.readLongOrNull(offset)) as P;
     case 6:
-      return (reader.readDouble(offset)) as P;
-    case 7:
       return (reader.readLongOrNull(offset)) as P;
-    case 8:
+    case 7:
       return (reader.readDouble(offset)) as P;
+    case 8:
+      return (reader.readLongOrNull(offset)) as P;
     case 9:
       return (reader.readDouble(offset)) as P;
     case 10:
@@ -203,8 +210,10 @@ P _investmentDeserializeProp<P>(
     case 11:
       return (reader.readDouble(offset)) as P;
     case 12:
-      return (reader.readLongOrNull(offset)) as P;
+      return (reader.readDouble(offset)) as P;
     case 13:
+      return (reader.readLongOrNull(offset)) as P;
+    case 14:
       return (_InvestmenttypeValueEnumMap[reader.readByteOrNull(offset)] ??
           InvestmentTypeEnum.capitalInjection) as P;
     default:
@@ -725,6 +734,78 @@ extension InvestmentQueryFilter
       return query.addFilterCondition(FilterCondition.greaterThan(
         property: r'description',
         value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<Investment, Investment, QAfterFilterCondition>
+      expenseIdIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNull(
+        property: r'expenseId',
+      ));
+    });
+  }
+
+  QueryBuilder<Investment, Investment, QAfterFilterCondition>
+      expenseIdIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNotNull(
+        property: r'expenseId',
+      ));
+    });
+  }
+
+  QueryBuilder<Investment, Investment, QAfterFilterCondition> expenseIdEqualTo(
+      int? value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'expenseId',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<Investment, Investment, QAfterFilterCondition>
+      expenseIdGreaterThan(
+    int? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'expenseId',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<Investment, Investment, QAfterFilterCondition> expenseIdLessThan(
+    int? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'expenseId',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<Investment, Investment, QAfterFilterCondition> expenseIdBetween(
+    int? lower,
+    int? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'expenseId',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
       ));
     });
   }
@@ -1450,6 +1531,18 @@ extension InvestmentQuerySortBy
     });
   }
 
+  QueryBuilder<Investment, Investment, QAfterSortBy> sortByExpenseId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'expenseId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Investment, Investment, QAfterSortBy> sortByExpenseIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'expenseId', Sort.desc);
+    });
+  }
+
   QueryBuilder<Investment, Investment, QAfterSortBy>
       sortByInstallmentContractId() {
     return QueryBuilder.apply(this, (query) {
@@ -1626,6 +1719,18 @@ extension InvestmentQuerySortThenBy
     });
   }
 
+  QueryBuilder<Investment, Investment, QAfterSortBy> thenByExpenseId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'expenseId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Investment, Investment, QAfterSortBy> thenByExpenseIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'expenseId', Sort.desc);
+    });
+  }
+
   QueryBuilder<Investment, Investment, QAfterSortBy> thenById() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'id', Sort.asc);
@@ -1785,6 +1890,12 @@ extension InvestmentQueryWhereDistinct
     });
   }
 
+  QueryBuilder<Investment, Investment, QDistinct> distinctByExpenseId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'expenseId');
+    });
+  }
+
   QueryBuilder<Investment, Investment, QDistinct>
       distinctByInstallmentContractId() {
     return QueryBuilder.apply(this, (query) {
@@ -1878,6 +1989,12 @@ extension InvestmentQueryProperty
   QueryBuilder<Investment, String?, QQueryOperations> descriptionProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'description');
+    });
+  }
+
+  QueryBuilder<Investment, int?, QQueryOperations> expenseIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'expenseId');
     });
   }
 

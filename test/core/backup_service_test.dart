@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:isar/isar.dart';
 import 'package:tahir_showroom/app/core/services/backup_service.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
+import 'package:tahir_showroom/app/data/models/investment.dart';
 
 import '../helpers/test_env.dart';
 
@@ -134,6 +135,22 @@ void main() {
 
     expect((await env.isar.bikes.where().findAll()).single.engineNumber, 'EXPORTED');
     expect(await img.readAsString(), 'photo');
+  });
+
+  test('round-trip keeps the link between an expense and its ledger row', () async {
+    await env.isar.writeTxn(() => env.isar.investments.put(Investment()
+      ..amount = 5000
+      ..date = DateTime(2026, 12, 3)
+      ..type = InvestmentTypeEnum.withdrawal
+      ..category = InvestmentCategoryEnum.expense
+      ..expenseId = 42
+      ..returnPersonal = 5000));
+
+    await roundTrip();
+
+    final row = (await env.isar.investments.where().findAll()).single;
+    expect(row.expenseId, 42);
+    expect(row.returnPersonal, 5000);
   });
 
   test('round-trip keeps core bike fields and ids', () async {

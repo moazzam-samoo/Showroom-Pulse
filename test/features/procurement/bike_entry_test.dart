@@ -76,4 +76,19 @@ void main() {
       expect(e.existingBike, same(bike));
     });
   });
+
+  group('SupplierController.batchCashNeeded', () {
+    test('a new batch needs its whole price', () {
+      expect(SupplierController.batchCashNeeded(newTotal: 300000, previousTotal: 0), 300000);
+    });
+    test('editing a batch only needs the increase', () {
+      expect(SupplierController.batchCashNeeded(newTotal: 600000, previousTotal: 500000), 100000);
+    });
+    test('lowering a batch needs no cash (it frees some)', () {
+      expect(SupplierController.batchCashNeeded(newTotal: 400000, previousTotal: 500000), 0);
+    });
+    test('no change needs no cash', () {
+      expect(SupplierController.batchCashNeeded(newTotal: 500000, previousTotal: 500000), 0);
+    });
+  });
 }

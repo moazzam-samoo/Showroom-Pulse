@@ -6,6 +6,7 @@ import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/sale.dart';
 
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/features/reports/domain/expense_service.dart';
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
 
 /// Repository for revenue calculations
@@ -241,24 +242,23 @@ class ReportsRepository {
     return categories;
   }
 
-  /// Add a new expense
+  // Expenses are paid from the available cash, so these go through
+  // ExpenseService (cash check + ledger). Do not write Expense rows directly.
+
+  /// Add a new expense (throws InsufficientCashException if it is more than the cash)
   Future<void> addExpense(Expense expense) async {
-    await _isar.writeTxn(() async {
-      await _isar.expenses.put(expense);
-    });
+    await ExpenseService().addExpense(expense);
   }
 
   /// Update an existing expense
   Future<void> updateExpense(Expense expense) async {
-    await _isar.writeTxn(() async {
-      await _isar.expenses.put(expense);
-    });
+    await ExpenseService().updateExpense(expense);
   }
 
-  /// Delete an expense by ID
+  /// Delete an expense by ID (gives its cash back)
   Future<void> deleteExpense(int id) async {
-    await _isar.writeTxn(() async {
-      await _isar.expenses.delete(id);
-    });
+    await ExpenseService().deleteExpense(id);
   }
 }
+
+// Authored by: Moazzam Samoo

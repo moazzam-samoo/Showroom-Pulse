@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
+import 'package:intl/intl.dart';
 import 'package:isar/isar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
@@ -10,6 +11,26 @@ import 'package:tahir_showroom/app/data/models/sale.dart';
 import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/payment.dart';
 import 'package:tahir_showroom/app/data/models/purchase_batch.dart';
+
+/// Thrown when something would spend more than the available cash.
+class InsufficientCashException implements Exception {
+  final double requested;
+  final double available;
+  InsufficientCashException({required this.requested, required this.available});
+
+  String get message {
+    final fmt = NumberFormat('#,##0', 'en_US');
+    final have = available < 0 ? 0 : available;
+    return 'Not enough cash. You have Rs ${fmt.format(have)} available '
+        'but this needs Rs ${fmt.format(requested)}.';
+  }
+
+  @override
+  String toString() => message;
+}
+
+/// How an outflow is split over the four capital pools.
+typedef PoolSplit = ({double personal, double partnership, double other, double loan});
 
 class CategoryFinancials {
   final InvestmentCategoryEnum category;
@@ -31,6 +52,51 @@ class InvestmentService extends GetxService {
   @override
   void onInit() {
     super.onInit();
+  }
+
+  // ==================== CASH GUARD ====================
+
+  /// Throws [InsufficientCashException] if [amount] is more than the
+  /// available cash. [releasing] is money that the change gives back
+  /// (e.g. the old amount of an expense that is being edited).
+  Future<void> ensureCash(double amount, {double releasing = 0}) async {
+    final available = await getAvailableBalance() + releasing;
+    if (amount > available + 0.5) {
+      throw InsufficientCashException(requested: amount, available: available);
+    }
+  }
+
+  /// Splits [amount] over the pools in spending priority:
+  /// Personal -> Partnership -> Other -> Loan. Pools with no cash are skipped.
+  static PoolSplit splitAcrossPools(
+    double amount,
+    Map<InvestmentCategoryEnum, double> available,
+  ) {
+    var left = amount;
+    double take(InvestmentCategoryEnum c) {
+      final have = (available[c] ?? 0) > 0 ? available[c]! : 0.0;
+      final t = left < have ? left : have;
+      left -= t;
+      return t;
+    }
+
+    final personal = take(InvestmentCategoryEnum.personalCapital);
+    final partnership = take(InvestmentCategoryEnum.partnership);
+    final other = take(InvestmentCategoryEnum.other);
+    final loan = take(InvestmentCategoryEnum.loan);
+    return (personal: personal, partnership: partnership, other: other, loan: loan);
+  }
+
+  /// Raising the purchase price of a bike that was bought with capital takes
+  /// more cash. Throws [InsufficientCashException] if the increase is more
+  /// than the available cash. Lowering the price, or a bike that was not
+  /// funded from capital, needs no cash.
+  Future<void> ensureCashForPriceChange(Bike bike, {required double newPrice}) async {
+    final funded = bike.fundedByPersonal + bike.fundedByPartnership +
+        bike.fundedByOther + bike.fundedByLoan;
+    if (funded <= 0) return;
+    final extra = newPrice - bike.purchasePrice;
+    if (extra > 0) await ensureCash(extra);
   }
 
   // ==================== CAPITAL OPERATIONS ====================

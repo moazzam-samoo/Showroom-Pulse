@@ -3,6 +3,7 @@ import '../services/file_service.dart';
 import '../services/isar_service.dart';
 import '../services/media_path_repair.dart';
 import '../../features/inventory/domain/bike_data_repair.dart';
+import '../../features/reports/domain/expense_service.dart';
 import '../services/theme_service.dart';
 import '../../features/auth/presentation/controllers/login_controller.dart';
 import '../../features/auth/data/auth_service.dart';
@@ -36,6 +37,8 @@ Future<bool> initializeAsyncServices() async {
   // that were never copied into the app folder).
   await MediaPathRepair(isarService.isar, fileService).run();
   await BikeDataRepair(isarService.isar).movePapersToDealerFields();
+  // Connect expenses copied into the ledger by an old migration to their Expense rows
+  await ExpenseService().linkLegacyExpenses();
   
   // Initialize Settings (depends on IsarService)
   final settingsRepo = SettingsRepository(isarService);
