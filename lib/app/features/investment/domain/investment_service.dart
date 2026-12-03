@@ -13,6 +13,7 @@ import 'package:tahir_showroom/app/data/models/sale.dart';
 import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/payment.dart';
 import 'package:tahir_showroom/app/data/models/purchase_batch.dart';
+import 'package:tahir_showroom/app/core/license/signed_license.dart';
 
 /// Thrown when something would spend more than the available cash.
 class InsufficientCashException implements Exception {
@@ -94,6 +95,7 @@ class InvestmentService extends GetxService {
     InvestmentCategoryEnum category = InvestmentCategoryEnum.personalCapital,
     String? description,
   }) async {
+    SignedLicense.ensureWritable();
     final inv = Investment()
       ..amount = amount
       ..date = date
@@ -199,6 +201,7 @@ class InvestmentService extends GetxService {
     double deductLoan = 0.0,
     String? description,
   }) async {
+    SignedLicense.ensureWritable();
     if (amount <= 0) {
       throw ArgumentError.value(amount, 'amount', 'Amount must be greater than zero');
     }

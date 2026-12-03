@@ -7,6 +7,8 @@ import 'package:tahir_showroom/app/features/walkthrough/presentation/views/walkt
 import 'package:window_manager/window_manager.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'app/core/license/device_license.dart';
+import 'app/core/license/license_gate.dart';
+import 'app/core/license/license_notice.dart';
 import 'app/core/license/unauthorized_screen.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
@@ -88,6 +90,7 @@ void main(List<String> args) async {
     await windowManager.setPreventClose(true);
   });
 
+  installReadOnlyErrorHandler();
   runApp(const LicenseGateApp());
 }
 
@@ -134,7 +137,7 @@ class _LicenseGateAppState extends State<LicenseGateApp>
         _checking = true;
       });
     }
-    final license = await DeviceLicense.isDeviceAuthorized();
+    final license = await LicenseGate.resolve();
     if (!mounted) return;
     setState(() {
       _license = license;
@@ -164,7 +167,7 @@ class _LicenseGateAppState extends State<LicenseGateApp>
     return UnauthorizedApp(
       deviceId: _license!.deviceId,
       needsInternet: _license!.needsInternet,
-      onRetry: DeviceLicense.isDeviceAuthorized,
+      onRetry: LicenseGate.resolve,
       onAuthorized: _checkLicense,
     );
   }

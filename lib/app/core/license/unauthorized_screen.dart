@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 import '../constants/app_colors.dart';
+import 'license_code_dialog.dart';
 
 /// Full-screen lock shown when the device UUID is not in the allow-list.
 class UnauthorizedScreen extends StatefulWidget {
@@ -333,6 +334,23 @@ class _UnauthorizedScreenState extends State<UnauthorizedScreen>
                                 ),
                               ),
                             ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            key: const Key('haveLicenseCode'),
+                            onPressed: () async {
+                              final check = await showLicenseCodeDialog(context);
+                              if (check != null) widget.onAuthorized?.call();
+                            },
+                            icon: const Icon(Icons.vpn_key_outlined,
+                                color: AppColors.darkPrimary),
+                            label: const Text(
+                              'I have a license code or file',
+                              style: TextStyle(color: AppColors.darkPrimary),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 16),

@@ -24,6 +24,7 @@ import '../widgets/stock_allocation_chart.dart';
 import '../widgets/quick_actions.dart';
 import '../widgets/investment_snapshot.dart';
 import '../widgets/kpi_detail_dialogs.dart';
+import 'package:tahir_showroom/app/core/license/license_banner.dart';
 
 /// Dashboard View - Main screen after login
 class DashboardView extends StatefulWidget {
@@ -123,6 +124,8 @@ class _DashboardViewState extends State<DashboardView> {
                     padding: const EdgeInsets.all(AppSpacing.lg),
                     child: Column(
                       children: [
+                        // License renewal warning (hidden when all is well)
+                        const LicenseBanner(),
                         // Quick Actions Row
                         QuickActionsRow(key: _quickActionsKey),
                         const SizedBox(height: AppSpacing.lg),

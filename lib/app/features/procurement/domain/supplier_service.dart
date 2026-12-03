@@ -8,6 +8,7 @@ import 'package:tahir_showroom/app/core/services/isar_service.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
 import 'package:tahir_showroom/app/data/models/purchase_batch.dart';
 import 'package:tahir_showroom/app/data/models/supplier.dart';
+import 'package:tahir_showroom/app/core/license/signed_license.dart';
 
 class SupplierService extends GetxService {
   Isar get _isar => Get.find<IsarService>().isar;
@@ -38,6 +39,7 @@ class SupplierService extends GetxService {
   }
 
   Future<Supplier> createSupplier(String name, String cnic, String phone, {File? profilePic, File? cnicPic}) async {
+    SignedLicense.ensureWritable();
     await _ensureCnicFree(cnic);
     cnic = cnic.trim();
     final supplier = Supplier()
@@ -61,6 +63,7 @@ class SupplierService extends GetxService {
   }
 
   Future<void> updateSupplier(Supplier supplier, String newName, String newCnic, String newPhone, {File? newProfile, File? newCnicPic}) async {
+    SignedLicense.ensureWritable();
     await _ensureCnicFree(newCnic, exceptId: supplier.id);
     newCnic = newCnic.trim();
     final oldName = supplier.name;
@@ -89,6 +92,7 @@ class SupplierService extends GetxService {
   }
 
   Future<void> deleteSupplier(Supplier supplier) async {
+    SignedLicense.ensureWritable();
     // 1. Cascading Delete of Batches & Bikes
     // Load all batches
     await supplier.batches.load();
@@ -117,6 +121,7 @@ class SupplierService extends GetxService {
   /// Deletes only the supplier record and associated batches/files,
   /// but keeps all bikes in inventory with their batch link cleared.
   Future<void> deleteSupplierOnly(Supplier supplier) async {
+    SignedLicense.ensureWritable();
     // 1. Load all batches
     await supplier.batches.load();
     final batches = supplier.batches.toList();
@@ -233,6 +238,7 @@ class SupplierService extends GetxService {
     required File? billImage,
     required List<Bike> bikes,
   }) async {
+    SignedLicense.ensureWritable();
     final batch = PurchaseBatch()
       ..purchaseDate = date
       ..totalUnits = bikes.length
@@ -271,6 +277,7 @@ class SupplierService extends GetxService {
   }
 
   Future<void> updatePurchaseBatch(PurchaseBatch batch, DateTime newDate) async {
+    SignedLicense.ensureWritable();
     final oldDate = batch.purchaseDate;
     
     // 1. Rename folder if date changed
@@ -290,6 +297,7 @@ class SupplierService extends GetxService {
   }
 
   Future<void> deletePurchaseBatch(PurchaseBatch batch) async {
+    SignedLicense.ensureWritable();
     await batch.bikes.load();
     _ensureAllInStock(batch.bikes.toList());
 
@@ -339,6 +347,7 @@ class SupplierService extends GetxService {
     required List<Bike> bikesToSave,
     required List<int> deletedBikeIds,
   }) async {
+    SignedLicense.ensureWritable();
     final oldDate = batch.purchaseDate;
     final oldSupplierName = batch.supplier.value!.name;
     final newSupplierName = newSupplier.name;

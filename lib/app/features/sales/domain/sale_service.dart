@@ -12,6 +12,7 @@ import 'package:tahir_showroom/app/data/models/witness.dart';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
 import 'package:tahir_showroom/app/features/sales/domain/sale_guard.dart';
 import 'package:tahir_showroom/app/features/sales/domain/sales_tax_service.dart';
+import 'package:tahir_showroom/app/core/license/signed_license.dart';
 
 class SaleCustomerDetails {
   const SaleCustomerDetails({
@@ -104,7 +105,8 @@ class SaleService {
   final IsarService _isarService;
   final InvestmentService _investmentService;
 
-  Future<SaleCommitResult> commit(SaleRequest request) {
+  Future<SaleCommitResult> commit(SaleRequest request) async {
+    SignedLicense.ensureWritable();
     final isar = _isarService.isar;
     return isar.writeTxn(() async {
       final now = DateTime.now();

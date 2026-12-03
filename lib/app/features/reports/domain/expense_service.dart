@@ -4,6 +4,7 @@ import 'package:tahir_showroom/app/core/services/isar_service.dart';
 import 'package:tahir_showroom/app/data/models/expense.dart';
 import 'package:tahir_showroom/app/data/models/investment.dart';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
+import 'package:tahir_showroom/app/core/license/signed_license.dart';
 
 /// Expenses entered in the Reports > Expense tracker.
 ///
@@ -58,6 +59,7 @@ class ExpenseService {
   /// Throws [InsufficientCashException] when there is not enough cash and
   /// [ArgumentError] when the amount is not positive. Nothing is saved then.
   Future<Expense> addExpense(Expense expense) async {
+    SignedLicense.ensureWritable();
     if (expense.amount <= 0) {
       throw ArgumentError.value(expense.amount, 'amount', 'Amount must be greater than zero');
     }
@@ -79,6 +81,7 @@ class ExpenseService {
   /// and keeps the cash in line. An expense from before this fix has no
   /// ledger row; it is saved as it is and the cash is not touched.
   Future<void> updateExpense(Expense expense) async {
+    SignedLicense.ensureWritable();
     if (expense.amount <= 0) {
       throw ArgumentError.value(expense.amount, 'amount', 'Amount must be greater than zero');
     }
@@ -102,6 +105,7 @@ class ExpenseService {
 
   /// Deletes the expense and gives its cash back.
   Future<void> deleteExpense(int id) async {
+    SignedLicense.ensureWritable();
     final row = await _ledgerRow(id);
     await _isar.writeTxn(() async {
       await _isar.expenses.delete(id);

@@ -9,6 +9,7 @@ import 'package:tahir_showroom/app/data/models/investment.dart';
 import 'package:tahir_showroom/app/data/models/sale.dart';
 import 'package:tahir_showroom/app/data/models/customer.dart';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/core/license/signed_license.dart';
 
 /// A bike with the same engine or chassis number is already in the system.
 class DuplicateBikeException implements Exception {
@@ -53,6 +54,7 @@ class InventoryService {
     File? cnicBackFile,
     double investmentAmount = 0,
   }) async {
+    SignedLicense.ensureWritable();
     final isar = _isarService.isar;
     final files = Get.find<FileService>();
     final engine = bike.engineNumber.trim();
@@ -131,6 +133,7 @@ class InventoryService {
 
   /// Add a new bike to inventory
   Future<int> addBike(Bike bike) async {
+    SignedLicense.ensureWritable();
     final isar = _isarService.isar;
     
     await ensureUniqueIdentifiers(bike.engineNumber, bike.chassisNumber);
@@ -144,6 +147,7 @@ class InventoryService {
 
   /// Update an existing bike
   Future<void> updateBike(Bike bike) async {
+    SignedLicense.ensureWritable();
     final isar = _isarService.isar;
     await isar.writeTxn(() async {
       await isar.bikes.put(bike);
@@ -153,6 +157,7 @@ class InventoryService {
   /// Delete a bike. Only bikes still in stock can be deleted; a sold bike
   /// must have its sale deleted first (which frees it).
   Future<void> deleteBike(Id id) async {
+    SignedLicense.ensureWritable();
     final isar = _isarService.isar;
     final bike = await isar.bikes.get(id);
     if (bike != null && bike.status != BikeStatusEnum.available) {

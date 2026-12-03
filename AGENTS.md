@@ -30,13 +30,13 @@ The brand was renamed from "Tahir Showroom" to **"Showroom Pulse"**. The package
 | PDF | `pdf`, `printing` |
 | Charts | `fl_chart` |
 | Desktop | `window_manager`, `tray_manager`, `local_notifier`, `windows_single_instance` |
-| Licensing | `firebase_core` + `cloud_firestore` (collection `allowed_devices`) |
+| Licensing | Signed Ed25519 licenses (`packages/showroom_license`, renewed from Firestore `licenses/<PC id>`); old PCs fall back to Firestore `allowed_devices` |
 
 ```bash
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs   # after editing any @collection model
 flutter analyze            # 0 errors/warnings in app code; ~360 infos (withOpacity deprecations, generated files)
-flutter test               # ~360 tests, see §11
+flutter test               # ~390 tests, see §11
 flutter run -d windows
 ```
 The installer is `installer/setup.iss` (Inno Setup) with `installer/vc_redist.x64.exe`.
@@ -44,7 +44,7 @@ The installer is `installer/setup.iss` (Inno Setup) with `installer/vc_redist.x6
 ## 3. Startup sequence (`lib/main.dart`)
 
 1. `localNotifier.setup` → `Firebase.initializeApp` → `WindowsSingleInstance.ensureSingleInstance("ShowroomPulseInstance")` → `windowManager` (1280×720, min 800×600, `setPreventClose(true)`).
-2. `LicenseGateApp` → `DeviceLicense.isDeviceAuthorized()`:
+2. `LicenseGateApp` → `LicenseGate.resolve()`: a signed license for this PC (`SignedLicense`, offline check, online renewal from `licenses/<PC id>`) opens the app, read-only included. Without one it falls back to the old `DeviceLicense.isDeviceAuthorized()`:
    - Device id = motherboard UUID via PowerShell `Win32_ComputerSystemProduct`.
    - Online: reads Firestore `allowed_devices/{uuid}.active` and caches a **device-bound token** in SharedPreferences (`device_license_authorized`); a plain bool or a token from another PC is ignored.
    - Offline: uses the cache. With no cache it shows `UnauthorizedApp` (`core/license/unauthorized_screen.dart`).
@@ -81,6 +81,8 @@ README.md, AGENTS.md            the only Markdown files at the root
 pubspec.yaml, analysis_options.yaml, firebase.json
 lib/                            app code (below)
 packages/showroom_domain/       pure-Dart business rules shared with mobile/server (installments, schedule, pools, tax)
+packages/showroom_license/      signed license format, verification and expiry policy
+tools/license_admin/            developer CLI: keygen, issue, publish licenses (never shipped)
 test/                           core/, features/<feature>/, widgets/, helpers/
 assets/                         logo, icon
 installer/                      setup.iss (Inno Setup) + vc_redist
@@ -251,10 +253,12 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 **Before changing code, read [docs/testing/TESTING_GUIDE.md](docs/testing/TESTING_GUIDE.md): it lists the tests you must write for each kind of change** (money, installments, sales, deletes, new DB fields, PDFs, dialogs, ...).
 
 ```bash
-flutter test                      # whole suite (~360 tests, about 1 min)
+flutter test                      # whole suite (~390 tests, about 1 min)
 flutter test test/core            # services, utils, PDFs
 flutter test test/features/<x>    # one feature
 cd packages/showroom_domain && dart test   # domain package (~48 tests, not run by flutter test)
+cd packages/showroom_license && dart test  # license format and policy (~16)
+cd tools/license_admin && dart test        # license admin tool (~7)
 ```
 
 - `test/helpers/test_env.dart` → `TestEnv.create()` gives each test a temp root folder, a **real Isar DB** (it loads `libisar.dll` from the `isar_community_flutter_libs` package), `FileService` and `IsarService` registered in GetX, and mocked SharedPreferences. Fixtures: `addBike`, `addCustomer`, `addContract`. Always `tearDown(() => env.dispose())`.
@@ -288,6 +292,7 @@ cd packages/showroom_domain && dart test   # domain package (~48 tests, not run 
 5. Undo a sale only through `reverseSaleInTxn` (frees the bike, removes contract/payments/witnesses/revenue). Sold bikes cannot be deleted directly.
 6. Controllers are often created ad hoc with `Get.put` inside views or `build()` methods. Check `Get.isRegistered` before you assume a controller exists.
 7. UI text is English. Currency is shown as `Rs` with lakh grouping (`PriceFormatter.formatPKR`).
-8. Firebase config is in `lib/firebase_options.dart`. Licensing needs Firestore doc `allowed_devices/<MOTHERBOARD-UUID>` with `active: true`.
+8. Firebase config is in `lib/firebase_options.dart`. Licensing: signed licenses are issued with `tools/license_admin` (private key in `%USERPROFILE%\.showroom_pulse`, never in the repo; see `docs/plans/spike-s4-signed-license.md`). Old PCs need Firestore doc `allowed_devices/<MOTHERBOARD-UUID>` with `active: true`.
 9. Files end with `// Authored by: Moazzam Samoo`. Keep that footer.
 10. Project docs live in `docs/` (see `docs/README.md`). Keep only `README.md` and `AGENTS.md` at the repo root.
+11. **Read-only license:** every user write (add/edit/delete of bikes, sales, payments, expenses, capital, suppliers, customers) starts with `SignedLicense.ensureWritable()`. Add it to any new write entry point; `test/core/license/read_only_guard_test.dart` lists them.

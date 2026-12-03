@@ -13,6 +13,7 @@ import 'package:tahir_showroom/app/features/investment/domain/investment_service
 import 'package:tahir_showroom/app/features/investment/presentation/controllers/investment_controller.dart';
 
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
+import 'package:tahir_showroom/app/core/license/signed_license.dart';
 
 /// Repository for managing installment contracts and payments.
 ///
@@ -190,6 +191,7 @@ class InstallmentRepository {
     String? notes,
     DateTime? paymentDate,
   }) async {
+    SignedLicense.ensureWritable();
     if (amount <= 0) {
       throw ArgumentError.value(amount, 'amount', 'Payment must be greater than zero');
     }
@@ -242,6 +244,7 @@ class InstallmentRepository {
     required int contractId,
     required bool allPaymentReceived,
   }) async {
+    SignedLicense.ensureWritable();
     await _isar.writeTxn(() async {
       final contract = await _isar.installmentContracts.get(contractId);
       if (contract == null) return;
@@ -291,6 +294,7 @@ class InstallmentRepository {
     required int contractId,
     required double newRemainingAmount,
   }) async {
+    SignedLicense.ensureWritable();
     final contract = await _isar.installmentContracts.get(contractId);
     if (contract == null) {
       throw ArgumentError('Contract #$contractId not found');

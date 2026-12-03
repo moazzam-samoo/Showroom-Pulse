@@ -14,6 +14,7 @@ import '../widgets/database_settings_view.dart';
 import '../widgets/general_settings_view.dart';
 import '../widgets/profile_settings_view.dart';
 import '../widgets/inventory_settings_view.dart';
+import 'package:tahir_showroom/app/core/license/license_settings_view.dart';
 
 class SettingsView extends StatefulWidget {
   const SettingsView({super.key});
@@ -163,6 +164,8 @@ class _SettingsViewState extends State<SettingsView> {
                               controller, 'Profile', LucideIcons.user, isDark),
                           _buildCategoryItem(controller, 'General',
                               LucideIcons.settings, isDark),
+                          _buildCategoryItem(controller, 'License',
+                              LucideIcons.keyRound, isDark),
                           const Spacer(),
                           // ─── Footer / Credits ───
                           Padding(
@@ -282,6 +285,8 @@ class _SettingsViewState extends State<SettingsView> {
                               return GeneralSettingsView(
                                 replayTourKey: _replayTourKey,
                               );
+                            case 'License':
+                              return const LicenseSettingsView();
                             default:
                               return const Center(
                                 child: Text('Select a category'),

@@ -11,6 +11,7 @@ import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/sale.dart';
 import 'package:tahir_showroom/app/data/models/witness.dart';
 import 'package:tahir_showroom/app/features/sales/presentation/widgets/sale_card.dart';
+import 'package:tahir_showroom/app/core/license/signed_license.dart';
 
 /// Sales Service - Handles sales-related database operations
 class SalesService {
@@ -413,6 +414,7 @@ class SalesService {
 
   /// Delete a sale and all its associated records (cascade delete)
   Future<bool> deleteSaleWithCascade(int saleId, {TaxCancellation? cancellation}) async {
+    SignedLicense.ensureWritable();
     final isar = _isarService.isar;
     try {
       return await isar.writeTxn(() async {

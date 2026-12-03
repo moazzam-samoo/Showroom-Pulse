@@ -11,6 +11,7 @@ import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/payment.dart';
 import 'package:tahir_showroom/app/data/models/witness.dart';
 import 'package:tahir_showroom/app/features/sales/domain/sale_reversal.dart';
+import 'package:tahir_showroom/app/core/license/signed_license.dart';
 
 /// Data class for customer with aggregated transaction data
 class CustomerWithTransactions {
@@ -330,6 +331,7 @@ class CustomerRepository {
     String? cnicFrontFilename,
     String? cnicBackFilename,
   }) async {
+    SignedLicense.ensureWritable();
     final customer = Customer()
       ..fullName = fullName
       ..cnicNumber = cnicNumber
@@ -395,6 +397,7 @@ class CustomerRepository {
 
   /// Update an existing customer
   Future<void> updateCustomer(Customer customer) async {
+    SignedLicense.ensureWritable();
     // Check if another customer with same CNIC exists (excluding self)
     final existingList = await _isar.customers
         .filter()
@@ -420,6 +423,7 @@ class CustomerRepository {
 
   /// Delete a customer
   Future<void> deleteCustomer(int id) async {
+    SignedLicense.ensureWritable();
     if (!await canDeleteCustomer(id)) {
       throw Exception('Cannot delete customer with existing sales history');
     }
@@ -432,6 +436,7 @@ class CustomerRepository {
   /// Delete customer and ALL associated transaction history. Each sale is
   /// fully reversed (bike freed, contract/payments/witnesses/revenue removed).
   Future<void> deleteCustomerWithHistory(int customerId) async {
+    SignedLicense.ensureWritable();
     await _isar.writeTxn(() async {
       final sales = await _isar.sales.filter().customerIdEqualTo(customerId).findAll();
       for (final sale in sales) {
