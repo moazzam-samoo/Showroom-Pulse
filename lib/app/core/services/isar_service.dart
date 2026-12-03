@@ -1,5 +1,5 @@
 import 'package:get/get.dart';
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
 
 import '../../data/models/isar_schemas.dart';
 import 'file_service.dart';

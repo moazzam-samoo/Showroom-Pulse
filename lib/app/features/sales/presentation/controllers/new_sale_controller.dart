@@ -19,7 +19,7 @@ import 'package:tahir_showroom/app/features/investment/presentation/controllers/
 import 'package:tahir_showroom/app/core/services/file_service.dart';
 import 'package:tahir_showroom/app/core/constants/app_colors.dart';
 import 'package:tahir_showroom/app/features/customers/data/repositories/customer_repository.dart';
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
 import 'package:tahir_showroom/app/core/utils/form_navigation_manager.dart';
 import 'package:tahir_showroom/app/features/settings/data/repositories/settings_repository.dart';
 import 'package:tahir_showroom/app/core/services/report_pdf_service.dart';

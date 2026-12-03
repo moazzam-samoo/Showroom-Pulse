@@ -1,4 +1,4 @@
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
 import '../../core/utils/installment_schedule.dart';
 
 part 'installment_contract.g.dart';

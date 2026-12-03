@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
 import 'package:path/path.dart' as p;
 import 'package:tahir_showroom/app/core/services/media_path_repair.dart';
 import 'package:tahir_showroom/app/data/models/app_settings.dart';

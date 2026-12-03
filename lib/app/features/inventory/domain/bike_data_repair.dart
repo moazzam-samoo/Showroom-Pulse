@@ -1,4 +1,4 @@
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
 
 /// One-off data fixes for bikes written by older versions. Idempotent.

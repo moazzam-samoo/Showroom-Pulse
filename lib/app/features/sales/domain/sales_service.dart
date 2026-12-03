@@ -2,7 +2,7 @@ import 'package:tahir_showroom/app/data/models/sales_tax.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:tahir_showroom/app/features/sales/domain/sale_reversal.dart';
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
 import 'package:tahir_showroom/app/core/services/file_service.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';

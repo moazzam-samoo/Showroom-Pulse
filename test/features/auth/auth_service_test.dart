@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
 import 'package:tahir_showroom/app/data/models/user.dart';
 import 'package:tahir_showroom/app/features/auth/data/auth_service.dart';
 

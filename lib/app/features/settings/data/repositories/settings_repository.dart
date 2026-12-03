@@ -1,4 +1,4 @@
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
 import '../../../../core/services/isar_service.dart';
 import '../../../../data/models/app_settings.dart';
 

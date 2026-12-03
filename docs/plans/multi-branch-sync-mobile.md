@@ -60,7 +60,7 @@ Three architecture choices shape everything else:
 | Area | Today | Impact on this plan |
 |---|---|---|
 | Platform | Flutter, Windows only. `window_manager`, `tray_manager`, `local_notifier`, `windows_single_instance`; device id from PowerShell `Win32_ComputerSystemProduct` | Windows-only code must sit behind platform adapters (R0) |
-| Local DB | Isar `3.1.0+1`, int auto-increment ids. Ids can be reused after the highest row is deleted | Every record needs a stable UUID (R0). Isar 3 must pass Google Play's 16 KB page-size requirement on Android (spike S1) |
+| Local DB | Isar `3.1.0+1`, int auto-increment ids. Ids can be reused after the highest row is deleted | Every record needs a stable UUID (R0). Isar 3.1 fails Google Play's 16 KB page-size rule; the `isar_community` fork passes and opens old files (spike S1, [report](spike-s1-android-16kb.md)) |
 | Money | `double` in `Sale`, `Payment`, `Bike`, `Investment`, `Expense`, `PurchaseBatch`, `InstallmentContract`. Tax already uses integer paisa | Convert to integer paisa (R0) |
 | Deletes | `reverseSaleInTxn`, expense delete, batch delete remove rows | Acceptable with command sync (§6.3), but every delete needs an audit snapshot (R0) |
 | UI and logic | Logic mostly in services (`SaleService`, `SalesTaxService`, `InvestmentService`, `InstallmentSchedule`). Still 21 `Get.dialog`/`AlertDialog` calls inside controllers | Move dialogs to views so controllers serve both desktop and mobile UIs (R0) |
@@ -305,7 +305,7 @@ Each phase lists its scope, tasks, tests and exit criteria. Work inside a phase 
 |---|---|---|
 | A1 | Finish the manual test pass (steps 4–12 in [MANUAL_TEST_2026-12-03.md](../audit/MANUAL_TEST_2026-12-03.md)). Fix every bug test-first, including M1–M3 | Clean offline release; bug report updated |
 | A2 | Owner decisions D1–D8 (§16) | Recorded in this file |
-| A3 | **Spike S1:** Android build of the current app with Isar 3.1 and with the `isar_community` fork; check 16 KB page alignment (`zipalign -c -P 16 -v 4`, APK Analyzer) on an Android 15+ emulator | Go/no-go for the local DB |
+| A3 | **Spike S1:** Android build of the current app with Isar 3.1 and with the `isar_community` fork; check 16 KB page alignment (`zipalign -c -P 16 -v 4`, APK Analyzer) on an Android 15+ emulator | **Done 2026-12-04: go with `isar_community` 3.4.1.** See [spike-s1-android-16kb.md](spike-s1-android-16kb.md) |
 | A4 | **Spike S2:** extract `InstallmentCalculator`, `InstallmentSchedule`, `SalesTaxService.quote`, pool split into `packages/showroom_domain` without Flutter/GetX/Isar imports; existing tests stay green | Feasibility and size estimate for R0 |
 | A5 | **Spike S3:** end-to-end prototype: one command (`RecordPayment`) from a Windows test build through a Dart Cloud Run service into Postgres, with idempotent retry and a pull | Latency and cost numbers; confirms D1 |
 | A6 | **Spike S4:** Ed25519 license file signing tool and offline verification in the app | Licensing design confirmed |
@@ -330,7 +330,7 @@ Goal: make the data and code sync-ready without changing what the user sees. Shi
 | R0.6 | Platform adapters for window, tray, single instance, notifications and device id. The app compiles for Android with stubs |
 | R0.7 | Move the 21 controller dialogs into views. Controllers return results or errors; views show them |
 | R0.8 | Signed license file (S4) alongside the current Firestore check |
-| R0.9 | Local DB decision from S1 applied (fork or migration) |
+| R0.9 | Move `main` to `isar_community` (S1 result; the change is on branch `spike/android-16kb`) |
 | R0.10 | Encrypted backup export (password or key file) with import of old unencrypted backups |
 | R0.11 | Store the Firestore/old-license fallback plan and a rollback path for every migration |
 
@@ -543,7 +543,7 @@ Tests:
 | D3 | Capital pools | Per branch; company totals as sums | R2 |
 | D4 | Agent offline cash limit | Rs 2,00,000 default, configurable per agent | R3 |
 | D5 | Pricing | Per active branch; Lifetime-to-Cloud upgrade discount | R4 (draft in R1) |
-| D6 | Local DB on Android | Decided by spike S1 | R0 |
+| D6 | Local DB on Android | Proposed by spike S1: `isar_community` fork (owner to confirm) | R0 |
 | D7 | Pilot showrooms and PCs | One single-branch (R1), one two-branch (R2) | R1 |
 | D8 | Payment verification in R1 | Manual through the admin console | R1 |
 

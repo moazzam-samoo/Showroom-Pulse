@@ -5,7 +5,7 @@
 list(APPEND FLUTTER_PLUGIN_LIST
   cloud_firestore
   firebase_core
-  isar_flutter_libs
+  isar_community_flutter_libs
   local_notifier
   printing
   screen_retriever

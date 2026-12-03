@@ -45,6 +45,7 @@ The app's code is in `lib/` and its tests are in `test/`. Start with [`../README
 - [auto-comma-formatting.md](plans/auto-comma-formatting.md): thousands separators on money inputs
 - [sales-tax.md](plans/sales-tax.md): sales tax on cash and installment sales (**implemented**; accountant answers in §10 still to fill)
 - [multi-branch-sync-mobile.md](plans/multi-branch-sync-mobile.md): implementation plan v3 for branches, cloud sync and the mobile app (phases A, R0–R5, tests, decisions)
+- [spike-s1-android-16kb.md](plans/spike-s1-android-16kb.md): Isar and Google Play's 16 KB page-size rule (result: use the `isar_community` fork)
 - [multi-branch-user-journey.md](plans/multi-branch-user-journey.md): the owner's journey from the offline app to branches and the phone app (Roman Urdu)
 
 ## Where to put a new document

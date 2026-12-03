@@ -4,7 +4,7 @@ import 'dart:math';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
 import 'package:path/path.dart' as p;
 import 'package:tahir_showroom/app/core/services/backup_service.dart';
 import 'package:tahir_showroom/app/core/utils/installment_calculator.dart';

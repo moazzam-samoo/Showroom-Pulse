@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
 import 'package:tahir_showroom/app/data/models/sales_tax.dart';
 
 typedef VerifiedTaxBase = ({int paisa, String reference});

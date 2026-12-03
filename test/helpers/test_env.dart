@@ -3,7 +3,7 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:get/get.dart';
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tahir_showroom/app/core/services/file_service.dart';
@@ -15,19 +15,19 @@ import 'package:tahir_showroom/app/data/models/sale.dart';
 
 bool _isarCoreReady = false;
 
-/// Locates isar.dll shipped by isar_flutter_libs via .dart_tool/package_config.json.
+/// Locates libisar.dll shipped by isar_community_flutter_libs via .dart_tool/package_config.json.
 String _isarDllPath() {
   final config = jsonDecode(
     File('.dart_tool/package_config.json').readAsStringSync(),
   ) as Map<String, dynamic>;
   final pkg = (config['packages'] as List)
       .cast<Map<String, dynamic>>()
-      .firstWhere((e) => e['name'] == 'isar_flutter_libs');
+      .firstWhere((e) => e['name'] == 'isar_community_flutter_libs');
   final root = Uri.parse(pkg['rootUri'] as String);
   final rootPath = root.isAbsolute
       ? root.toFilePath()
       : p.normalize(p.join('.dart_tool', root.toFilePath()));
-  return p.join(rootPath, 'windows', 'isar.dll');
+  return p.join(rootPath, 'windows', 'libisar.dll');
 }
 
 /// A fresh, isolated app environment: temp root folder, real Isar DB,

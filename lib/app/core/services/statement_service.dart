@@ -13,7 +13,7 @@ import 'package:tahir_showroom/app/features/installments/presentation/controller
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'pdf_output.dart';
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
 import 'package:tahir_showroom/app/core/constants/app_assets.dart';
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
 import 'package:tahir_showroom/app/data/models/app_settings.dart';

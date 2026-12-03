@@ -1,5 +1,5 @@
 import 'package:intl/intl.dart';
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
 import 'package:tahir_showroom/app/data/models/sales_tax.dart';
 import 'package:tahir_showroom/app/features/sales/domain/sales_tax_service.dart';
 import 'package:get/get.dart';

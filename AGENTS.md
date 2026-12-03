@@ -26,7 +26,7 @@ The brand was renamed from "Tahir Showroom" to **"Showroom Pulse"**. The package
 |---|---|
 | Flutter SDK | `>=3.2.0 <4.0.0`, desktop **Windows only** (`Platform.isWindows` checks throughout) |
 | State / DI / routing | **GetX** `get ^4.7.2` |
-| DB | **Isar 3.1.0+1** (generated `*.g.dart`, do not hand-edit) |
+| DB | **`isar_community` 3.4.1** (maintained Isar 3 fork; opens files written by Isar 3.1; generated `*.g.dart`, do not hand-edit) |
 | PDF | `pdf`, `printing` |
 | Charts | `fl_chart` |
 | Desktop | `window_manager`, `tray_manager`, `local_notifier`, `windows_single_instance` |
@@ -255,7 +255,7 @@ flutter test test/core            # services, utils, PDFs
 flutter test test/features/<x>    # one feature
 ```
 
-- `test/helpers/test_env.dart` → `TestEnv.create()` gives each test a temp root folder, a **real Isar DB** (it loads `isar.dll` from the `isar_flutter_libs` package), `FileService` and `IsarService` registered in GetX, and mocked SharedPreferences. Fixtures: `addBike`, `addCustomer`, `addContract`. Always `tearDown(() => env.dispose())`.
+- `test/helpers/test_env.dart` → `TestEnv.create()` gives each test a temp root folder, a **real Isar DB** (it loads `libisar.dll` from the `isar_community_flutter_libs` package), `FileService` and `IsarService` registered in GetX, and mocked SharedPreferences. Fixtures: `addBike`, `addCustomer`, `addContract`. Always `tearDown(() => env.dispose())`.
 - `test/helpers/pump.dart` → `pumpWidgetInApp(tester, widget)` wraps a widget in `GetMaterialApp` with the app theme on a 1400×900 window.
 - Widget tests that touch Isar must run DB calls inside `tester.runAsync(...)` (see `test/widgets/login_flow_test.dart`).
 - Logic lives in services/repositories or in `static` helpers on controllers (for example `NewSaleController.installmentBlockingError`, `SalesController.invoiceDataFor`), so it can be tested without UI.

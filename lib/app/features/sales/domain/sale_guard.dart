@@ -1,4 +1,4 @@
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
 
 /// The bike chosen on the New Sale screen is no longer in stock.
