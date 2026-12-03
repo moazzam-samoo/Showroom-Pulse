@@ -550,6 +550,25 @@ class FileService extends GetxService {
     if (await folder.exists() && folder.listSync().isEmpty) await folder.delete();
   }
 
+  /// Moves a batch invoice to another supplier and/or date folder.
+  Future<void> moveInvoice({
+    required String fromSupplier,
+    required DateTime fromDate,
+    required String toSupplier,
+    required DateTime toDate,
+    required String filename,
+  }) async {
+    final from = File(await getInvoiceImagePath(fromSupplier, fromDate, filename));
+    if (!await from.exists()) return;
+    final to = File(await getInvoiceImagePath(toSupplier, toDate, filename));
+    if (from.path == to.path) return;
+    await to.parent.create(recursive: true);
+    await from.copy(to.path);
+    await from.delete();
+    final oldFolder = from.parent;
+    if (await oldFolder.exists() && oldFolder.listSync().isEmpty) await oldFolder.delete();
+  }
+
   /// Moves only this batch's invoice to the folder of its new date.
   Future<void> moveBatchInvoice(String supplierName, DateTime oldDate, DateTime newDate, String filename) async {
     final from = File(await getInvoiceImagePath(supplierName, oldDate, filename));

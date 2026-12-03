@@ -12,7 +12,6 @@ import 'package:isar/isar.dart';
 import 'package:tahir_showroom/app/core/widgets/app_notification_dialog.dart';
 import 'package:tahir_showroom/app/core/widgets/app_toast.dart';
 import 'package:tahir_showroom/app/core/services/report_pdf_service.dart';
-import 'package:tahir_showroom/app/data/models/investment.dart';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
 import 'package:tahir_showroom/app/features/investment/presentation/controllers/investment_controller.dart';
 
@@ -507,6 +506,11 @@ class SupplierController extends GetxController {
           barrierDismissible: false,
         );
         
+      } on InsufficientCashException catch (e) {
+        AppNotificationDialog.showError(
+          title: 'Not Enough Capital',
+          message: '${e.message}\n\nPlease go to the Investment screen and add capital first.',
+        );
       } catch (e) {
         final errorMessage = e.toString().toLowerCase();
         if (errorMessage.contains('unique index violated') || errorMessage.contains('unique')) {
@@ -567,29 +571,24 @@ class SupplierController extends GetxController {
         bikes.add(bike);
       }
 
-      // Automatically allocate capital priorities for all bikes in batch
-      final invService = _getInvestmentService();
-      final financials = await invService.getCategoryFinancials();
-      _allocateFundingForBikes(bikes, financials);
-
-      final batch = await _supplierService.savePurchaseBatch(
-        supplier: supplier,
-        date: purchaseDate.value,
-        billImage: billImage.value,
-        bikes: bikes,
-      );
-
-      // Record investment for this batch
+      // Funding, cash check and the batch purchase record all happen in
+      // one transaction inside the service.
       try {
-        final investmentService = _getInvestmentService();
-        final totalBatchInvestment = bikes.fold<double>(0, (sum, b) => sum + b.purchasePrice);
-        await investmentService.recordBatchPurchaseInvestment(
-          amount: totalBatchInvestment,
-          batchId: batch.id,
+        await _supplierService.savePurchaseBatch(
+          supplier: supplier,
           date: purchaseDate.value,
+          billImage: billImage.value,
+          bikes: bikes,
         );
-      } catch (e) {
-        debugPrint('Failed to record batch investment: $e');
+      } catch (_) {
+        // refused: remove the photos written for these new bikes
+        for (final b in bikes) {
+          if (b.imageFilename == null) continue;
+          try {
+            await File(_fileService.getBikeImagePath(b.imageFilename!)).delete();
+          } catch (_) {}
+        }
+        rethrow;
       }
   }
 
@@ -636,11 +635,7 @@ class SupplierController extends GetxController {
         bikesToSave.add(bike);
       }
 
-      // Re-allocate capital priorities (Handles New Bikes + Price Changes in existing bikes)
-      final invService = _getInvestmentService();
-      final financials = await invService.getCategoryFinancials();
-      _allocateFundingForBikes(bikesToSave, financials);
-
+      // Funding of the whole batch is re-done inside the service transaction.
       await _supplierService.updateFullPurchaseBatch(
         batch: batch,
         newSupplier: supplier,
@@ -649,70 +644,6 @@ class SupplierController extends GetxController {
         bikesToSave: bikesToSave,
         deletedBikeIds: bikesToDeleteIds,
       );
-  }
-
-  void _allocateFundingForBikes(List<Bike> bikes, List<CategoryFinancials> financials) {
-    final priorityOrder = [
-      InvestmentCategoryEnum.personalCapital,
-      InvestmentCategoryEnum.partnership,
-      InvestmentCategoryEnum.other,
-      InvestmentCategoryEnum.loan,
-    ];
-
-    Map<InvestmentCategoryEnum, double> availableFunds = {};
-    for (final cat in priorityOrder) {
-      availableFunds[cat] = financials.firstWhere(
-        (e) => e.category == cat,
-        orElse: () => CategoryFinancials(category: cat, injected: 0, available: 0)
-      ).available;
-    }
-
-    // Recover funds from existing bikes in THIS batch so we can perfectly re-distribute them
-    for (var bike in bikes) {
-      if (bike.id != Isar.autoIncrement && bike.id > 0) {
-         availableFunds[InvestmentCategoryEnum.personalCapital] = (availableFunds[InvestmentCategoryEnum.personalCapital] ?? 0) + bike.fundedByPersonal;
-         availableFunds[InvestmentCategoryEnum.partnership] = (availableFunds[InvestmentCategoryEnum.partnership] ?? 0) + bike.fundedByPartnership;
-         availableFunds[InvestmentCategoryEnum.other] = (availableFunds[InvestmentCategoryEnum.other] ?? 0) + bike.fundedByOther;
-         availableFunds[InvestmentCategoryEnum.loan] = (availableFunds[InvestmentCategoryEnum.loan] ?? 0) + bike.fundedByLoan;
-      }
-    }
-
-    for (var bike in bikes) {
-      double remainingToFund = bike.purchasePrice;
-
-      // Reset existing funding before recalculating
-      bike.fundedByPersonal = 0;
-      bike.fundedByPartnership = 0;
-      bike.fundedByOther = 0;
-      bike.fundedByLoan = 0;
-      bike.investmentAmount = bike.purchasePrice;
-
-      for (final cat in priorityOrder) {
-        if (remainingToFund <= 0) break;
-        
-        final availableForCat = availableFunds[cat] ?? 0.0;
-        if (availableForCat > 0) {
-          double assigned = 0.0;
-          if (availableForCat >= remainingToFund) {
-            assigned = remainingToFund;
-            remainingToFund = 0;
-          } else {
-            assigned = availableForCat;
-            remainingToFund -= availableForCat;
-          }
-
-          availableFunds[cat] = availableFunds[cat]! - assigned;
-
-          switch(cat) {
-             case InvestmentCategoryEnum.personalCapital: bike.fundedByPersonal = assigned; break;
-             case InvestmentCategoryEnum.partnership: bike.fundedByPartnership = assigned; break;
-             case InvestmentCategoryEnum.other: bike.fundedByOther = assigned; break;
-             case InvestmentCategoryEnum.loan: bike.fundedByLoan = assigned; break;
-             default: break;
-          }
-        }
-      }
-    }
   }
 
   void clearBatchForm() {

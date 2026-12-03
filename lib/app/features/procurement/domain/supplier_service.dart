@@ -1,5 +1,7 @@
 import 'dart:io';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
+import 'package:tahir_showroom/app/data/models/investment.dart';
 import 'package:isar/isar.dart';
 import 'package:tahir_showroom/app/core/services/file_service.dart';
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
@@ -169,7 +171,62 @@ class SupplierService extends GetxService {
     return batch.bikes.toList();
   }
 
-  /// Saves a complete purchase batch with multiple bikes in a single transaction
+  InvestmentService get _invest =>
+      Get.isRegistered<InvestmentService>() ? Get.find<InvestmentService>() : InvestmentService();
+
+  /// Funds [bikes] from the capital pools (Personal -> Partnership -> Other
+  /// -> Loan). Must run inside a write transaction. [reclaimed] is funding
+  /// that comes back from bikes being replaced in an edit. Throws
+  /// [InsufficientCashException] when the pools cannot pay for all of them.
+  Future<void> _fundBikesInTxn(
+    List<Bike> bikes, {
+    Map<InvestmentCategoryEnum, double> reclaimed = const {},
+  }) async {
+    final pools = {for (final p in await _invest.getCategoryFinancials()) p.category: p.available};
+    reclaimed.forEach((k, v) => pools[k] = (pools[k] ?? 0) + v);
+
+    final needed = bikes.fold<double>(0, (sum, b) => sum + b.purchasePrice);
+    final usable = pools.values.where((v) => v > 0).fold<double>(0, (s, v) => s + v);
+    if (needed > usable + 0.5) {
+      throw InsufficientCashException(requested: needed, available: usable);
+    }
+
+    for (final bike in bikes) {
+      final split = InvestmentService.splitAcrossPools(bike.purchasePrice, pools);
+      bike
+        ..fundedByPersonal = split.personal
+        ..fundedByPartnership = split.partnership
+        ..fundedByOther = split.other
+        ..fundedByLoan = split.loan
+        ..investmentAmount = bike.purchasePrice;
+      pools[InvestmentCategoryEnum.personalCapital] = (pools[InvestmentCategoryEnum.personalCapital] ?? 0) - split.personal;
+      pools[InvestmentCategoryEnum.partnership] = (pools[InvestmentCategoryEnum.partnership] ?? 0) - split.partnership;
+      pools[InvestmentCategoryEnum.other] = (pools[InvestmentCategoryEnum.other] ?? 0) - split.other;
+      pools[InvestmentCategoryEnum.loan] = (pools[InvestmentCategoryEnum.loan] ?? 0) - split.loan;
+    }
+  }
+
+  /// Writes (or updates) the batch's purchase record. Inside a transaction.
+  Future<void> _putBatchRecordInTxn(PurchaseBatch batch) async {
+    final row = await _isar.investments
+            .filter()
+            .typeEqualTo(InvestmentTypeEnum.bikePurchase)
+            .purchaseBatchIdEqualTo(batch.id)
+            .findFirst() ??
+        (Investment()
+          ..type = InvestmentTypeEnum.bikePurchase
+          ..category = InvestmentCategoryEnum.other
+          ..purchaseBatchId = batch.id
+          ..description = 'Investment allocated to batch ID: ${batch.id}');
+    row
+      ..amount = batch.totalAmount
+      ..date = batch.purchaseDate;
+    await _isar.investments.put(row);
+  }
+
+  /// Saves a purchase batch: the cash check, the funding of every bike, the
+  /// batch, its bikes and its purchase record in ONE transaction (two
+  /// batches saved at the same moment cannot spend the same cash).
   Future<PurchaseBatch> savePurchaseBatch({
     required Supplier supplier,
     required DateTime date,
@@ -181,29 +238,34 @@ class SupplierService extends GetxService {
       ..totalUnits = bikes.length
       ..totalAmount = bikes.fold(0.0, (sum, bike) => sum + bike.purchasePrice);
 
-    // Save bill image if present
+    // Save bill image if present (slow; outside the transaction)
     if (billImage != null) {
       // Use date/time for unique invoice name
       final batchId = '${date.year}${date.month}${date.day}_${DateTime.now().millisecondsSinceEpoch}';
       batch.billImageFilename = await _fileService.saveInvoiceImage(billImage, supplier.name, batchId, date: date);
     }
 
-    await _isar.writeTxn(() async {
-      // 1. Save Batch
-      await _isar.purchaseBatchs.put(batch);
-      
-      // 2. Link Batch to Supplier
-      batch.supplier.value = supplier;
-      await batch.supplier.save();
-      
-      // 3. Save Bikes and Link to Batch
-      for (var bike in bikes) {
-        // Link to batch
-        bike.batch.value = batch;
-        await _isar.bikes.put(bike);
-        await bike.batch.save();
+    try {
+      await _isar.writeTxn(() async {
+        await _fundBikesInTxn(bikes);
+
+        await _isar.purchaseBatchs.put(batch);
+        batch.supplier.value = supplier;
+        await batch.supplier.save();
+
+        for (final bike in bikes) {
+          bike.batch.value = batch;
+          await _isar.bikes.put(bike);
+          await bike.batch.save();
+        }
+        await _putBatchRecordInTxn(batch);
+      });
+    } catch (_) {
+      if (batch.billImageFilename != null) {
+        await _fileService.deleteBatchInvoice(supplier.name, date, batch.billImageFilename!);
       }
-    });
+      rethrow;
+    }
 
     return batch;
   }
@@ -264,6 +326,11 @@ class SupplierService extends GetxService {
     });
   }
 
+  /// Saves an edited batch. Funding is re-done for the whole batch inside
+  /// the transaction: the money of EVERY original bike (kept or removed) is
+  /// counted back first, then all bikes in the edited batch must be fully
+  /// funded — otherwise nothing changes ([InsufficientCashException]).
+  /// The invoice follows a new date and/or a new supplier.
   Future<void> updateFullPurchaseBatch({
     required PurchaseBatch batch,
     required Supplier newSupplier,
@@ -275,28 +342,7 @@ class SupplierService extends GetxService {
     final oldDate = batch.purchaseDate;
     final oldSupplierName = batch.supplier.value!.name;
     final newSupplierName = newSupplier.name;
-
-    // 1. Handle File System Changes (Date or Supplier Change)
-    bool needsMove = (oldSupplierName != newSupplierName) || 
-                     (oldDate.year != newDate.year || oldDate.month != newDate.month || oldDate.day != newDate.day);
-
-    if (needsMove) {
-       if (oldSupplierName == newSupplierName) {
-         if (batch.billImageFilename != null) {
-           await _fileService.moveBatchInvoice(oldSupplierName, oldDate, newDate, batch.billImageFilename!);
-         }
-       } else {
-         // If supplier changed, we currently just rename date folder if name matches (which it won't).
-         // Future: Implement move across suppliers. For now, we assume user manages files manually if supplier changes significantly,
-         // or we just leave old files there. Critical path is Date rename.
-       }
-    }
-
-    // 2. Handle Invoice Image Update
-    if (newBillImage != null) {
-      final batchId = '${newDate.year}${newDate.month}${newDate.day}_${DateTime.now().millisecondsSinceEpoch}';
-      batch.billImageFilename = await _fileService.saveInvoiceImage(newBillImage, newSupplierName, batchId, date: newDate);
-    }
+    final oldInvoice = batch.billImageFilename;
 
     // Bikes removed from the batch must still be in stock
     final removed = <Bike>[];
@@ -306,26 +352,73 @@ class SupplierService extends GetxService {
     }
     _ensureAllInStock(removed);
 
-    // 3. Database Updates
-    await _isar.writeTxn(() async {
-      batch.purchaseDate = newDate;
-      batch.supplier.value = newSupplier;
-      batch.totalUnits = bikesToSave.length;
-      batch.totalAmount = bikesToSave.fold(0.0, (sum, bike) => sum + bike.purchasePrice);
-      
-      await _isar.purchaseBatchs.put(batch);
-      await batch.supplier.save(); 
+    // New invoice image (slow; outside the transaction)
+    String? newInvoice;
+    if (newBillImage != null) {
+      final batchId = '${newDate.year}${newDate.month}${newDate.day}_${DateTime.now().millisecondsSinceEpoch}';
+      newInvoice = await _fileService.saveInvoiceImage(newBillImage, newSupplierName, batchId, date: newDate);
+    }
 
-      for (var id in deletedBikeIds) {
-        await _isar.bikes.delete(id);
-      }
+    final originalIds = {
+      ...deletedBikeIds,
+      ...bikesToSave.where((b) => b.id > 0 && b.id != Isar.autoIncrement).map((b) => b.id),
+    };
 
-      for (var bike in bikesToSave) {
-        bike.batch.value = batch;
-        await _isar.bikes.put(bike);
-        await bike.batch.save();
+    try {
+      await _isar.writeTxn(() async {
+        // funding of the complete original batch comes back first
+        final reclaimed = <InvestmentCategoryEnum, double>{};
+        void add(InvestmentCategoryEnum c, double v) => reclaimed[c] = (reclaimed[c] ?? 0) + v;
+        for (final id in originalIds) {
+          final fresh = await _isar.bikes.get(id);
+          if (fresh == null) continue;
+          add(InvestmentCategoryEnum.personalCapital, fresh.fundedByPersonal);
+          add(InvestmentCategoryEnum.partnership, fresh.fundedByPartnership);
+          add(InvestmentCategoryEnum.other, fresh.fundedByOther);
+          add(InvestmentCategoryEnum.loan, fresh.fundedByLoan);
+        }
+        await _fundBikesInTxn(bikesToSave, reclaimed: reclaimed);
+
+        batch.purchaseDate = newDate;
+        batch.supplier.value = newSupplier;
+        batch.totalUnits = bikesToSave.length;
+        batch.totalAmount = bikesToSave.fold(0.0, (sum, bike) => sum + bike.purchasePrice);
+        if (newInvoice != null) batch.billImageFilename = newInvoice;
+
+        await _isar.purchaseBatchs.put(batch);
+        await batch.supplier.save();
+
+        for (var id in deletedBikeIds) {
+          await _isar.bikes.delete(id);
+        }
+
+        for (var bike in bikesToSave) {
+          bike.batch.value = batch;
+          await _isar.bikes.put(bike);
+          await bike.batch.save();
+        }
+        await _putBatchRecordInTxn(batch);
+      });
+    } catch (_) {
+      if (newInvoice != null) {
+        await _fileService.deleteBatchInvoice(newSupplierName, newDate, newInvoice);
       }
-    });
+      rethrow;
+    }
+
+    // Saved: move the kept invoice to the new supplier/date folder.
+    final sameDay = oldDate.year == newDate.year && oldDate.month == newDate.month && oldDate.day == newDate.day;
+    if (newInvoice == null && oldInvoice != null && (oldSupplierName != newSupplierName || !sameDay)) {
+      await _fileService.moveInvoice(
+        fromSupplier: oldSupplierName,
+        fromDate: oldDate,
+        toSupplier: newSupplierName,
+        toDate: newDate,
+        filename: oldInvoice,
+      );
+    } else if (newInvoice != null && oldInvoice != null) {
+      await _fileService.deleteBatchInvoice(oldSupplierName, oldDate, oldInvoice);
+    }
   }
 
   /// Engine/chassis numbers that clash with another bike in the DB or with
