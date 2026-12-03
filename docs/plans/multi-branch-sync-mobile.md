@@ -306,7 +306,7 @@ Each phase lists its scope, tasks, tests and exit criteria. Work inside a phase 
 | A1 | Finish the manual test pass (steps 4–12 in [MANUAL_TEST_2026-12-03.md](../audit/MANUAL_TEST_2026-12-03.md)). Fix every bug test-first, including M1–M3 | Clean offline release; bug report updated |
 | A2 | Owner decisions D1–D8 (§16) | Recorded in this file |
 | A3 | **Spike S1:** Android build of the current app with Isar 3.1 and with the `isar_community` fork; check 16 KB page alignment (`zipalign -c -P 16 -v 4`, APK Analyzer) on an Android 15+ emulator | **Done 2026-12-04: go with `isar_community` 3.4.1.** See [spike-s1-android-16kb.md](spike-s1-android-16kb.md) |
-| A4 | **Spike S2:** extract `InstallmentCalculator`, `InstallmentSchedule`, `SalesTaxService.quote`, pool split into `packages/showroom_domain` without Flutter/GetX/Isar imports; existing tests stay green | Feasibility and size estimate for R0 |
+| A4 | **Spike S2:** extract `InstallmentCalculator`, `InstallmentSchedule`, `SalesTaxService.quote`, pool split into `packages/showroom_domain` without Flutter/GetX/Isar imports; existing tests stay green | **Done 2026-12-04:** package created on `feature/multi-branch-sync`, schema unchanged, all tests green; R0 estimate 5–8 days. See [spike-s2-domain-package.md](spike-s2-domain-package.md) |
 | A5 | **Spike S3:** end-to-end prototype: one command (`RecordPayment`) from a Windows test build through a Dart Cloud Run service into Postgres, with idempotent retry and a pull | Latency and cost numbers; confirms D1 |
 | A6 | **Spike S4:** Ed25519 license file signing tool and offline verification in the app | Licensing design confirmed |
 | A7 | Start the long lead-time items: Google Play **organization** developer account (needs a D-U-N-S number, which takes weeks), Apple developer account, company registration documents, privacy policy draft | Accounts ready before R1 |
@@ -322,7 +322,7 @@ Goal: make the data and code sync-ready without changing what the user sees. Shi
 
 | # | Task |
 |---|---|
-| R0.1 | Create `packages/showroom_domain`: money type (`Paisa`), tax, installment calculator and schedule, pool allocation, command types and handlers for the existing actions (create sale, reverse sale, record payment, discount, admin complete, add expense, edit expense, delete expense, capital in/out, add bike, purchase batch, edit batch). Services in the app call these handlers |
+| R0.1 | Extend `packages/showroom_domain` (started in S2: calculator, schedule, pools, tax): money type (`Paisa`), tax, installment calculator and schedule, pool allocation, command types and handlers for the existing actions (create sale, reverse sale, record payment, discount, admin complete, add expense, edit expense, delete expense, capital in/out, add bike, purchase batch, edit batch). Services in the app call these handlers |
 | R0.2 | Add `uid`, `branchId` (= the main branch uid), `createdBy`, `deviceId`, `createdAt`, `updatedAt` to every collection. Migration fills existing rows once (idempotent, flag in prefs, checkpoint before) |
 | R0.3 | Money to integer paisa: add `…Paisa` fields, migrate, switch every read and write, keep the old double fields one release for rollback, then remove them in R1. Backup format version 3 carries both |
 | R0.4 | `AuditEntry` written by every command handler, including before/after snapshots for deletes and price changes. Audit Log screen (owner, read-only) |

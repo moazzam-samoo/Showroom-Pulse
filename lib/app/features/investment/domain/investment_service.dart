@@ -3,6 +3,8 @@ import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:isar_community/isar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:showroom_domain/showroom_domain.dart';
+export 'package:showroom_domain/showroom_domain.dart' show PoolSplit;
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
 import 'package:tahir_showroom/app/data/models/investment.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
@@ -28,9 +30,6 @@ class InsufficientCashException implements Exception {
   @override
   String toString() => message;
 }
-
-/// How an outflow is split over the four capital pools.
-typedef PoolSplit = ({double personal, double partnership, double other, double loan});
 
 class CategoryFinancials {
   final InvestmentCategoryEnum category;
@@ -67,25 +66,12 @@ class InvestmentService extends GetxService {
   }
 
   /// Splits [amount] over the pools in spending priority:
-  /// Personal -> Partnership -> Other -> Loan. Pools with no cash are skipped.
+  /// Personal -> Partnership -> Other -> Loan (see [CapitalPools.split]).
   static PoolSplit splitAcrossPools(
     double amount,
     Map<InvestmentCategoryEnum, double> available,
-  ) {
-    var left = amount;
-    double take(InvestmentCategoryEnum c) {
-      final have = (available[c] ?? 0) > 0 ? available[c]! : 0.0;
-      final t = left < have ? left : have;
-      left -= t;
-      return t;
-    }
-
-    final personal = take(InvestmentCategoryEnum.personalCapital);
-    final partnership = take(InvestmentCategoryEnum.partnership);
-    final other = take(InvestmentCategoryEnum.other);
-    final loan = take(InvestmentCategoryEnum.loan);
-    return (personal: personal, partnership: partnership, other: other, loan: loan);
-  }
+  ) =>
+      CapitalPools.split(amount, available);
 
   /// Raising the purchase price of a bike that was bought with capital takes
   /// more cash. Throws [InsufficientCashException] if the increase is more

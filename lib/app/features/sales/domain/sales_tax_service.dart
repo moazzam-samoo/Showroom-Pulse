@@ -2,12 +2,33 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:isar_community/isar.dart';
+import 'package:showroom_domain/showroom_domain.dart';
 import 'package:tahir_showroom/app/data/models/sales_tax.dart';
 
-typedef VerifiedTaxBase = ({int paisa, String reference});
+export 'package:showroom_domain/showroom_domain.dart'
+    show TaxValidationException, VerifiedTaxBase;
 
+/// A tax quote with lines in the shape the receipt stores ([SaleTaxLine]).
+/// The math is [TaxCalculator.quote] in the shared domain package.
 class TaxQuote {
   const TaxQuote(this.mode, this.strn, this.netPaisa, this.lines);
+
+  factory TaxQuote.from(TaxBreakdown breakdown) => TaxQuote(
+        breakdown.mode,
+        breakdown.strn,
+        breakdown.netPaisa,
+        breakdown.lines
+            .map((line) => SaleTaxLine()
+              ..ruleKey = line.ruleKey
+              ..name = line.name
+              ..federal = line.federal
+              ..fixed = line.fixed
+              ..rateOrAmount = line.rateOrAmount
+              ..basePaisa = line.basePaisa
+              ..amountPaisa = line.amountPaisa
+              ..reference = line.reference)
+            .toList(),
+      );
 
   final TaxPriceMode? mode;
   final String strn;
@@ -34,42 +55,16 @@ class TaxQuote {
       ]);
 }
 
-class TaxValidationException implements Exception {
-  const TaxValidationException(this.message);
-  final String message;
-  @override
-  String toString() => message;
-}
-
 class SalesTaxService {
   const SalesTaxService(this.isar);
   final Isar isar;
 
-  static const maxPaisa = 99999999999999;
+  static const maxPaisa = TaxCalculator.maxPaisa;
   static const _standardRuleKey = 'federal-template';
 
-  static int? parsePaisa(String input) {
-    final text = input.trim().replaceAll(',', '');
-    if (!RegExp(r'^\d+(?:\.\d{0,2})?$').hasMatch(text)) return null;
-    final tokens = text.split('.');
-    final whole = int.tryParse(tokens.first);
-    if (whole == null || whole > maxPaisa ~/ 100) return null;
-    final cents =
-        tokens.length == 1 ? 0 : int.parse(tokens.last.padRight(2, '0'));
-    final paisa = whole * 100 + cents;
-    return paisa <= maxPaisa ? paisa : null;
-  }
+  static int? parsePaisa(String input) => TaxCalculator.parsePaisa(input);
 
-  static int toPaisa(double amount) {
-    if (!amount.isFinite || amount < 0 || amount > maxPaisa / 100) {
-      throw const TaxValidationException('Enter a valid PKR amount.');
-    }
-    final scaled = amount * 100;
-    if ((scaled - scaled.round()).abs() > 0.025) {
-      throw const TaxValidationException('Use at most two decimal places.');
-    }
-    return scaled.round();
-  }
+  static int toPaisa(double amount) => TaxCalculator.toPaisa(amount);
 
   static String money(int paisa) => 'Rs ${(paisa / 100).toStringAsFixed(2)}';
 
@@ -108,7 +103,7 @@ class SalesTaxService {
   }
 
   static String registeredStrn(TaxConfig config) =>
-      RegExp(r'^\d{13}$').hasMatch(config.strn) ? config.strn : '';
+      TaxCalculator.registeredStrn(config);
 
   Future<SaleTaxRecord?> receiptForSale(int saleId) => isar.saleTaxRecords
       .filter()
@@ -124,70 +119,19 @@ class SalesTaxService {
         await isar.taxConfigs.put(config);
       });
 
-  static bool _overlap(TaxScope a, TaxScope b) =>
-      a == b || a == TaxScope.all || b == TaxScope.all;
-
-  static void validate(TaxConfig config) {
-    final names = <String>{};
-    final keys = <String>{};
-    final federal = <TaxRule>[];
-    for (final rule in config.rules) {
-      if (rule.name.trim().isEmpty ||
-          !names.add(rule.name.trim().toLowerCase()) ||
-          rule.key.isEmpty ||
-          !keys.add(rule.key)) {
-        throw const TaxValidationException('Each tax must have a unique name.');
-      }
-      if (rule.value < 0 ||
-          (rule.fixed
-              ? rule.value == 0 || rule.value > maxPaisa
-              : rule.value > 10000)) {
-        throw const TaxValidationException(
-            'Enter a positive fixed amount or a rate from 0 to 100%.');
-      }
-      if (rule.enabled && rule.federal) {
-        if (federal.any((other) =>
-            _overlap(rule.bikes, other.bikes) &&
-            _overlap(rule.sales, other.sales))) {
-          throw const TaxValidationException(
-              'Active federal sales tax rules cannot overlap.');
-        }
-        federal.add(rule);
-      }
-    }
-    if (config.enabled) {
-      if (config.mode == null || !config.rules.any((rule) => rule.enabled)) {
-        throw const TaxValidationException('Enable at least one tax rule.');
-      }
-    }
-  }
+  static void validate(TaxConfig config) => TaxCalculator.validate(config);
 
   static List<TaxRule> applicable(TaxConfig config,
-      {required bool used, required bool installment}) {
-    if (!config.enabled) return [];
-    return config.rules
-        .where((rule) =>
-            rule.enabled &&
-            _overlap(rule.bikes, used ? TaxScope.second : TaxScope.first) &&
-            _overlap(
-                rule.sales, installment ? TaxScope.second : TaxScope.first))
-        .toList();
-  }
+          {required bool used, required bool installment}) =>
+      TaxCalculator.applicable(config, used: used, installment: installment)
+          .cast<TaxRule>();
 
   static bool requiresBase(TaxRule rule,
           {required bool used,
           required bool installment,
           required bool registered}) =>
-      !rule.fixed &&
-      (rule.verified || (registered && rule.federal && (used || installment)));
-
-  static int _roundedRatio(int value, int numerator, int denominator) {
-    final divisor = BigInt.from(denominator);
-    return ((BigInt.from(value) * BigInt.from(numerator) +
-                divisor ~/ BigInt.two) ~/
-            divisor)
-        .toInt();
-  }
+      TaxCalculator.requiresBase(rule,
+          used: used, installment: installment, registered: registered);
 
   static TaxQuote quote(
     TaxConfig config, {
@@ -195,71 +139,12 @@ class SalesTaxService {
     required bool used,
     required bool installment,
     Map<String, VerifiedTaxBase> bases = const {},
-  }) {
-    final rules = applicable(config, used: used, installment: installment);
-    if (rules.isEmpty) return TaxQuote(null, '', enteredPaisa, const []);
-    if (enteredPaisa <= 0 || enteredPaisa > maxPaisa) {
-      throw const TaxValidationException('Enter a positive sale price.');
-    }
-    final mode = config.mode ?? TaxPriceMode.addOn;
-    final included = mode == TaxPriceMode.included;
-    final strn = registeredStrn(config);
-    final lines = <SaleTaxLine>[];
-    final priceRates = <SaleTaxLine>[];
-    for (final rule in rules) {
-      final line = SaleTaxLine()
-        ..ruleKey = rule.key
-        ..name = rule.name
-        ..federal = rule.federal
-        ..fixed = rule.fixed
-        ..rateOrAmount = rule.value;
-      if (rule.fixed) {
-        line.amountPaisa = rule.value;
-      } else if (requiresBase(rule,
-          used: used, installment: installment, registered: strn.isNotEmpty)) {
-        final base = bases[rule.key];
-        if (base == null ||
-            base.paisa < 0 ||
-            base.paisa > maxPaisa ||
-            base.reference.trim().isEmpty) {
-          throw TaxValidationException(
-              'Enter the verified taxable value and reference for ${rule.name}.');
-        }
-        line
-          ..basePaisa = base.paisa
-          ..reference = base.reference.trim()
-          ..amountPaisa = _roundedRatio(base.paisa, rule.value, 10000);
-      } else {
-        priceRates.add(line);
-      }
-      lines.add(line);
-    }
-    final independentTax =
-        lines.fold<int>(0, (sum, line) => sum + line.amountPaisa);
-    final rates =
-        priceRates.fold<int>(0, (sum, line) => sum + line.rateOrAmount);
-    final remainder = enteredPaisa - independentTax;
-    if (included && remainder <= 0) {
-      throw const TaxValidationException(
-          'Included tax must be less than the entered price.');
-    }
-    for (final line in priceRates) {
-      line.amountPaisa = included
-          ? _roundedRatio(remainder, line.rateOrAmount, 10000 + rates)
-          : _roundedRatio(enteredPaisa, line.rateOrAmount, 10000);
-    }
-    final tax = lines.fold<int>(0, (sum, line) => sum + line.amountPaisa);
-    final net = included ? enteredPaisa - tax : enteredPaisa;
-    if (net <= 0 || net + tax > maxPaisa) {
-      throw const TaxValidationException(
-          'The sale price and tax total are out of range.');
-    }
-    for (final line in priceRates) {
-      line.basePaisa = net;
-    }
-    return TaxQuote(
-        mode, lines.any((line) => line.federal) ? strn : '', net, lines);
-  }
+  }) =>
+      TaxQuote.from(TaxCalculator.quote(config,
+          enteredPaisa: enteredPaisa,
+          used: used,
+          installment: installment,
+          bases: bases));
 
   static String newKey() {
     final random = Random.secure();

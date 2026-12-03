@@ -2,7 +2,9 @@
 
 Read this before you change code. It says **which tests you must write for the kind of change you are making**, and how to write them in this repo.
 
-Run everything with `flutter test` (about 1 minute, 290 tests) and `flutter analyze` (must stay at 0 errors and 0 warnings in app code).
+Run everything with `flutter test` (about 1.5 minutes, ~360 tests) and `flutter analyze` (must stay at 0 errors and 0 warnings in app code). The shared rules package has its own suite: `cd packages/showroom_domain && dart test` (~48 tests). `flutter test` does not run it.
+
+A change to installment, schedule, pool or tax math goes into `packages/showroom_domain`: write the failing package test first, then keep the app test that covers the same rule green.
 
 ---
 
@@ -13,7 +15,7 @@ Run everything with `flutter test` (about 1 minute, 290 tests) and `flutter anal
 3. **Every bug fix gets a test that fails without the fix.** Name it after the behaviour ("an expense above the cash is refused"), not the function.
 4. **Put the logic where it can be tested.** Logic belongs in a service, a repository, or a `static` helper (for example `NewSaleController.cashBlockingError`, `ExpenseTracker.amountError`). Do not leave it inside a `build()` method or a button callback.
 5. **Never write money or date code without edge cases** (section 4).
-6. **Keep the tests green before you commit:** `flutter test` and `flutter analyze`.
+6. **Keep the tests green before you commit:** `flutter test`, `flutter analyze`, and `dart test` in `packages/showroom_domain`.
 
 ---
 

@@ -80,6 +80,7 @@ Navigation between modules goes through `core/widgets/sidebar_navigation.dart` u
 README.md, AGENTS.md            the only Markdown files at the root
 pubspec.yaml, analysis_options.yaml, firebase.json
 lib/                            app code (below)
+packages/showroom_domain/       pure-Dart business rules shared with mobile/server (installments, schedule, pools, tax)
 test/                           core/, features/<feature>/, widgets/, helpers/
 assets/                         logo, icon
 installer/                      setup.iss (Inno Setup) + vc_redist
@@ -253,6 +254,7 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 flutter test                      # whole suite (~360 tests, about 1 min)
 flutter test test/core            # services, utils, PDFs
 flutter test test/features/<x>    # one feature
+cd packages/showroom_domain && dart test   # domain package (~48 tests, not run by flutter test)
 ```
 
 - `test/helpers/test_env.dart` → `TestEnv.create()` gives each test a temp root folder, a **real Isar DB** (it loads `libisar.dll` from the `isar_community_flutter_libs` package), `FileService` and `IsarService` registered in GetX, and mocked SharedPreferences. Fixtures: `addBike`, `addCustomer`, `addContract`. Always `tearDown(() => env.dispose())`.
@@ -265,7 +267,8 @@ flutter test test/features/<x>    # one feature
 
 | Helper | Use it for |
 |---|---|
-| `core/utils/installment_schedule.dart` | **All** due-date, remaining-installment, arrears and status math. Never derive due dates from the payment date. |
+| `packages/showroom_domain` | Business rules with no Flutter/GetX/Isar: `InstallmentCalculator`, `InstallmentSchedule` (over `ContractTerms`), `CapitalPools.split`, `TaxCalculator`, and the stored enums (`ContractStatusEnum`, `MarkupType`, `InvestmentCategoryEnum`, `TaxPriceMode`, `TaxScope`). Models implement its interfaces and re-export its enums. Change a rule here, test-first with `dart test`. See `docs/plans/spike-s2-domain-package.md`. |
+| `core/utils/installment_schedule.dart` (re-exports the package) | **All** due-date, remaining-installment, arrears and status math. Never derive due dates from the payment date. |
 | `features/sales/domain/sale_reversal.dart` → `reverseSaleInTxn` | Undoing a sale anywhere (sales delete, customer delete). |
 | `features/sales/domain/sale_service.dart` → `SaleService.commit` | Saving a sale (customer, bike, contract, witnesses, revenue, tax receipt) in one transaction. |
 | `data/models/isar_schemas.dart` → `allSchemas` | The one schema list used by `IsarService` and `BackupService`. |

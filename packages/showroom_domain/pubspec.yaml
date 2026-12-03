@@ -1,0 +1,13 @@
+name: showroom_domain
+description: Pure-Dart business rules of Showroom Pulse (installments, schedule, capital pools, sales tax). Shared by the Windows app, the mobile app and the server.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+
+# No runtime dependencies on purpose: no Flutter, GetX or Isar. See
+# test/purity_test.dart.
+
+dev_dependencies:
+  test: ^1.25.0

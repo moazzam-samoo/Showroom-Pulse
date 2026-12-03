@@ -1,4 +1,7 @@
 import 'package:isar_community/isar.dart';
+import 'package:showroom_domain/showroom_domain.dart';
+
+export 'package:showroom_domain/showroom_domain.dart' show InvestmentCategoryEnum;
 
 part 'investment.g.dart';
 
@@ -9,16 +12,6 @@ enum InvestmentTypeEnum {
   withdrawal,         // User taking money out
   bikeSale,           // Revenue from selling a bike (cash sale)
   installmentPayment, // Monthly/down payment received from installment customer
-}
-
-enum InvestmentCategoryEnum {
-  personalCapital,
-  loan,
-  partnership,
-  other,
-  maintenance,
-  personalUse,
-  expense,
 }
 
 /// Investment Collection - Tracks all capital flowing into and out of the business

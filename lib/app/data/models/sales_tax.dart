@@ -1,23 +1,31 @@
 import 'package:isar_community/isar.dart';
+import 'package:showroom_domain/showroom_domain.dart';
+
+export 'package:showroom_domain/showroom_domain.dart' show TaxPriceMode, TaxScope;
 
 part 'sales_tax.g.dart';
 
-enum TaxPriceMode { addOn, included }
-
-enum TaxScope { all, first, second }
-
 @embedded
-class TaxRule {
+class TaxRule implements TaxRuleSpec {
+  @override
   String key = '';
+  @override
   String name = '';
+  @override
   bool enabled = false;
+  @override
   bool federal = false;
+  @override
   bool fixed = false;
+  @override
   bool verified = false;
+  @override
   int value = 0; // Paisa for fixed charges, basis points for percentages.
   @enumerated
+  @override
   TaxScope bikes = TaxScope.all;
   @enumerated
+  @override
   TaxScope sales = TaxScope.all;
 
   Map<String, dynamic> toJson() => {
@@ -45,14 +53,18 @@ class TaxRule {
 }
 
 @collection
-class TaxConfig {
+class TaxConfig implements TaxSetup {
   Id id = 1;
+  @override
   bool enabled = false;
   @Enumerated(EnumType.name)
+  @override
   TaxPriceMode? mode;
+  @override
   String strn = '';
   String series = '';
   int nextNumber = 1;
+  @override
   List<TaxRule> rules = [];
 
   Map<String, dynamic> toJson() => {
