@@ -318,6 +318,26 @@ Each phase lists its scope, tasks, tests and exit criteria. Work inside a phase 
 
 **Exit:** the offline release is clean, spikes S1–S4 are answered, D1–D4 are decided, and the developer accounts exist or are in progress.
 
+### First public release = R1 only (owner decision, 2026-12-04)
+
+The first release that goes to the Play Store is **R1 for a single branch**: the Windows PC goes online, and the owner's phone reads the data. Everything else (R0 items not listed here, R2, R3, R4, R5) comes in later updates.
+
+Because the phone is read-only in R1, **the branch PC is the only writer**. That removes most of the hard sync work from R1:
+
+| Needed for R1 | Why | Later |
+|---|---|---|
+| **R0.2 slim:** `uid` and `branchId` on every synced collection, backfilled once on old data | Cloud records need one id that is the same on every device; Isar ids are local | `createdBy`, `deviceId`, `createdAt`, `updatedAt` come with the command handlers (R0.1/R0.5) |
+| **Publisher on the PC:** after a change (and on a timer when online) the PC compares each record with what it last published (a hash per uid) and writes only the changed ones to `records/` with the next `seq`; removed rows become tombstones | No edit to the ~110 places that save data; works after offline days, restores and checkpoints | Commands from phones and other PCs (R1.2/R1.3 full) come in R3 |
+| Money in the cloud as integer paisa | Converted by the publisher; local fields stay as they are | R0.3 (local paisa) later |
+| Firebase Auth email/password + claims, security rules | Spike S3 Q7 | Staff logins in R2/R3 |
+| Go Online wizard: account, plan, manual payment check, first upload with totals check, connected | R1.5 | Payment gateway R4 |
+| License Manager: create workspace, owner login and claims after payment | No server or Cloud Function needed | Admin web console later |
+| Mobile app (new Flutter project): sign-in, pairing code, app lock, Demo, Home, Alerts, Reports, read-only Stock, Installments, Customers, Investment, Settings, Account & Privacy | R1.7 | Actions in R3 |
+| Due-EMI reminders on the phone as **local notifications** scheduled from synced data | No push server needed | FCM push later |
+| Store items (§14), closed testing with 12 testers for 14 days | Personal developer account | — |
+
+Not in the first release: command handlers and outbox (R0.1, R0.5), audit log (R0.4), Android build of the Windows app (R0.6), dialogs refactor (R0.7), encrypted backup (R0.10), attachments/photos in the cloud (R1.4), turn-off-cloud (R1.9, export only), multi-branch (R2), phone actions (R3).
+
 ### R0: Foundation (offline release, no visible cloud)
 
 Goal: make the data and code sync-ready without changing what the user sees. Ship it to existing Lifetime customers.
