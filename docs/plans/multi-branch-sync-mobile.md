@@ -266,7 +266,7 @@ The full screen list, states and flows are in the [Figma prompt](../design/mobil
 
 | Release | Screens (Figma IDs) | Capability |
 |---|---|---|
-| R1 | 01–16 | Welcome, QR pairing, Demo, sign-in, device access, app lock, owner Home (read-only), Alerts, Reports, More, Settings, Account & Privacy |
+| R1 | 01–16, plus **read-only** 19–20, 27–28, 30–31, 44 | Welcome, pairing code, Demo, sign-in, device access, app lock, owner Home, Alerts, Reports, More, Settings, Account & Privacy. **Read-only lists (owner decision, 2026-12-04):** Stock and Bike Detail, Installments and Contract Detail, Customers and Customer Profile, Investment and Capital. No add, edit, collect or sale buttons in R1 |
 | R3 | 17–46 | Stock, transfers, sales wizard, installments and collection, customers, cash and day close, expenses, approvals, sync center, audit log, admin, suppliers, capital, tax |
 
 Rules that apply on every screen:
@@ -349,13 +349,13 @@ Tests:
 
 | # | Task |
 |---|---|
-| R1.1 | Backend: Cloud Run service, Postgres schema (workspace, branch, member, device, command log, records, changeSeq), Firebase Auth verification, App Check, entitlements |
-| R1.2 | Server command handlers from `showroom_domain`, invariant checks I1–I7, idempotency table |
+| R1.1 | Backend on Firestore (D1, [spike-s3-sync.md](spike-s3-sync.md)): workspace layout (commands, records, `changeSeq`), security rules, Firebase Auth email/password with workspace/branch/role claims set by the License Manager, entitlements |
+| R1.2 | Branch-authority command handlers from `showroom_domain`, run on the branch PC inside an Isar transaction; invariant checks I1–I7; idempotency by command uid (`packages/showroom_sync`) |
 | R1.3 | Sync client: push worker with backoff, pull with paging, rebase, Needs Attention list, Sync Center (Windows) |
 | R1.4 | Attachments queue and signed URLs |
 | R1.5 | Go Online wizard (W1–W4): account (email and password, email verification), plan, manual payment verification through an **admin console** (internal web tool for the company), backup, upload, before/after reconciliation, approve, connected |
-| R1.6 | Owner device pairing by QR (one-time code, 10 min) and staff PIN on the PC (single owner in R1) |
-| R1.7 | Mobile app R1: screens 01–16, owner read-only Home, Reports, Alerts, Demo mode, app lock, push notifications for due EMIs and alerts |
+| R1.6 | Owner phone joins by signing in (email/password) or a typed 6-digit pairing code (10 min); staff PIN on the PC (single owner in R1) |
+| R1.7 | Mobile app R1: screens 01–16, owner Home, Reports, Alerts, **read-only Stock, Installments, Customers and Investment** (screens 19–20, 27–28, 30–31, 44 without actions), Demo mode, app lock, push notifications for due EMIs and alerts |
 | R1.8 | Subscription states (active, grace, expired), banners, local-only posting after expiry, export |
 | R1.9 | Turn off Cloud: download everything, convert to a local workspace, schedule cloud deletion |
 | R1.10 | Monitoring, nightly invariant job, daily database snapshots, cost alerts |

@@ -111,7 +111,7 @@ Naye PC par dono chahiye. **Proposal:** Unauthorized screen par "Cloud account h
 4. **App lock** (10): PIN ya fingerprint.
 5. **Home** (11): aaj ki sales, cash, aaj due qisten aur alerts.
 
-**R1 me** owner ki app sirf dekhne ke liye hai: Home, Reports, Alerts, More. **R3 me** phone se sale, EMI wasooli aur stock ka kaam.
+**R1 me** owner ki app sirf dekhne ke liye hai: Home, Reports, Alerts, More, aur **sirf dekhne wali lists**: Inventory (har bike), Installments (har contract aur us ki payments), Customers (profile aur history) aur Investment (pools aur capital). Kuch add, edit ya qist lene ka button nahi. **R3 me** phone se sale, EMI wasooli aur stock ka kaam.
 
 **Anjaan shakhs** Play Store se app install kare to use Welcome aur **Demo** (04) hi milta hai. Demo me nakli data hai aur kuch save nahi hota. Asal data tak koi rasta nahi. App me kahin qeemat ya "Buy" ka button nahi.
 
