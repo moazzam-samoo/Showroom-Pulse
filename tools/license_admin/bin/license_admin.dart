@@ -16,6 +16,7 @@ import 'package:showroom_license/showroom_license.dart';
 ///   dart run bin/license_admin.dart inspect <file.lic | code>
 ///   dart run bin/license_admin.dart workspace-seed <ws-id> [--records 5]   (manual testing)
 ///   dart run bin/license_admin.dart workspace-count <ws-id>
+///   dart run bin/license_admin.dart cleanup [--service-account sa.json]   (nightly on GitHub)
 String get defaultKeyPath {
   final home = Platform.environment['USERPROFILE'] ??
       Platform.environment['HOME'] ??
@@ -43,6 +44,7 @@ Future<void> main(List<String> argv) async {
   parser.addCommand('inspect');
   parser.addCommand('workspace-seed', ArgParser()..addOption('records', defaultsTo: '5'));
   parser.addCommand('workspace-count');
+  parser.addCommand('cleanup', ArgParser()..addOption('service-account'));
   parser.addCommand('doctor', ArgParser()
     ..addOption('service-account')
     ..addOption('api-key', help: 'Web API key from lib/firebase_options.dart')
@@ -58,7 +60,7 @@ Future<void> main(List<String> argv) async {
   }
   final command = args.command;
   if (args['help'] == true || command == null) {
-    stdout.writeln('Commands: keygen | public-key | issue | inspect | doctor | workspace-seed | workspace-count\n${parser.usage}');
+    stdout.writeln('Commands: keygen | public-key | issue | inspect | doctor | workspace-seed | workspace-count | cleanup\n${parser.usage}');
     stdout.writeln('issue options:\n${parser.commands['issue']!.usage}');
     return;
   }
@@ -79,6 +81,8 @@ Future<void> main(List<String> argv) async {
         _inspect(command, keyFile);
       case 'doctor':
         await _doctor(command);
+      case 'cleanup':
+        await _cleanup(command);
       case 'workspace-seed' || 'workspace-count':
         await _workspace(command);
     }
@@ -152,6 +156,19 @@ Future<void> _doctor(ArgResults a) async {
       plain.close();
       stdout.writeln('App can read licenses: ${ok == null ? 'unknown' : ok ? 'yes' : 'NO - add the Firestore rule'}');
     }
+  } finally {
+    fs.client.close();
+  }
+}
+
+/// Deletes the online copy of every unpaid trial past its delete date
+/// (plan §4.6). Run every night by .github/workflows/cloud-cleanup.yml.
+Future<void> _cleanup(ArgResults a) async {
+  final saPath = (a['service-account'] as String?) ?? defaultServiceAccountPath;
+  final fs = await connectFirestore(File(saPath));
+  try {
+    final done = await SubscriptionRepository(fs.store, PlanRepository(fs.store)).cleanup();
+    stdout.writeln(SubscriptionRepository.report(done));
   } finally {
     fs.client.close();
   }

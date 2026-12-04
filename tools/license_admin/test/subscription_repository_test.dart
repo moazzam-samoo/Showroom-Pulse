@@ -216,5 +216,14 @@ void main() {
       expect(store.docs, isEmpty);
     });
   });
+
+  group('nightly cleanup report (GitHub)', () {
+    test('says what was deleted, or that nothing was due', () {
+      expect(SubscriptionRepository.report(const []), 'Nothing to delete.');
+      expect(
+          SubscriptionRepository.report(const [(showroom: 'Late Autos', documents: 7), (showroom: 'Old Bikes', documents: 0)]),
+          'Deleted the online copy of 2 showrooms:\n- Late Autos (7 documents)\n- Old Bikes (0 documents)');
+    });
+  });
 }
 // Authored by: Moazzam Samoo

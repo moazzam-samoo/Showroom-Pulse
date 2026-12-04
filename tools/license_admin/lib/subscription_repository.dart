@@ -280,6 +280,14 @@ class SubscriptionRepository {
     return paid;
   }
 
+  /// The text the nightly cleanup prints (GitHub Actions log).
+  static String report(List<({String showroom, int documents})> done) => done.isEmpty
+      ? 'Nothing to delete.'
+      : [
+          'Deleted the online copy of ${done.length} showroom${done.length == 1 ? '' : 's'}:',
+          for (final d in done) '- ${d.showroom} (${d.documents} documents)',
+        ].join('\n');
+
   /// Unpaid trials past their delete date (none with a payment waiting).
   Future<List<Subscription>> dueForDelete() async =>
       (await list()).where((s) => stateOf(s) == SubscriptionState.deleteDue).toList();

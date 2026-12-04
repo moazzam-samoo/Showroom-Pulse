@@ -158,10 +158,11 @@ The security rules give clients no write to any of these. The service account us
 | 20 (deleteAt) without payment | Automatic delete of the workspace: `records`, `commands`, the workspace doc, the phone logins. The owner's email login is kept (claims removed), so they can buy later |
 | Pays after the delete | A new workspace. The publisher uploads everything again from the PC ("a new workspace gets everything", already tested) |
 
-**How the automatic delete runs.** Without a server:
-- **Now (R1):** the License Manager runs a cleanup whenever it opens and once a day while open. It shows the list ("3 workspaces past their delete date") and deletes them after one confirmation. A workspace with `paymentPending` is skipped.
-- **Later (R4):** a scheduled Cloud Function does the same every night, with no PC needed. It needs the Firebase Blaze plan.
-- A Firestore TTL policy is **not** used: it deletes one document at a time by a date field, so every record would need the field, and a payment would have to rewrite thousands of records.
+**How the automatic delete runs.** Without a server or a paid Firebase plan, in two places:
+- **Every night on GitHub** (`.github/workflows/cloud-cleanup.yml`, 02:00 Pakistan time): `dart run bin/license_admin.dart cleanup` with the service account from the repository secret `FIREBASE_ADMIN_JSON`. Runs even when the developer's PC is off. A failed run sends GitHub's failure email. GitHub runs scheduled workflows only from the default branch, so the file must be on `main`; it checks out `feature/multi-branch-sync` until that is merged.
+- **In the License Manager:** when it opens, once a day while open, and on Refresh, with a note of what was deleted.
+- **By hand:** "Delete now" on an unpaid trial (asks first).
+- A Firestore TTL policy is **not** used: it deletes one document at a time by a date field, so every record would need the field, and a payment would have to rewrite thousands of records. A scheduled Cloud Function (Blaze plan) is not needed.
 
 **Safety rules for the delete (tests first):**
 - It only deletes workspaces with `status = unpaid`, a `deleteAt` in the past, and no pending payment.
