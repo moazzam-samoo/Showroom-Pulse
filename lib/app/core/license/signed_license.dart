@@ -18,6 +18,11 @@ class LicenseReadOnlyException implements Exception {
 
   @override
   String toString() {
+    if (check.data?.suspended == true) {
+      return 'Your license has been suspended by your provider. The app is '
+          'read-only: you can view data and export a backup. Contact your '
+          'provider to restore it (Settings → License).';
+    }
     final until = check.data?.toJson()['until'];
     return 'Your license expired on $until and the grace period is over. '
         'The app is read-only: you can view data and export a backup. '

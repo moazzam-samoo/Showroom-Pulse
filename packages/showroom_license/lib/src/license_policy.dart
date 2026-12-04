@@ -93,7 +93,7 @@ class LicensePolicy {
     final effective =
         lastSeen != null && lastSeen.isAfter(now) ? lastSeen : now;
     final dates = stateOn(data.validUntil, effective);
-    return LicenseCheck(dates.state,
+    return LicenseCheck(data.suspended ? LicenseState.readOnly : dates.state,
         data: data,
         daysLeft: dates.daysLeft,
         graceDaysLeft: dates.graceDaysLeft,

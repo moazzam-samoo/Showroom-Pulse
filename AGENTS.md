@@ -36,7 +36,7 @@ The brand was renamed from "Tahir Showroom" to **"Showroom Pulse"**. The package
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs   # after editing any @collection model
 flutter analyze            # 0 errors/warnings in app code; ~360 infos (withOpacity deprecations, generated files)
-flutter test               # ~396 tests, see §11
+flutter test               # ~401 tests, see §11
 flutter run -d windows
 ```
 The installer is `installer/setup.iss` (Inno Setup) with `installer/vc_redist.x64.exe`.
@@ -259,8 +259,8 @@ flutter test                      # whole suite (~396 tests, about 1 min)
 flutter test test/core            # services, utils, PDFs
 flutter test test/features/<x>    # one feature
 cd packages/showroom_domain && dart test   # domain package (~48 tests, not run by flutter test)
-cd packages/showroom_license && dart test  # license format and policy (~16)
-cd tools/license_admin && dart test        # license admin tool and repository (~42)
+cd packages/showroom_license && dart test  # license format and policy (~20)
+cd tools/license_admin && dart test        # license admin tool and repository (~46)
 cd tools/license_manager && flutter test   # License Manager UI (~13)
 ```
 

@@ -11,6 +11,7 @@ LicenseData sample({
   LicensePlan plan = LicensePlan.offline,
   int branches = 1,
   List<String> features = const [],
+  bool suspended = false,
 }) =>
     LicenseData(
       licenseId: 'LIC-0001',
@@ -21,6 +22,7 @@ LicenseData sample({
       features: features,
       issuedAt: DateTime.utc(2026, 12, 4),
       validUntil: until ?? DateTime.utc(2027, 12, 31),
+      suspended: suspended,
     );
 
 void main() {
@@ -169,6 +171,34 @@ void main() {
       expect(c.clockMovedBack, isTrue);
     });
   });
+  group('suspended', () {
+    LicenseCheck evaluate(LicenseData data, DateTime now) => LicensePolicy.evaluate(
+          token: LicenseToken.sign(data, keys.privateKey),
+          publicKey: keys.publicKey,
+          deviceId: device,
+          now: now,
+        );
+
+    test('a suspended license is read-only at once, whatever its end date', () {
+      final c = evaluate(sample(suspended: true), DateTime(2027, 1, 1));
+      expect(c.state, LicenseState.readOnly);
+      expect(c.allowsUse, isTrue, reason: 'data stays viewable');
+      expect(c.allowsWrites, isFalse);
+      expect(c.data!.suspended, isTrue);
+      expect(c.data!.validUntil, DateTime.utc(2027, 12, 31), reason: 'the real end date is kept');
+    });
+
+    test('the flag is signed and round-trips', () {
+      final token = LicenseToken.sign(sample(suspended: true), keys.privateKey);
+      expect(LicenseToken.verify(token, keys.publicKey).suspended, isTrue);
+    });
+
+    test('a normal license has no suspended field, so its format is unchanged', () {
+      expect(sample().toJson().containsKey('suspended'), isFalse);
+      expect(sample().suspended, isFalse);
+    });
+  });
+
   group('stateOn', () {
     final until = DateTime.utc(2027, 6, 30);
     test('gives the same states as a full check, from the date alone', () {

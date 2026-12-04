@@ -370,8 +370,9 @@ class _DetailPanel extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                'Its PCs turn read-only at their next online check (data stays viewable and '
-                'exportable). A PC that stays offline keeps its current license until it expires. '
+                'Its PCs turn read-only at their next online check and show "suspended by '
+                'your provider" (data stays viewable and exportable). The end date is kept. '
+                'A PC that stays offline keeps its current license until it expires. '
                 'Renew later to enable it again.',
               ),
               const SizedBox(height: 12),

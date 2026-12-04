@@ -47,12 +47,19 @@ bool licenseAllowsWrite() {
   final check = SignedLicense.current.value;
   if (check == null || check.data == null || check.allowsWrites) return true;
   final until = DateFormat('dd MMM yyyy').format(check.data!.validUntil);
+  final suspended = check.data!.suspended;
   AppNotificationDialog.showConfirmation(
-    title: 'License expired',
-    message: 'Your license expired on $until. The app is now read-only: '
-        'you can view your data and export a backup, but not add or change '
-        'records.\n\nPlease pay your provider to renew the license, then '
-        'enter the renewal code or press "Check online" in Settings → License.',
+    title: suspended ? 'License suspended' : 'License expired',
+    message: suspended
+        ? 'Your license has been suspended by your provider. The app is now '
+            'read-only: you can view your data and export a backup, but not add '
+            'or change records.\n\nPlease contact your provider to restore it, '
+            'then press "Check online" in Settings → License or enter the code '
+            'they send you.'
+        : 'Your license expired on $until. The app is now read-only: '
+            'you can view your data and export a backup, but not add or change '
+            'records.\n\nPlease pay your provider to renew the license, then '
+            'enter the renewal code or press "Check online" in Settings → License.',
     confirmText: 'Enter renewal code',
     cancelText: 'Close',
     icon: LucideIcons.shieldAlert,

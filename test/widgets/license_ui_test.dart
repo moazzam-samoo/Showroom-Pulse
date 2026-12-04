@@ -12,7 +12,8 @@ void main() {
   final keys = LicenseKeys.generate();
   var now = DateTime(2027, 1, 1);
 
-  String token(DateTime until, {String id = 'LIC-1'}) => LicenseToken.sign(
+  String token(DateTime until, {String id = 'LIC-1', bool suspended = false}) =>
+      LicenseToken.sign(
         LicenseData(
           licenseId: id,
           showroom: 'Demo Motors',
@@ -22,14 +23,15 @@ void main() {
           features: const ['custom-report'],
           issuedAt: DateTime.utc(2026, 12, 1),
           validUntil: until,
+          suspended: suspended,
         ),
         keys.privateKey,
       );
 
-  Future<void> install(WidgetTester tester, DateTime until) async {
+  Future<void> install(WidgetTester tester, DateTime until, {bool suspended = false}) async {
     await tester.runAsync(() async {
       await SignedLicense.load('PC-1', online: false);
-      await SignedLicense.install(token(until));
+      await SignedLicense.install(token(until, suspended: suspended));
     });
   }
 
@@ -65,6 +67,14 @@ void main() {
           findsOneWidget);
     });
 
+    testWidgets('a suspended license says so, with no made-up expiry date',
+        (tester) async {
+      await install(tester, DateTime.utc(2027, 12, 31), suspended: true);
+      await pumpWidgetInApp(tester, const LicenseBanner());
+      expect(find.textContaining('suspended by your provider'), findsOneWidget);
+      expect(find.textContaining('expired'), findsNothing);
+    });
+
     testWidgets('says read-only after grace', (tester) async {
       now = DateTime(2027, 3, 1);
       await install(tester, DateTime.utc(2027, 1, 1));
@@ -84,6 +94,33 @@ void main() {
       expect(find.text('custom-report'), findsOneWidget);
       expect(find.text('31 Dec 2027'), findsOneWidget);
       expect(find.text('PC-1'), findsOneWidget);
+    });
+
+    testWidgets('before read-only it says when read-only starts', (tester) async {
+      await install(tester, DateTime.utc(2027, 12, 31));
+      await pumpWidgetInApp(tester, const SizedBox(height: 860, child: LicenseSettingsView()));
+      expect(find.text('Read-only starts'), findsOneWidget);
+      expect(find.text('16 Jan 2028'), findsOneWidget);
+    });
+
+    testWidgets('once read-only it says since when', (tester) async {
+      now = DateTime(2027, 3, 1);
+      await install(tester, DateTime.utc(2027, 1, 1));
+      await pumpWidgetInApp(tester, const SizedBox(height: 860, child: LicenseSettingsView()));
+      expect(find.text('Read-only since'), findsOneWidget);
+      expect(find.text('17 Jan 2027'), findsOneWidget);
+      expect(find.text('Read-only starts'), findsNothing);
+    });
+
+    testWidgets('a suspended license shows Suspended and keeps the paid end date',
+        (tester) async {
+      await install(tester, DateTime.utc(2027, 12, 31), suspended: true);
+      await pumpWidgetInApp(tester, const SizedBox(height: 860, child: LicenseSettingsView()));
+      expect(find.text('Suspended'), findsOneWidget);
+      expect(find.text('31 Dec 2027'), findsOneWidget);
+      expect(find.textContaining('Read-only s'), findsNothing,
+          reason: 'no read-only date: the provider decides when it ends');
+      expect(find.textContaining('suspended by your provider'), findsOneWidget);
     });
 
     testWidgets('without a signed license it explains the old activation',

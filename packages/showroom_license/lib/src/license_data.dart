@@ -12,6 +12,7 @@ class LicenseData {
     required this.features,
     required this.issuedAt,
     required this.validUntil,
+    this.suspended = false,
   });
 
   static const formatVersion = 1;
@@ -36,6 +37,10 @@ class LicenseData {
 
   /// Last calendar day the license is valid (inclusive).
   final DateTime validUntil;
+
+  /// Switched off by the provider (License Manager → Disable): read-only at
+  /// once, while [validUntil] keeps the date the client paid for.
+  final bool suspended;
 
   static String normalizeDevice(String id) =>
       id.replaceAll(RegExp(r'\s'), '').toUpperCase();
@@ -67,6 +72,8 @@ class LicenseData {
         'features': features,
         'issued': _date(issuedAt),
         'until': _date(validUntil),
+        // Only written when set, so normal licenses keep the same format.
+        if (suspended) 'suspended': true,
       };
 
   static LicenseData fromJson(Map<String, Object?> json) {
@@ -110,6 +117,7 @@ class LicenseData {
       features: list('features'),
       issuedAt: _parseDate(json['issued'], 'issued'),
       validUntil: _parseDate(json['until'], 'until'),
+      suspended: json['suspended'] == true,
     );
   }
 }

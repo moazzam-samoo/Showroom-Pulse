@@ -74,7 +74,7 @@ class _RenewDialogState extends State<RenewDialog> {
               today: widget.controller.repo.today,
               onChanged: (v) => setState(() => period = v),
               note: fromToday
-                  ? '(counted from today: the old license was past its grace period or disabled)'
+                  ? '(counted from today: the old license was past its grace period)'
                   : '(counted from the current end date)',
             ),
             const SizedBox(height: 12),

@@ -11,6 +11,22 @@ void main() {
   setUp(() => tmp = Directory.systemTemp.createTempSync('license_admin_'));
   tearDown(() => tmp.deleteSync(recursive: true));
 
+  test('describe marks a suspended license', () {
+    LicenseData data({bool suspended = false}) => LicenseData(
+          licenseId: 'L',
+          showroom: 'Demo',
+          devices: const ['PC'],
+          plan: LicensePlan.offline,
+          branches: 1,
+          features: const [],
+          issuedAt: DateTime.utc(2026, 12, 4),
+          validUntil: DateTime.utc(2027, 12, 4),
+          suspended: suspended,
+        );
+    expect(describe(data(suspended: true)), contains('SUSPENDED'));
+    expect(describe(data()), isNot(contains('SUSPENDED')));
+  });
+
   test('keygen writes the private key once and prints the public key', () {
     final file = File('${tmp.path}/signing.key');
     final keys = createKeyFile(file);

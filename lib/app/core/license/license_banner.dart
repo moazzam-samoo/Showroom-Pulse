@@ -33,6 +33,12 @@ String formatLicenseDate(DateTime d) => _date.format(d);
             'day${check.graceDaysLeft == 1 ? '' : 's'} left before the app turns read-only.$clock',
         severe: true,
       );
+    case LicenseState.readOnly when data.suspended:
+      return (
+        text: 'Read-only: your license has been suspended by your provider. You can view '
+            'data and export a backup; contact your provider to restore it.$clock',
+        severe: true,
+      );
     case LicenseState.readOnly:
       return (
         text: 'Read-only: your license expired on $until. You can view data and '

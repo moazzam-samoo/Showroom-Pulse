@@ -70,7 +70,8 @@ class LicenseSettingsView extends StatelessWidget {
                 color: stateColor.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: Text(stateLabel(state),
+              child: Text(
+                  data?.suspended == true ? 'Suspended' : stateLabel(state),
                   style: TextStyle(
                       color: stateColor, fontWeight: FontWeight.w600)),
             ),
@@ -85,8 +86,9 @@ class LicenseSettingsView extends StatelessWidget {
             if (data.features.isNotEmpty)
               row('Extra features', data.features.join(', ')),
             row('Valid until', formatLicenseDate(data.validUntil)),
-            row('Read-only from',
-                formatLicenseDate(check!.graceEndsOn!.add(const Duration(days: 1)))),
+            if (!data.suspended)
+              row(state == LicenseState.readOnly ? 'Read-only since' : 'Read-only starts',
+                  formatLicenseDate(check!.graceEndsOn!.add(const Duration(days: 1)))),
           ] else
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),

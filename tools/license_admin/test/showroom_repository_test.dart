@@ -135,26 +135,53 @@ void main() {
   });
 
   group('disable', () {
-    test('publishes an already expired license: read-only at the next check',
+    test('publishes a suspended license with the real end date: read-only at the next check',
         () async {
       final s = await repo.create(input(), period: '+12m');
       final d = await repo.disable(s.id, note: 'not paid');
       expect(d.disabled, isTrue);
+      expect(d.validUntil, s.validUntil, reason: 'no made-up past date');
       final check = LicensePolicy.evaluate(
           token: store.docs['licenses/PC-1']!['token'] as String,
           publicKey: keys.publicKey,
           deviceId: 'PC-1',
           now: today);
       expect(check.state, LicenseState.readOnly);
+      expect(check.data!.suspended, isTrue);
+      expect(check.data!.validUntil, s.validUntil);
       expect(repo.statusOf(d), ShowroomStatus.disabled);
     });
 
-    test('renewing a disabled showroom enables it from today', () async {
+    test('renewing lifts the suspension', () async {
+      final s = await repo.create(input(), period: '+12m');
+      await repo.disable(s.id);
+      await repo.renew(s.id, period: '+1m');
+      expect(published('PC-1').suspended, isFalse);
+    });
+
+    test('editing a disabled showroom keeps it suspended', () async {
+      final s = await repo.create(input(), period: '+12m');
+      await repo.disable(s.id);
+      await repo.update(s.id, input(devices: ['PC-1', 'PC-2']));
+      expect(published('PC-1').suspended, isTrue);
+      expect(published('PC-2').suspended, isTrue);
+    });
+
+    test('renewing a disabled showroom keeps the days already paid for', () async {
       final s = await repo.create(input(), period: '+12m');
       await repo.disable(s.id);
       final r = await repo.renew(s.id, period: '+1m');
       expect(r.disabled, isFalse);
-      expect(r.validUntil, DateTime.utc(2027, 1, 4));
+      expect(r.validUntil, DateTime.utc(2028, 1, 4));
+    });
+
+    test('renewing a disabled showroom whose end date is long past counts from today',
+        () async {
+      final s = await repo.create(input(), period: '+1m');
+      await repo.disable(s.id);
+      today = DateTime(2027, 6, 1);
+      final r = await repo.renew(s.id, period: '+1m');
+      expect(r.validUntil, DateTime.utc(2027, 7, 1));
     });
   });
 

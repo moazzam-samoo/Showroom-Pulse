@@ -271,6 +271,7 @@ class ShowroomRepository {
     required List<String> features,
     required String licenseId,
     required DateTime validUntil,
+    bool suspended = false,
   }) async {
     final data = LicenseData(
       licenseId: licenseId,
@@ -281,6 +282,7 @@ class ShowroomRepository {
       features: features,
       issuedAt: _today,
       validUntil: validUntil,
+      suspended: suspended,
     );
     final token = LicenseToken.sign(data, privateKey);
     await publishLicense(_store, token: token, data: data);
@@ -358,13 +360,13 @@ class ShowroomRepository {
   }
 
   /// The date a renewal counts from: the current end date while the license
-  /// is valid or in grace (late payers get no free days); today once it is
-  /// read-only or disabled.
-  DateTime renewalBase(Showroom s) {
-    if (s.disabled) return _today;
-    final st = statusOf(s);
-    return st == ShowroomStatus.readOnly ? _today : s.validUntil;
-  }
+  /// is valid or in grace (late payers get no free days); today once the end
+  /// date is past the grace period. A disabled showroom keeps the days it has
+  /// already paid for.
+  DateTime renewalBase(Showroom s) =>
+      LicensePolicy.stateOn(s.validUntil, _today).state == LicenseState.readOnly
+          ? _today
+          : s.validUntil;
 
   Future<Showroom> renew(String id,
       {required String period, int amount = 0, String note = ''}) async {
@@ -402,6 +404,7 @@ class ShowroomRepository {
       features: input.features,
       licenseId: s.licenseId,
       validUntil: s.validUntil,
+      suspended: s.disabled,
     );
     final updated = Showroom(
       id: id,
@@ -427,12 +430,11 @@ class ShowroomRepository {
     return updated;
   }
 
-  /// Ends the license now: publishes a license that is already past its
-  /// grace period, so the client app turns read-only at its next online
+  /// Suspends the license now: publishes it again with `suspended`, keeping
+  /// the real end date, so the client app turns read-only at its next online
   /// check. A PC that stays offline keeps its old license until it expires.
   Future<Showroom> disable(String id, {String note = ''}) async {
     final s = await _require(id);
-    final until = _today.subtract(const Duration(days: LicensePolicy.graceDays + 1));
     final token = await _signAndPublish(
       name: s.name,
       devices: s.devices,
@@ -440,9 +442,10 @@ class ShowroomRepository {
       branches: s.branches,
       features: s.features,
       licenseId: s.licenseId,
-      validUntil: until,
+      validUntil: s.validUntil,
+      suspended: true,
     );
-    final updated = _copy(s, validUntil: until, disabled: true, lastToken: token);
+    final updated = _copy(s, validUntil: s.validUntil, disabled: true, lastToken: token);
     await _store.set('showrooms/$id', updated.toDoc());
     await _log(id, 'disabled', updated, note: note);
     return updated;

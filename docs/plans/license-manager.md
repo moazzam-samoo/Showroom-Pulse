@@ -52,17 +52,17 @@ match /licenses/{deviceId} {
 - A PC can belong to one showroom only.
 - **Create and Edit switch the old activation off:** a PC that joins a showroom gets `active: false` and `movedTo: <showroom id>` in `allowed_devices`, so it can no longer open the app through the old check. To bring a PC back to the old system, set `active` to `true` again in the Firebase console.
 - **Renewal counts from:**
-  - the current end date while the license is valid or in grace, so late payers get no free days;
-  - **today** once it is read-only or disabled.
+  - the current end date while the license is valid or in grace, so late payers get no free days (a disabled showroom keeps the days it paid for);
+  - **today** once the end date is past the grace period.
 - **Edit** re-issues the license with the same id and end date. A removed PC's `licenses/<id>` is deleted, but it keeps its stored license until that expires.
-- **Disable** publishes a license already past its grace period. The client turns read-only at its next online check, and its data stays viewable. Renew to enable it again.
+- **Disable** publishes the same license marked `suspended`, with the real end date. The client turns read-only at its next online check and reads "Your license has been suspended by your provider"; its data stays viewable. Renew to enable it again.
 - **Delete** removes the showroom, its history and the `licenses/<PC id>` of its PCs. It cannot be undone. A PC keeps its stored license until it expires, so use **Disable** to stop a client. An old PC that is still in `allowed_devices` shows up under Old PCs again.
 - **Every action is published at once:** online clients receive it at app start, every 6 hours, or with "Check online now". Offline clients need the code or the `.lic` file.
 
 ## Checks
 
 - Tests:
-  - `tools/license_admin`: 42 (`dart test`): the REST client against a mock HTTP server, the repository (create, renewal dates, edits, disable, delete, old PCs and their retirement, WhatsApp);
+  - `tools/license_admin`: 46 (`dart test`): the REST client against a mock HTTP server, the repository (create, renewal dates, edits, disable, delete, old PCs and their retirement, WhatsApp);
   - `tools/license_manager`: 13 widget tests (counts and urgency order, search, filter, create, duplicate PC, renew preview, copy code, disable, move old PC, edit, delete, 2–5 year and custom-date periods).
 - Against the real Firebase project on 2026-12-04, run with `dart run bin/license_admin.dart doctor --write-test`:
   - connection OK, 4 old PCs in `allowed_devices`;

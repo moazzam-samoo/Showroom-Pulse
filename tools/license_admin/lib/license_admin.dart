@@ -140,5 +140,6 @@ String describe(LicenseData d) => [
       'Features  ${d.features.isEmpty ? '-' : d.features.join(', ')}',
       'Issued    ${d.toJson()['issued']}',
       'Valid to  ${d.toJson()['until']} (+${LicensePolicy.graceDays} days grace, then read-only)',
+      if (d.suspended) 'Status    SUSPENDED by the provider: read-only now',
     ].join('\n');
 // Authored by: Moazzam Samoo

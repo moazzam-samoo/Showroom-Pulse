@@ -14,7 +14,7 @@ import '../../helpers/pump.dart';
 /// In read-only mode a button that adds, edits or deletes records shows the
 /// "license expired" notice at once, before any form opens.
 void main() {
-  LicenseCheck check(LicenseState state) => LicenseCheck(
+  LicenseCheck check(LicenseState state, {bool suspended = false}) => LicenseCheck(
         state,
         data: LicenseData(
           licenseId: 'L',
@@ -25,6 +25,7 @@ void main() {
           features: const [],
           issuedAt: DateTime.utc(2026),
           validUntil: DateTime.utc(2026, 11, 14),
+          suspended: suspended,
         ),
       );
 
@@ -57,6 +58,20 @@ void main() {
     await tester.tap(find.text('Enter renewal code'));
     await tester.pumpAndSettle();
     expect(find.byType(LicenseCodeDialog), findsOneWidget);
+  });
+
+  testWidgets('a suspended license says so instead of an expiry date',
+      (tester) async {
+    await pumpWidgetInApp(tester, const SizedBox());
+    SignedLicense.current.value = check(LicenseState.readOnly, suspended: true);
+    expect(licenseAllowsWrite(), isFalse);
+    await tester.pumpAndSettle();
+    expect(find.text('License suspended'), findsOneWidget);
+    expect(find.textContaining('suspended by your provider'), findsOneWidget);
+    expect(find.textContaining('expired'), findsNothing);
+    expect(
+        LicenseReadOnlyException(check(LicenseState.readOnly, suspended: true)).toString(),
+        contains('suspended by your provider'));
   });
 
   testWidgets('dashboard Add Bike and New Sale stop before the form',

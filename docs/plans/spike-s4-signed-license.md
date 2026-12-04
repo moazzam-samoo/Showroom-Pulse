@@ -18,7 +18,7 @@ The old licensing has four problems:
 
 ## Design
 
-- **License** = JSON, signed with the developer's **Ed25519 private key**: showroom, PC ids, plan (offline/online), branches, features, issue date, last valid day. Text form: `SPL1.<payload>.<signature>`. The same text is the `.lic` file content and the renewal code sent by WhatsApp.
+- **License** = JSON, signed with the developer's **Ed25519 private key**: showroom, PC ids, plan (offline/online), branches, features, issue date, last valid day, and `suspended` (only present when the provider has disabled the client: read-only at once, the end date is kept). Text form: `SPL1.<payload>.<signature>`. The same text is the `.lic` file content and the renewal code sent by WhatsApp.
 - **The app holds only the public key** (`lib/app/core/license/license_public_key.dart`). It can check a license offline but cannot make one. Changing one character breaks the signature.
 - **Private key:** `%USERPROFILE%\.showroom_pulse\license_signing.key` on the developer PC. It is never in the repo; `.gitignore` blocks `*.lic`, `license_signing.key` and service-account JSON. **Back it up.** Losing it means no new or renewed licenses; leaking it lets anyone make licenses.
 - **Online renewal:** the admin tool publishes the license to Firestore `licenses/<PC id>`. The app reads that document at start and on every 6-hour re-check. A genuine license for this PC there replaces the stored one by itself.
