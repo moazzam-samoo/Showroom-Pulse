@@ -70,7 +70,7 @@ workspaces/{wid}/records/{type}_{uid}    one document per synced record (bike, c
 | 2 | Code | Pure-Dart sync client in `packages/showroom_sync`: outbox, push (create-only), apply-and-publish with `changeSeq`, pull; tests first on an in-memory store | done: `SyncStore` interface, `MemorySyncStore` (Firestore-like optimistic transactions, failure injection), `SyncClient` (push/pull), `BranchAuthority` |
 | 3 | Code | Two-device tests: retry, lost reply, offline queue, concurrent pushes | done: 25 tests (`cd packages/showroom_sync && dart test`), Q1–Q4 pass on the in-memory store |
 | 4 | Code | Live run on real Firestore in a scratch area `sync_spike/`, with the service account; removed afterwards. Speed numbers | done: `tools/sync_spike` (`FirestoreSyncStore` over REST, 6 offline tests, 5 live tests, `bin/bench.dart`); scratch deleted and checked empty after every run |
-| 5 | Report | Results, cost estimate, auth and security-rules proposal | pending |
+| 5 | Code + report | Q7 (Firebase Auth in the Windows build) and the security-rules proposal | in progress: `tools/auth_spike` builds and reaches Firebase from Windows; waiting for the owner to start Authentication in the console (below) |
 | 6 | Owner (later) | Publish the new security rules when sync goes into the app | later |
 
 The Windows app and its data do not change during the spike.
@@ -121,9 +121,93 @@ Firestore's free quota is 50,000 reads and 20,000 writes per day per project. So
 - 20 showrooms need the paid (Blaze) plan: about 70,000 billed reads a day, about 2 million a month, which costs around one US dollar a month at current read prices. Writes stay free.
 - Ways to cut reads: poll every 60 s (halves polling), poll only while the app is in front, or use Firestore real-time listeners in the app (`cloud_firestore` on Windows), which bill only changed documents.
 
-### Q7 and security rules
+### Q7: Firebase Auth in the Windows build (step 5)
 
-Not tested in this step: the spike used the service account (server access, rules do not apply). Before sync goes into the app (step 5):
+`tools/auth_spike` is a small Windows Flutter app with the main app's Firebase options and `firebase_auth` 5.7 (same `firebase_core` 3.15.2 as the app). Its integration test signs in, checks the custom claims in the ID token, restarts and checks the session survived, then signs out.
 
-- Each device signs in with Firebase Auth. Q7 is whether email/password or a custom token works in the Windows build (`firebase_auth` desktop support).
-- Rules give a member read access to `workspaces/{wid}/records` and create-only access to `commands`; only the branch authority may update commands and write records. These rules go to the owner to publish (step 6).
+```bash
+# uses the Firebase C++ SDK the main app build already extracted (saves 5 GB of disk)
+$env:FIREBASE_CPP_SDK_DIR='D:/Tahir Showroom/build/windows/x64/extracted_fixed/firebase_cpp_sdk_windows'
+cd tools/sync_spike; dart run bin/auth_user.dart create      # temporary test user + claims
+cd tools/auth_spike; flutter test integration_test -d windows --dart-define=EMAIL=... --dart-define=PASSWORD=...
+flutter test integration_test -d windows --dart-define=EMAIL=... --dart-define=PASSWORD=... --dart-define=PHASE=2
+cd tools/sync_spike; dart run bin/auth_user.dart delete
+```
+
+Found so far:
+
+- `firebase_auth` builds and runs in the Windows build, and its calls reach Firebase. The spike needs the same CMake line as the main app (`CMAKE_POLICY_VERSION_MINIMUM 3.5`).
+- Authentication was never started in this Firebase project: the admin API answers `CONFIGURATION_NOT_FOUND`, and the Windows plugin only says `unknown-error / An internal error has occurred`. The app must show that message as "sync sign-in is not available" and never treat it as a wrong password.
+- The first Windows build downloads an 800 MB SDK zip and extracts about 5 GB. Point `FIREBASE_CPP_SDK_DIR` at an extracted copy to avoid it.
+
+Owner action before the rest of Q7 can run: Firebase console → **Authentication → Get started → Sign-in method → Email/Password → Enable**. Nothing else changes; the licenses keep working as they are.
+
+### Proposal: who signs in, and how
+
+No Cloud Function and no paid plan are needed:
+
+1. The License Manager (developer tool, service account) creates one Firebase Auth user per device when a showroom gets sync, and puts **custom claims** on it: `ws` (workspace), `branch`, `role` (`authority` for the branch PC, `member` for the others) and `device`. `tools/sync_spike/lib/auth_admin.dart` does this over the Identity Toolkit REST API (5 tests).
+2. The owner types the device's sync sign-in once in the app. Firebase keeps the session (refresh token) on the PC, so it is not asked again.
+3. The rules read the claims from the ID token; they never read a document to decide, so a check costs no reads.
+4. Disabling a device = disabling its Auth user (and its claims change on the next token refresh, within an hour).
+
+### Proposed security rules (draft, not published)
+
+The live `allowed_devices` and `licenses` rules stay as they are. The owner publishes this only when sync goes into the app (step 6), after it has been tested.
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /allowed_devices/{deviceId} { allow read: if true; allow write: if false; }
+    match /licenses/{deviceId}        { allow read: if true; allow write: if false; }
+
+    function signedIn()        { return request.auth != null; }
+    function inWs(wid)         { return signedIn() && request.auth.token.ws == wid; }
+    function authority(wid)    { return inWs(wid) && request.auth.token.role == 'authority'; }
+    function authorityOf(wid, branch) { return authority(wid) && request.auth.token.branch == branch; }
+
+    match /workspaces/{wid} {
+      allow read: if inWs(wid);
+      // changeSeq only, only upward, only by a branch PC
+      allow create: if authority(wid) && request.resource.data.keys().hasOnly(['changeSeq']);
+      allow update: if authority(wid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['changeSeq'])
+        && request.resource.data.changeSeq > resource.data.changeSeq;
+
+      match /commands/{uid} {
+        allow read: if inWs(wid);
+        // any device of the workspace, as itself, new and pending only
+        allow create: if inWs(wid)
+          && request.resource.data.deviceId == request.auth.token.device
+          && request.resource.data.status == 'pending'
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.keys().hasOnly(['type', 'schemaVersion', 'branchId', 'deviceId',
+                                                   'payload', 'clientTime', 'status', 'createdAt']);
+        // only that branch's PC decides, once
+        allow update: if authorityOf(wid, resource.data.branchId)
+          && resource.data.status == 'pending'
+          && request.resource.data.status in ['applied', 'rejected']
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['status', 'appliedSeq', 'appliedAt', 'reason']);
+        allow delete: if false;
+      }
+
+      match /records/{rid} {
+        allow read: if inWs(wid);
+        // a branch PC publishes its own branch's records; deletes are tombstones
+        allow create: if authorityOf(wid, request.resource.data.branchId);
+        allow update: if authorityOf(wid, resource.data.branchId)
+          && request.resource.data.branchId == resource.data.branchId;
+        allow delete: if false;
+      }
+    }
+
+    match /{document=**} { allow read, write: if false; }
+  }
+}
+```
+
+What the rules cannot check: that a branch PC's `seq` values are right or that its business decision is correct. The branch PC is trusted for its own branch; that is the D1 design. A device of one showroom can never read or write another showroom's workspace.
+
+Still to do in step 5 once Authentication is on: run the Windows sign-in test (both phases), and check the claims arrive in the token.
