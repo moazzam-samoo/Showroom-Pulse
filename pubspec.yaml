@@ -25,6 +25,8 @@ dependencies:
     path: packages/showroom_license
   showroom_domain:
     path: packages/showroom_domain
+  showroom_sync:
+    path: packages/showroom_sync
   isar_community: ^3.4.1
   isar_community_flutter_libs: ^3.4.1
   

@@ -10,6 +10,7 @@ import 'payment.dart';
 import 'purchase_batch.dart';
 import 'sale.dart';
 import 'sales_tax.dart';
+import 'publish_state.dart';
 import 'supplier.dart';
 import 'user.dart';
 import 'witness.dart';
@@ -31,6 +32,8 @@ const allSchemas = <CollectionSchema>[
   TaxConfigSchema,
   SaleTaxRecordSchema,
   TaxRemittanceSchema,
+  PublishStateSchema,
+  PublishedRecordSchema,
 ];
 
 // Authored by: Moazzam Samoo

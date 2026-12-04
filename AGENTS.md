@@ -36,7 +36,7 @@ The brand was renamed from "Tahir Showroom" to **"Showroom Pulse"**. The package
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs   # after editing any @collection model
 flutter analyze            # 0 errors/warnings in app code; ~360 infos (withOpacity deprecations, generated files)
-flutter test               # ~412 tests, see §11
+flutter test               # ~433 tests, see §11
 flutter run -d windows
 ```
 The installer is `installer/setup.iss` (Inno Setup) with `installer/vc_redist.x64.exe`.
@@ -154,6 +154,7 @@ Images are compressed to max 1200 px wide, JPEG q75 (`_compressImage`).
 | `TaxConfig` (`sales_tax.dart`) | singleton id 1: `enabled`, `mode` (addOn/included), `strn`, receipt `series` + `nextNumber`, embedded `TaxRule`s (`value` = basis points or fixed paisa, scope new/used and cash/installment, `federal`, `verified`) | none |
 | `SaleTaxRecord` | `saleId`, unique `receiptNumber`, net/tax/gross/upfront in **paisa**, line snapshot (`SaleTaxLine`), `cancelledAt/By/Reason` (kept after the sale is undone) | id ref |
 | `TaxRemittance` | tax paid to the authority: `date`, `federal`, `amountPaisa`, `reference` | none |
+| `PublishState`, `PublishedRecord` (`publish_state.dart`) | **local to the PC, not synced, not in backups**: the workspace and `lastSeq` of the last publish, and the key + content hash of every record sent. A restored database starts without them and the publisher compares with the cloud | none |
 
 ### Sync keys (R0.2)
 Every collection except `User` mixes in **`SyncKeyed`** (`data/models/sync_key.dart`): `uid` (UUID v4, hash index; the same id on every device, the Isar `id` stays local) and `branchId` (the main branch, `AppSettings.mainBranchUid`). A new object gets both from its field initializers; never build a replacement object for an existing row, load it and change it, or its `uid` changes. Rows saved before R0.2 have the fields missing (null in the file, read back as `''`, and **not found by a query for `''`**); `SyncKeyRepair` does one full pass per database (`AppSettings.syncKeysVersion`) and then only looks for `''`. Backups carry `uid`/`branchId` (`syncKeyJson` / `readSyncKey`); an old backup restores them empty and the repair fills them on the next start.
@@ -252,6 +253,10 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
   Methods: `saveSettings`, `updateOwnerName`, `uploadOwnerProfilePicture`, PDF location, `updateCredentials`, `replayWalkthrough`, `exportDatabase` / `importDatabase` (`BackupService`, `.showroompulse` ZIP, which also accepts legacy `.tahir`), checkpoints, `compressHistoricalMedia`.
 - Widgets: `SettingsView`, `ProfileSettingsView`, `GeneralSettingsView`, `FinancialSettingsView`, `InventorySettingsView`, `DatabaseSettingsView`.
 
+### sync (R1, PC side)
+- `CloudRecords.snapshot(isar)` (`features/sync/domain/cloud_records.dart`): one `SyncRecord` per synced row for the cloud. Money in paisa (`…Paisa`), references by uid (`bikeUid`, cash-sale witness → `saleUid`), local ISO dates, no file names, paths, users or passwords. `Bike.model`/`brand` go out as `maker`/`variant`.
+- `Publisher` (`features/sync/domain/publisher.dart`): sends only what changed since the last publish (`SyncStore.publish`, guarded by `changeSeq`), tombstones rows that are gone (own branches only), chunks of 400, resumes after a cut, and re-reads the cloud when its `changeSeq` is not the remembered one (restore, checkpoint, lost reply, new PC). Not wired to Firestore or the UI yet (Go Online).
+
 ### walkthrough
 - `WalkthroughService` uses prefs `walkthrough_completed` and `walkthrough_completed_<tab>`. `WalkthroughController` has `currentPage`.
 - Widgets: `WalkthroughView`, `IntroSlide`, `CoachMarkOverlay` (custom painter), `CoachMarkTarget`, `InvestmentIntroOverlay`.
@@ -266,7 +271,7 @@ flutter test test/core            # services, utils, PDFs
 flutter test test/features/<x>    # one feature
 cd packages/showroom_domain && dart test   # domain package (~48 tests, not run by flutter test)
 cd packages/showroom_license && dart test  # license format and policy (~20)
-cd packages/showroom_sync && dart test     # sync client, authority, in-memory store (~25)
+cd packages/showroom_sync && dart test     # sync client, authority, publish, in-memory store (~32)
 cd tools/sync_spike && dart test           # Firestore sync store and Auth admin offline (~11); SYNC_SPIKE_LIVE=1 adds live tests on a scratch area
 cd tools/license_admin && dart test        # license admin tool and repository (~46)
 cd tools/license_manager && flutter test   # License Manager UI (~13)
