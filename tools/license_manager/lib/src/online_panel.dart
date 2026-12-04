@@ -84,12 +84,27 @@ class OnlinePanel extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 12),
+          if (c.deletedCount > 0)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Checkbox(
+                    key: const Key('showDeleted'),
+                    value: c.showDeleted,
+                    onChanged: (v) => c.setShowDeleted(v ?? false),
+                  ),
+                  Text('Show deleted (${c.deletedCount})'),
+                ],
+              ),
+            ),
           Expanded(
-            child: c.subscriptions.isEmpty
+            child: c.visibleSubscriptions.isEmpty
                 ? const Center(child: Text('No online showrooms yet.'))
                 : ListView(
                     children: [
-                      for (final s in c.subscriptions)
+                      for (final s in c.visibleSubscriptions)
                         _SubscriptionRow(controller: c, s: s),
                     ],
                   ),
@@ -149,6 +164,20 @@ class _SubscriptionRow extends StatelessWidget {
         context,
         () => controller.deleteNow(s.id),
         'Online copy of ${s.showroom} deleted.',
+      );
+    }
+  }
+
+  Future<void> _remove(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => _RemoveDialog(showroom: s.showroom),
+    );
+    if (ok == true && context.mounted) {
+      await _try(
+        context,
+        () => controller.removeEntry(s.id),
+        '${s.showroom} removed.',
       );
     }
   }
@@ -273,9 +302,79 @@ class _SubscriptionRow extends StatelessWidget {
                   : null,
               child: const Text('Delete now'),
             ),
+            IconButton(
+              key: const Key('removeEntry'),
+              tooltip: 'Remove from the list for good',
+              onPressed: c.busy ? null : () => _remove(context),
+              icon: const Icon(Icons.delete_forever_outlined),
+            ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _RemoveDialog extends StatefulWidget {
+  const _RemoveDialog({required this.showroom});
+  final String showroom;
+
+  @override
+  State<_RemoveDialog> createState() => _RemoveDialogState();
+}
+
+class _RemoveDialogState extends State<_RemoveDialog> {
+  final name = TextEditingController();
+
+  @override
+  void dispose() {
+    name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ok = name.text.trim() == widget.showroom;
+    return AlertDialog(
+      title: Text('Remove ${widget.showroom} for good?'),
+      content: SizedBox(
+        width: 440,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'This removes the entry, its online data and its trial record. The same PC and email can then '
+              'start a free trial again. Use it for test entries and mistakes. The showroom PC keeps its data.',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('removeName'),
+              controller: name,
+              autofocus: true,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: 'Type "${widget.showroom}" to confirm',
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('confirmRemove'),
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFFB91C1C),
+          ),
+          onPressed: ok ? () => Navigator.pop(context, true) : null,
+          child: const Text('Remove'),
+        ),
+      ],
     );
   }
 }

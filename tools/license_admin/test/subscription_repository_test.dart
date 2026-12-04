@@ -232,5 +232,42 @@ void main() {
           'Deleted the online copy of 2 showrooms (7 documents).');
     });
   });
+
+  group('remove an entry', () {
+    test('removes the row, its online data and its trial records; the PC and email may try again', () async {
+      final s = await trial(lifetime: true);
+      seed(s.id);
+      final other = await trial(name: 'Other', pc: 'PC-9', email: 'o@x.pk');
+      seed(other.id);
+
+      final docs = await repo.removeEntry(s.id);
+
+      expect(docs, 5);
+      expect(store.docs.keys.where((k) => k.contains(s.id) && !k.startsWith('billing_log')), isEmpty);
+      expect(store.docs['subscriptions/${s.id}'], isNull);
+      expect(store.docs['trials/pc_PC-1'], isNull);
+      expect(store.docs['trials/email_ali@x.pk'], isNull);
+      expect((await repo.list()).map((x) => x.showroom), ['Other']);
+      expect(store.docs.keys.where((k) => k.startsWith('workspaces/${other.id}')).length, 5);
+      expect(store.docs['trials/pc_PC-9'], isNotNull);
+      expect((await store.list('billing_log')).map((d) => d.data['action']), contains('entry removed'));
+      await trial(); // the same PC and email can start again
+    });
+
+    test('works for a paid or an already deleted entry too', () async {
+      final plan = await plans.add(const PlanInput(name: 'M', days: 30, pricePkr: 3000));
+      final paid = await trial();
+      await repo.markPaid(paid.id, plan.id);
+      final gone = await trial(name: 'Gone', pc: 'P2', email: 'g@x.pk', on: DateTime.utc(2026, 11, 1));
+      await repo.cleanup();
+      expect(await repo.removeEntry(paid.id), 0);
+      expect(await repo.removeEntry(gone.id), 0);
+      expect(await repo.list(), isEmpty);
+    });
+
+    test('a missing entry is an error', () async {
+      await expectLater(repo.removeEntry('ws-missing00'), throwsA(isA<ArgumentError>()));
+    });
+  });
 }
 // Authored by: Moazzam Samoo

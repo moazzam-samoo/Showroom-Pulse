@@ -31,6 +31,27 @@ class ManagerController extends ChangeNotifier {
   /// Online showrooms (`subscriptions/`), most urgent first.
   List<Subscription> subscriptions = [];
 
+  /// Deleted entries are listed only when this is on.
+  bool showDeleted = false;
+
+  int get deletedCount => _subs == null
+      ? 0
+      : subscriptions
+            .where((s) => _subs!.stateOf(s) == SubscriptionState.deleted)
+            .length;
+
+  /// The rows the Online tab shows.
+  List<Subscription> get visibleSubscriptions => showDeleted || _subs == null
+      ? subscriptions
+      : subscriptions
+            .where((s) => _subs!.stateOf(s) != SubscriptionState.deleted)
+            .toList();
+
+  void setShowDeleted(bool v) {
+    showDeleted = v;
+    notifyListeners();
+  }
+
   /// What the automatic cleanup deleted since the manager opened.
   List<({String showroom, int documents})> autoDeleted = [];
 
@@ -231,6 +252,9 @@ class ManagerController extends ChangeNotifier {
       _subsChange(() => _subs!.setPaymentPending(id, pending));
 
   Future<int> deleteNow(String id) => _subsChange(() => _subs!.deleteNow(id));
+
+  Future<int> removeEntry(String id) =>
+      _subsChange(() => _subs!.removeEntry(id));
 
   Future<List<({String showroom, int documents})>> cleanup() =>
       _subsChange(_subs!.cleanup);

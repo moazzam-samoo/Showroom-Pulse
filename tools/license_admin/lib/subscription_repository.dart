@@ -332,7 +332,29 @@ class SubscriptionRepository {
     await _store.set('$ws/commands/test_0', {'status': 'applied', 'test': true});
   }
 
+  /// Removes an entry from the list for good: its online data, its row and
+  /// its trial records, so the same PC and email may start a trial again.
+  /// For test entries and mistakes; the action is logged.
+  Future<int> removeEntry(String id) async {
+    final s = await _get(id);
+    final count = await _deleteWorkspace(s);
+    await _store.delete('subscriptions/${s.id}');
+    for (final key in ['trials/pc_${s.pcId}', 'trials/email_${s.email}']) {
+      if ((await _store.get(key))?['workspace'] == s.id) await _store.delete(key);
+    }
+    await _log('entry removed', s.id, '${s.showroom}: $count documents');
+    return count;
+  }
+
   Future<int> _deleteCloudCopy(Subscription s) async {
+    final count = await _deleteWorkspace(s);
+    await _store.set('subscriptions/${s.id}', s.copyWith(deletedAt: _today, deletedDocs: count).toDoc());
+    await _log('online copy deleted', s.id, '${s.showroom}: $count documents');
+    return count;
+  }
+
+  /// Deletes `workspaces/<id>` and everything in it; checks nothing is left.
+  Future<int> _deleteWorkspace(Subscription s) async {
     if (!_workspaceId.hasMatch(s.id)) throw StateError('Refusing to delete an odd workspace id: ${s.id}');
     final ws = 'workspaces/${s.id}';
     var count = 0;
@@ -350,8 +372,6 @@ class SubscriptionRepository {
     if (left != 0 || await _store.get(ws) != null) {
       throw StateError('The delete of ${s.showroom} left $left documents. Run it again.');
     }
-    await _store.set('subscriptions/${s.id}', s.copyWith(deletedAt: _today, deletedDocs: count).toDoc());
-    await _log('online copy deleted', s.id, '${s.showroom}: $count documents');
     return count;
   }
 

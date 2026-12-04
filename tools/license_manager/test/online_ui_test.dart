@@ -130,6 +130,8 @@ void main() {
             .length,
         3,
       );
+      await tester.tap(find.byKey(const Key('showDeleted')));
+      await tester.pumpAndSettle();
       expect(
         inRow('Late Autos', find.text('Online copy deleted 05 Dec 2026')),
         findsOneWidget,
@@ -246,6 +248,41 @@ void main() {
       expect(store.docs['workspaces/${a.id}'], isNotNull);
     },
   );
+
+  testWidgets('deleted entries are hidden until "Show deleted" is ticked', (tester) async {
+    await tester.runAsync(() async {
+      await subs.startTrial(showroom: 'Late Autos', email: 'l@x.pk', pcId: 'P1', startedOn: DateTime.utc(2026, 11, 1));
+      await subs.startTrial(showroom: 'New Autos', email: 'n@x.pk', pcId: 'P2');
+    });
+    await pumpOnline(tester); // the late one is deleted on open
+
+    expect(find.byKey(const Key('sub-Late Autos')), findsNothing);
+    expect(find.byKey(const Key('sub-New Autos')), findsOneWidget);
+    expect(find.text('Show deleted (1)'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('showDeleted')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('sub-Late Autos')), findsOneWidget);
+  });
+
+  testWidgets('Remove asks for the showroom name, then removes the entry for good', (tester) async {
+    final s = (await tester.runAsync(() => subs.startTrial(showroom: 'Test Fresh', email: 't@x.pk', pcId: 'P1')))!;
+    seed(s.id);
+    await pumpOnline(tester);
+
+    await tester.tap(inRow('Test Fresh', find.byKey(const Key('removeEntry'))));
+    await tester.pumpAndSettle();
+    final confirm = find.byKey(const Key('confirmRemove'));
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull, reason: 'name not typed yet');
+    await tester.enterText(find.byKey(const Key('removeName')), 'Test Fresh');
+    await tester.pumpAndSettle();
+    await tapAndWait(tester, confirm);
+
+    expect(find.byKey(const Key('sub-Test Fresh')), findsNothing);
+    expect(store.docs.keys.where((k) => k.contains(s.id) && !k.startsWith('billing_log')), isEmpty);
+    expect(store.docs['trials/pc_P1'], isNull);
+    expect(find.text('No online showrooms yet.'), findsOneWidget);
+  });
 }
 
 // Authored by: Moazzam Samoo

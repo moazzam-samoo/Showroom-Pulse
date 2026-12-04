@@ -161,7 +161,7 @@ The security rules give clients no write to any of these. The service account us
 **How the automatic delete runs.** Without a server or a paid Firebase plan, in two places:
 - **Every night on GitHub** (`.github/workflows/cloud-cleanup.yml`, 02:00 Pakistan time): `dart run bin/license_admin.dart cleanup` with the service account from the repository secret `FIREBASE_ADMIN_JSON`. Runs even when the developer's PC is off. A failed run sends GitHub's failure email. GitHub runs scheduled workflows only from the default branch, so the file must be on `main`; it checks out `feature/multi-branch-sync` until that is merged.
 - **In the License Manager:** when it opens, once a day while open, and on Refresh, with a note of what was deleted.
-- **By hand:** "Delete now" on an unpaid trial (asks first).
+- **By hand:** "Delete now" on an unpaid trial (asks first). Deleted entries are hidden until "Show deleted" is ticked; "Remove" (type the name) takes an entry out for good with its trial record, for test entries and mistakes.
 - A Firestore TTL policy is **not** used: it deletes one document at a time by a date field, so every record would need the field, and a payment would have to rewrite thousands of records. A scheduled Cloud Function (Blaze plan) is not needed.
 
 **Safety rules for the delete (tests first):**

@@ -274,8 +274,8 @@ cd packages/showroom_domain && dart test   # domain package (~48 tests, not run 
 cd packages/showroom_license && dart test  # license format and policy (~20)
 cd packages/showroom_sync && dart test     # sync client, authority, publish, in-memory store (~32)
 cd tools/sync_spike && dart test           # Firestore sync store and Auth admin offline (~11); SYNC_SPIKE_LIVE=1 adds live tests on a scratch area
-cd tools/license_admin && dart test        # license admin tool, showroom, plan and subscription repositories (~77)
-cd tools/license_manager && flutter test   # License Manager UI, including the Plans and Online tabs (~25)
+cd tools/license_admin && dart test        # license admin tool, showroom, plan and subscription repositories (~80)
+cd tools/license_manager && flutter test   # License Manager UI, including the Plans and Online tabs (~27)
 ```
 
 - `test/helpers/test_env.dart` → `TestEnv.create()` gives each test a temp root folder, a **real Isar DB** (it loads `libisar.dll` from the `isar_community_flutter_libs` package), `FileService` and `IsarService` registered in GetX, and mocked SharedPreferences. Fixtures: `addBike`, `addCustomer`, `addContract`. Always `tearDown(() => env.dispose())`.
