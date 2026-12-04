@@ -33,10 +33,17 @@ class MainScreen extends StatelessWidget {
           if (c.busy)
             const Padding(
               padding: EdgeInsets.only(right: 12),
-              child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+              child: SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
             ),
           IconButton(
-              tooltip: 'Refresh', onPressed: c.busy ? null : c.refresh, icon: const Icon(Icons.refresh)),
+            tooltip: 'Refresh',
+            onPressed: c.busy ? null : c.refresh,
+            icon: const Icon(Icons.refresh),
+          ),
           IconButton(
             tooltip: 'Settings',
             onPressed: () => showSettingsDialog(context, c, config),
@@ -47,7 +54,9 @@ class MainScreen extends StatelessWidget {
             key: const Key('newShowroom'),
             onPressed: () async {
               final s = await showShowroomForm(context, c);
-              if (s != null && context.mounted) _toast(context, '${s.name} created and published.');
+              if (s != null && context.mounted) {
+                _toast(context, '${s.name} created and published.');
+              }
             },
             icon: const Icon(Icons.add),
             label: const Text('New showroom'),
@@ -61,21 +70,32 @@ class MainScreen extends StatelessWidget {
           if (c.error != null)
             MaterialBanner(
               content: Text(c.error!),
-              actions: [TextButton(onPressed: c.refresh, child: const Text('Retry'))],
+              actions: [
+                TextButton(onPressed: c.refresh, child: const Text('Retry')),
+              ],
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Wrap(spacing: 12, runSpacing: 8, children: [
-              _Count('total', 'Total', c.showrooms.length, Colors.blueGrey),
-              for (final st in [
-                ShowroomStatus.active,
-                ShowroomStatus.expiringSoon,
-                ShowroomStatus.grace,
-                ShowroomStatus.readOnly,
-                ShowroomStatus.disabled
-              ])
-                _Count(st.name, statusLabel(st), counts[st] ?? 0, statusColor(st)),
-            ]),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                _Count('total', 'Total', c.showrooms.length, Colors.blueGrey),
+                for (final st in [
+                  ShowroomStatus.active,
+                  ShowroomStatus.expiringSoon,
+                  ShowroomStatus.grace,
+                  ShowroomStatus.readOnly,
+                  ShowroomStatus.disabled,
+                ])
+                  _Count(
+                    st.name,
+                    statusLabel(st),
+                    counts[st] ?? 0,
+                    statusColor(st),
+                  ),
+              ],
+            ),
           ),
           Expanded(
             child: Row(
@@ -85,7 +105,9 @@ class MainScreen extends StatelessWidget {
                 const VerticalDivider(width: 1),
                 Expanded(
                   child: c.selected == null
-                      ? const Center(child: Text('Select a showroom, or add a new one.'))
+                      ? const Center(
+                          child: Text('Select a showroom, or add a new one.'),
+                        )
                       : _DetailPanel(controller: c, showroom: c.selected!),
                 ),
               ],
@@ -106,18 +128,28 @@ class _Count extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        key: Key('count-$id'),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(10),
+    key: Key('count-$id'),
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.10),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '$value',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: color,
+          ),
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Text('$value', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
-          const SizedBox(width: 8),
-          Text(label),
-        ]),
-      );
+        const SizedBox(width: 8),
+        Text(label),
+      ],
+    ),
+  );
 }
 
 class _RulesBanner extends StatelessWidget {
@@ -126,24 +158,29 @@ class _RulesBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialBanner(
-        backgroundColor: const Color(0xFFFFF4E5),
-        leading: const Icon(Icons.warning_amber_rounded, color: Color(0xFFF59E0B)),
-        content: const Text(
-            'Client apps cannot read their licenses yet, so online renewal does not reach them. '
-            'Add the Firestore rule for "licenses" (Firestore → Rules), then Refresh. '
-            'Codes sent by WhatsApp still work.'),
-        actions: [
-          TextButton(
-            onPressed: () => Clipboard.setData(const ClipboardData(text: licensesRule)),
-            child: const Text('Copy rule'),
+    backgroundColor: const Color(0xFFFFF4E5),
+    leading: const Icon(Icons.warning_amber_rounded, color: Color(0xFFF59E0B)),
+    content: const Text(
+      'Client apps cannot read their licenses yet, so online renewal does not reach them. '
+      'Add the Firestore rule for "licenses" (Firestore → Rules), then Refresh. '
+      'Codes sent by WhatsApp still work.',
+    ),
+    actions: [
+      TextButton(
+        onPressed: () =>
+            Clipboard.setData(const ClipboardData(text: licensesRule)),
+        child: const Text('Copy rule'),
+      ),
+      TextButton(
+        onPressed: () => launchUrl(
+          Uri.parse(
+            'https://console.firebase.google.com/project/${controller.projectId}/firestore/rules',
           ),
-          TextButton(
-            onPressed: () => launchUrl(Uri.parse(
-                'https://console.firebase.google.com/project/${controller.projectId}/firestore/rules')),
-            child: const Text('Open Firebase rules'),
-          ),
-        ],
-      );
+        ),
+        child: const Text('Open Firebase rules'),
+      ),
+    ],
+  );
 }
 
 class _ListPanel extends StatelessWidget {
@@ -155,11 +192,11 @@ class _ListPanel extends StatelessWidget {
     final c = controller;
     final rows = c.visible;
     Widget filter(ShowroomFilter f, String label) => ChoiceChip(
-          key: Key('filter-${f.name}'),
-          label: Text(label),
-          selected: c.filter == f,
-          onSelected: (_) => c.setFilter(f),
-        );
+      key: Key('filter-${f.name}'),
+      label: Text(label),
+      selected: c.filter == f,
+      onSelected: (_) => c.setFilter(f),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -178,13 +215,17 @@ class _ListPanel extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Wrap(spacing: 6, runSpacing: 6, children: [
-            filter(ShowroomFilter.all, 'All'),
-            filter(ShowroomFilter.renewalDue, 'Renewal due'),
-            filter(ShowroomFilter.expired, 'Expired'),
-            filter(ShowroomFilter.active, 'Active'),
-            filter(ShowroomFilter.disabled, 'Disabled'),
-          ]),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              filter(ShowroomFilter.all, 'All'),
+              filter(ShowroomFilter.renewalDue, 'Renewal due'),
+              filter(ShowroomFilter.expired, 'Expired'),
+              filter(ShowroomFilter.active, 'Active'),
+              filter(ShowroomFilter.disabled, 'Disabled'),
+            ],
+          ),
         ),
         const SizedBox(height: 8),
         Expanded(
@@ -193,7 +234,10 @@ class _ListPanel extends StatelessWidget {
               if (rows.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(24),
-                  child: Text('No showrooms here.', textAlign: TextAlign.center),
+                  child: Text(
+                    'No showrooms here.',
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               for (final s in rows)
                 ListTile(
@@ -204,19 +248,26 @@ class _ListPanel extends StatelessWidget {
                     backgroundColor: statusColor(c.repo.statusOf(s)),
                   ),
                   title: Text(s.name),
-                  subtitle: Text([
-                    if (s.owner.isNotEmpty) s.owner,
-                    if (s.city.isNotEmpty) s.city,
-                    '${s.devices.length} PC${s.devices.length == 1 ? '' : 's'}',
-                    s.plan == LicensePlan.online ? 'Online' : 'Offline',
-                  ].join(' · ')),
+                  subtitle: Text(
+                    [
+                      if (s.owner.isNotEmpty) s.owner,
+                      if (s.city.isNotEmpty) s.city,
+                      '${s.devices.length} PC${s.devices.length == 1 ? '' : 's'}',
+                      s.plan == LicensePlan.online ? 'Online' : 'Offline',
+                    ].join(' · '),
+                  ),
                   trailing: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(formatDisplayDate(s.validUntil)),
-                      Text(daysText(c.repo, s),
-                          style: TextStyle(fontSize: 12, color: statusColor(c.repo.statusOf(s)))),
+                      Text(
+                        daysText(c.repo, s),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: statusColor(c.repo.statusOf(s)),
+                        ),
+                      ),
                     ],
                   ),
                   onTap: () => c.select(s.id),
@@ -236,39 +287,54 @@ class _LegacyPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        margin: const EdgeInsets.all(12),
-        color: const Color(0xFFF1F5F9),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Old PCs (${controller.legacy.length})',
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
-              const Text(
-                  'Activated with the old system (allowed_devices) and not in any showroom yet. '
-                  'Move each one into a showroom to give it a signed license.',
-                  style: TextStyle(fontSize: 12)),
-              const SizedBox(height: 8),
-              for (final d in controller.legacy)
-                Row(
-                  key: Key('legacy-${d.id}'),
-                  children: [
-                    Icon(d.active ? Icons.check_circle_outline : Icons.block,
-                        size: 16, color: d.active ? Colors.green : Colors.grey),
-                    const SizedBox(width: 8),
-                    Expanded(child: SelectableText(d.id, style: const TextStyle(fontFamily: 'Consolas'))),
-                    TextButton(
-                      key: Key('move-${d.id}'),
-                      onPressed: () => showShowroomForm(context, controller, prefillDevices: [d.id]),
-                      child: const Text('Move'),
-                    ),
-                  ],
-                ),
-            ],
+    margin: const EdgeInsets.all(12),
+    color: const Color(0xFFF1F5F9),
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Old PCs (${controller.legacy.length})',
+            style: const TextStyle(fontWeight: FontWeight.bold),
           ),
-        ),
-      );
+          const Text(
+            'Activated with the old system (allowed_devices) and not in any showroom yet. '
+            'Move each one into a showroom to give it a signed license.',
+            style: TextStyle(fontSize: 12),
+          ),
+          const SizedBox(height: 8),
+          for (final d in controller.legacy)
+            Row(
+              key: Key('legacy-${d.id}'),
+              children: [
+                Icon(
+                  d.active ? Icons.check_circle_outline : Icons.block,
+                  size: 16,
+                  color: d.active ? Colors.green : Colors.grey,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SelectableText(
+                    d.id,
+                    style: const TextStyle(fontFamily: 'Consolas'),
+                  ),
+                ),
+                TextButton(
+                  key: Key('move-${d.id}'),
+                  onPressed: () => showShowroomForm(
+                    context,
+                    controller,
+                    prefillDevices: [d.id],
+                  ),
+                  child: const Text('Move'),
+                ),
+              ],
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _DetailPanel extends StatelessWidget {
@@ -300,19 +366,30 @@ class _DetailPanel extends StatelessWidget {
         title: Text('Disable ${showroom.name}?'),
         content: SizedBox(
           width: 460,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
                 'Its PCs turn read-only at their next online check (data stays viewable and '
                 'exportable). A PC that stays offline keeps its current license until it expires. '
-                'Renew later to enable it again.'),
-            const SizedBox(height: 12),
-            TextField(
+                'Renew later to enable it again.',
+              ),
+              const SizedBox(height: 12),
+              TextField(
                 controller: note,
-                decoration: const InputDecoration(labelText: 'Reason', border: OutlineInputBorder())),
-          ]),
+                decoration: const InputDecoration(
+                  labelText: 'Reason',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             key: const Key('d-confirm'),
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
@@ -327,86 +404,130 @@ class _DetailPanel extends StatelessWidget {
     if (ok == true) await controller.disable(showroom.id, note: reason);
   }
 
+  Future<void> _delete(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => _DeleteDialog(showroom: showroom),
+    );
+    if (ok != true) return;
+    await controller.delete(showroom.id);
+    if (context.mounted) _toast(context, '${showroom.name} deleted.');
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = controller;
     final s = showroom;
     final status = c.repo.statusOf(s);
     Widget info(String label, String value) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 140, child: Text(label, style: const TextStyle(color: Colors.black54))),
-            Expanded(child: SelectableText(value.isEmpty ? '-' : value)),
-          ]),
-        );
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 140,
+            child: Text(label, style: const TextStyle(color: Colors.black54)),
+          ),
+          Expanded(child: SelectableText(value.isEmpty ? '-' : value)),
+        ],
+      ),
+    );
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Row(children: [
-          Expanded(
-            child: Text(s.name,
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                s.name,
                 key: const Key('detail-name'),
-                style: Theme.of(context).textTheme.headlineSmall),
-          ),
-          KeyedSubtree(key: const Key('detail-status'), child: StatusChip(status)),
-        ]),
-        const SizedBox(height: 4),
-        Text('${formatDisplayDate(s.validUntil)} · ${daysText(c.repo, s)}',
-            style: TextStyle(color: statusColor(status))),
-        const SizedBox(height: 16),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          FilledButton.icon(
-            key: const Key('renew'),
-            onPressed: () async {
-              final r = await showRenewDialog(context, c, s);
-              if (r != null && context.mounted) {
-                _toast(context, 'License published until ${formatDisplayDate(r.validUntil)}.');
-              }
-            },
-            icon: const Icon(Icons.autorenew),
-            label: const Text('Renew'),
-          ),
-          OutlinedButton.icon(
-            key: const Key('edit'),
-            onPressed: () => showShowroomForm(context, c, existing: s),
-            icon: const Icon(Icons.edit_outlined),
-            label: const Text('Edit'),
-          ),
-          OutlinedButton.icon(
-            key: const Key('copyCode'),
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: s.lastToken));
-              if (context.mounted) _toast(context, 'License code copied.');
-            },
-            icon: const Icon(Icons.copy),
-            label: const Text('Copy code'),
-          ),
-          OutlinedButton.icon(
-            key: const Key('whatsapp'),
-            onPressed: whatsAppUrl(s) == null ? null : () => launchUrl(whatsAppUrl(s)!),
-            icon: const Icon(Icons.chat_outlined),
-            label: const Text('Send on WhatsApp'),
-          ),
-          OutlinedButton.icon(
-            key: const Key('saveLic'),
-            onPressed: () => _saveLic(context),
-            icon: const Icon(Icons.save_alt),
-            label: const Text('Save .lic file'),
-          ),
-          if (!s.disabled)
-            TextButton.icon(
-              key: const Key('disable'),
-              onPressed: () => _disable(context),
-              style: TextButton.styleFrom(foregroundColor: Colors.red),
-              icon: const Icon(Icons.block),
-              label: const Text('Disable'),
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
             ),
-        ]),
+            KeyedSubtree(
+              key: const Key('detail-status'),
+              child: StatusChip(status),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '${formatDisplayDate(s.validUntil)} · ${daysText(c.repo, s)}',
+          style: TextStyle(color: statusColor(status)),
+        ),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              key: const Key('renew'),
+              onPressed: () async {
+                final r = await showRenewDialog(context, c, s);
+                if (r != null && context.mounted) {
+                  _toast(
+                    context,
+                    'License published until ${formatDisplayDate(r.validUntil)}.',
+                  );
+                }
+              },
+              icon: const Icon(Icons.autorenew),
+              label: const Text('Renew'),
+            ),
+            OutlinedButton.icon(
+              key: const Key('edit'),
+              onPressed: () => showShowroomForm(context, c, existing: s),
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Edit'),
+            ),
+            OutlinedButton.icon(
+              key: const Key('copyCode'),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: s.lastToken));
+                if (context.mounted) _toast(context, 'License code copied.');
+              },
+              icon: const Icon(Icons.copy),
+              label: const Text('Copy code'),
+            ),
+            OutlinedButton.icon(
+              key: const Key('whatsapp'),
+              onPressed: whatsAppUrl(s) == null
+                  ? null
+                  : () => launchUrl(whatsAppUrl(s)!),
+              icon: const Icon(Icons.chat_outlined),
+              label: const Text('Send on WhatsApp'),
+            ),
+            OutlinedButton.icon(
+              key: const Key('saveLic'),
+              onPressed: () => _saveLic(context),
+              icon: const Icon(Icons.save_alt),
+              label: const Text('Save .lic file'),
+            ),
+            TextButton.icon(
+              key: const Key('delete'),
+              onPressed: () => _delete(context),
+              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('Delete'),
+            ),
+            if (!s.disabled)
+              TextButton.icon(
+                key: const Key('disable'),
+                onPressed: () => _disable(context),
+                style: TextButton.styleFrom(foregroundColor: Colors.red),
+                icon: const Icon(Icons.block),
+                label: const Text('Disable'),
+              ),
+          ],
+        ),
         const SizedBox(height: 24),
         info('Owner', s.owner),
         info('Phone', s.phone),
         info('City', s.city),
-        info('Plan', '${s.plan == LicensePlan.online ? 'Online' : 'Offline'} · ${s.branches} branch${s.branches == 1 ? '' : 'es'}'),
+        info(
+          'Plan',
+          '${s.plan == LicensePlan.online ? 'Online' : 'Offline'} · ${s.branches} branch${s.branches == 1 ? '' : 'es'}',
+        ),
         info('Extra features', s.features.join(', ')),
         info('License ID', s.licenseId),
         info('Valid until', formatDisplayDate(s.validUntil)),
@@ -425,27 +546,106 @@ class _DetailPanel extends StatelessWidget {
           },
           defaultVerticalAlignment: TableCellVerticalAlignment.middle,
           children: [
-            const TableRow(children: [
-              Text('Date', style: TextStyle(fontWeight: FontWeight.bold)),
-              Text('Action', style: TextStyle(fontWeight: FontWeight.bold)),
-              Text('Valid until', style: TextStyle(fontWeight: FontWeight.bold)),
-              Text('Payment', style: TextStyle(fontWeight: FontWeight.bold)),
-              Text('Note', style: TextStyle(fontWeight: FontWeight.bold)),
-            ]),
+            const TableRow(
+              children: [
+                Text('Date', style: TextStyle(fontWeight: FontWeight.bold)),
+                Text('Action', style: TextStyle(fontWeight: FontWeight.bold)),
+                Text(
+                  'Valid until',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                Text('Payment', style: TextStyle(fontWeight: FontWeight.bold)),
+                Text('Note', style: TextStyle(fontWeight: FontWeight.bold)),
+              ],
+            ),
             for (final h in c.history)
-              TableRow(children: [
-                Padding(
+              TableRow(
+                children: [
+                  Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Text(formatDisplayDate(h.at.toLocal()))),
-                Text(actionLabel(h.action)),
-                Text(h.validUntil == null ? '-' : formatDisplayDate(h.validUntil!)),
-                Text(h.amount == 0 ? '-' : formatRs(h.amount)),
-                Text(h.note.isEmpty ? '-' : h.note),
-              ]),
+                    child: Text(formatDisplayDate(h.at.toLocal())),
+                  ),
+                  Text(actionLabel(h.action)),
+                  Text(
+                    h.validUntil == null
+                        ? '-'
+                        : formatDisplayDate(h.validUntil!),
+                  ),
+                  Text(h.amount == 0 ? '-' : formatRs(h.amount)),
+                  Text(h.note.isEmpty ? '-' : h.note),
+                ],
+              ),
           ],
         ),
       ],
     );
   }
 }
+
+class _DeleteDialog extends StatefulWidget {
+  const _DeleteDialog({required this.showroom});
+  final Showroom showroom;
+
+  @override
+  State<_DeleteDialog> createState() => _DeleteDialogState();
+}
+
+class _DeleteDialogState extends State<_DeleteDialog> {
+  final name = TextEditingController();
+
+  @override
+  void dispose() {
+    name.dispose();
+    super.dispose();
+  }
+
+  bool get _matches =>
+      name.text.trim().toLowerCase() ==
+      widget.showroom.name.trim().toLowerCase();
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Delete ${widget.showroom.name}?'),
+    content: SizedBox(
+      width: 480,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'This removes the showroom, its history and the online licenses of its PCs. '
+            'It cannot be undone.\n\n'
+            'A PC keeps the license it already has until that expires. To stop a paying '
+            'client sooner, use Disable instead.',
+          ),
+          const SizedBox(height: 12),
+          Text('Type "${widget.showroom.name}" to confirm:'),
+          const SizedBox(height: 6),
+          TextField(
+            key: const Key('del-name'),
+            controller: name,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context, false),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const Key('del-confirm'),
+        style: FilledButton.styleFrom(backgroundColor: Colors.red),
+        onPressed: _matches ? () => Navigator.pop(context, true) : null,
+        child: const Text('Delete'),
+      ),
+    ],
+  );
+}
+
 // Authored by: Moazzam Samoo

@@ -427,6 +427,21 @@ class ShowroomRepository {
     return updated;
   }
 
+  /// Removes the showroom, its history and the online licenses of its PCs.
+  /// A PC keeps the license it already stored until that expires; use
+  /// [disable] first to end it sooner. Old PCs from `allowed_devices` show
+  /// up again in [legacyDevices].
+  Future<void> delete(String id) async {
+    final s = await _require(id);
+    for (final device in s.devices) {
+      await _store.delete('licenses/$device');
+    }
+    for (final h in await _store.list('showrooms/$id/history')) {
+      await _store.delete('showrooms/$id/history/${h.id}');
+    }
+    await _store.delete('showrooms/$id');
+  }
+
   Future<Showroom> _require(String id) async =>
       await get(id) ?? (throw ArgumentError('Showroom $id not found.'));
 

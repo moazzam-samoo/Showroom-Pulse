@@ -203,5 +203,29 @@ void main() {
       expect(url.queryParameters['text'], msg);
     });
   });
+  group('delete', () {
+    test('removes the showroom, its history and its online licenses only',
+        () async {
+      final s = await repo.create(input(devices: ['PC-1', 'PC-2']), period: '+12m');
+      final other = await repo.create(input(name: 'Other', devices: ['PC-3']), period: '+12m');
+      await repo.renew(s.id, period: '+1m');
+      await store.set('allowed_devices/PC-1', {'active': true});
+
+      await repo.delete(s.id);
+
+      expect(await repo.get(s.id), isNull);
+      expect(await repo.history(s.id), isEmpty);
+      expect(store.docs.containsKey('licenses/PC-1'), isFalse);
+      expect(store.docs.containsKey('licenses/PC-2'), isFalse);
+      expect(store.docs.containsKey('licenses/PC-3'), isTrue);
+      expect((await repo.list()).map((e) => e.id), [other.id]);
+      expect((await repo.legacyDevices()).map((d) => d.id), ['PC-1'],
+          reason: 'an old PC shows up again to be moved');
+    });
+
+    test('a missing showroom is reported', () async {
+      expect(() => repo.delete('nope'), throwsArgumentError);
+    });
+  });
 }
 // Authored by: Moazzam Samoo

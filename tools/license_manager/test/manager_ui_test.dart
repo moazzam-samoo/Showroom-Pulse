@@ -191,5 +191,25 @@ void main() {
     final token = store.docs['licenses/PC-Z']!['token'] as String;
     expect(LicenseToken.verify(token, keys.publicKey).validUntil, DateTime.utc(2027, 12, 4));
   });
+  testWidgets('delete needs the showroom name typed, then removes everything',
+      (tester) async {
+    await tester.runAsync(() => repo.create(input('Far Motors', 'PC-A'), period: '+12m'));
+    await pumpApp(tester);
+    await tester.tap(find.text('Far Motors').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('delete')));
+    await tester.pumpAndSettle();
+
+    final confirm = find.byKey(const Key('del-confirm'));
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull,
+        reason: 'disabled until the name is typed');
+    await tester.enterText(find.byKey(const Key('del-name')), 'far motors');
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+    await tapAndWait(tester, confirm);
+
+    expect(find.text('Far Motors'), findsNothing);
+    expect(store.docs.keys.where((k) => k.contains('PC-A') || k.startsWith('showrooms/')), isEmpty);
+  });
 }
 // Authored by: Moazzam Samoo

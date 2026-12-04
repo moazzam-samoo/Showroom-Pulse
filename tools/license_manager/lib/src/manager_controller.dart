@@ -13,7 +13,7 @@ enum ShowroomFilter { all, renewalDue, expired, active, disabled }
 /// State and actions of the License Manager.
 class ManagerController extends ChangeNotifier {
   ManagerController({ShowroomRepository? repository, this.publicKey = ''})
-      : _repo = repository;
+    : _repo = repository;
 
   ShowroomRepository? _repo;
   http.Client? _client;
@@ -47,14 +47,20 @@ class ManagerController extends ChangeNotifier {
       final okFilter = switch (filter) {
         ShowroomFilter.all => true,
         ShowroomFilter.renewalDue => st == ShowroomStatus.expiringSoon,
-        ShowroomFilter.expired => st == ShowroomStatus.grace || st == ShowroomStatus.readOnly,
+        ShowroomFilter.expired =>
+          st == ShowroomStatus.grace || st == ShowroomStatus.readOnly,
         ShowroomFilter.active => st == ShowroomStatus.active,
         ShowroomFilter.disabled => st == ShowroomStatus.disabled,
       };
       if (!okFilter) return false;
       if (q.isEmpty) return true;
-      return [s.name, s.owner, s.phone, s.city, ...s.devices]
-          .any((f) => f.toLowerCase().contains(q));
+      return [
+        s.name,
+        s.owner,
+        s.phone,
+        s.city,
+        ...s.devices,
+      ].any((f) => f.toLowerCase().contains(q));
     }).toList();
   }
 
@@ -67,7 +73,9 @@ class ManagerController extends ChangeNotifier {
       }
       final saFile = File(config.serviceAccountPath);
       if (!saFile.existsSync()) {
-        throw StateError('Service account file not found at ${config.serviceAccountPath}.');
+        throw StateError(
+          'Service account file not found at ${config.serviceAccountPath}.',
+        );
       }
       final privateKey = keyFile.readAsStringSync().trim();
       publicKey = LicenseKeys.fromPrivateKey(privateKey).publicKey;
@@ -78,7 +86,11 @@ class ManagerController extends ChangeNotifier {
       _repo = ShowroomRepository(fs.store, privateKey: privateKey);
       final plain = http.Client();
       try {
-        rulesOk = await clientCanReadLicenses(plain, projectId: projectId, apiKey: config.apiKey);
+        rulesOk = await clientCanReadLicenses(
+          plain,
+          projectId: projectId,
+          apiKey: config.apiKey,
+        );
       } catch (_) {
         rulesOk = null;
       } finally {
@@ -98,9 +110,9 @@ class ManagerController extends ChangeNotifier {
   }
 
   Future<void> select(String? id) => _run(() async {
-        selectedId = id;
-        history = id == null ? [] : await repo.history(id);
-      });
+    selectedId = id;
+    history = id == null ? [] : await repo.history(id);
+  });
 
   void setSearch(String v) {
     search = v;
@@ -112,11 +124,21 @@ class ManagerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<Showroom> create(ShowroomInput input,
-          {required String period, int amount = 0, String note = ''}) =>
-      _mutate(() => repo.create(input, period: period, amount: amount, note: note));
+  Future<Showroom> create(
+    ShowroomInput input, {
+    required String period,
+    int amount = 0,
+    String note = '',
+  }) => _mutate(
+    () => repo.create(input, period: period, amount: amount, note: note),
+  );
 
-  Future<Showroom> renew(String id, {required String period, int amount = 0, String note = ''}) =>
+  Future<Showroom> renew(
+    String id, {
+    required String period,
+    int amount = 0,
+    String note = '',
+  }) =>
       _mutate(() => repo.renew(id, period: period, amount: amount, note: note));
 
   Future<Showroom> update(String id, ShowroomInput input) =>
@@ -124,6 +146,19 @@ class ManagerController extends ChangeNotifier {
 
   Future<Showroom> disable(String id, {String note = ''}) =>
       _mutate(() => repo.disable(id, note: note));
+
+  Future<void> delete(String id) async {
+    busy = true;
+    notifyListeners();
+    try {
+      await repo.delete(id);
+      if (selectedId == id) selectedId = null;
+      await _reload();
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
 
   /// Runs a change; errors go to the caller (the dialog shows them), not to
   /// the screen-wide [error].
@@ -141,7 +176,10 @@ class ManagerController extends ChangeNotifier {
     }
   }
 
-  Future<void> _run(Future<void> Function() body, {bool rethrowError = true}) async {
+  Future<void> _run(
+    Future<void> Function() body, {
+    bool rethrowError = true,
+  }) async {
     busy = true;
     error = null;
     notifyListeners();
@@ -162,4 +200,5 @@ class ManagerController extends ChangeNotifier {
     super.dispose();
   }
 }
+
 // Authored by: Moazzam Samoo

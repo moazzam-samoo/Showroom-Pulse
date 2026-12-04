@@ -2,7 +2,7 @@
 
 Date: 2026-12-04. Branch: `feature/multi-branch-sync`. Builds on [spike-s4-signed-license.md](spike-s4-signed-license.md).
 
-A Windows app for the developer only. It is never shipped to clients. Use it to see every client showroom, know whose renewal is due, and create, renew, edit or disable licenses with one click.
+A Windows app for the developer only. It is never shipped to clients. Use it to see every client showroom, know whose renewal is due, and create, renew, edit, disable or delete licenses with one click.
 
 ## Where things are
 
@@ -42,7 +42,7 @@ match /licenses/{deviceId} {
   - name and status;
   - **Renew** (+1 month / +6 months / +1 year / pick a date, payment and note, with a preview of the new end date);
   - **Edit** (PCs, plan, branches, features, contact);
-  - **Copy code**, **Send on WhatsApp** (a ready Roman Urdu message with the code), **Save .lic file**, **Disable**;
+  - **Copy code**, **Send on WhatsApp** (a ready Roman Urdu message with the code), **Save .lic file**, **Disable**, **Delete** (you must type the showroom name first);
   - the details and the full history with payments.
 - **Settings:** project, key paths, public key (must match the app's `license_public_key.dart`), rule status and **Copy rule**.
 
@@ -54,13 +54,14 @@ match /licenses/{deviceId} {
   - **today** once it is read-only or disabled.
 - **Edit** re-issues the license with the same id and end date. A removed PC's `licenses/<id>` is deleted, but it keeps its stored license until that expires.
 - **Disable** publishes a license already past its grace period. The client turns read-only at its next online check, and its data stays viewable. Renew to enable it again.
+- **Delete** removes the showroom, its history and the `licenses/<PC id>` of its PCs. It cannot be undone. A PC keeps its stored license until it expires, so use **Disable** to stop a client. An old PC that is still in `allowed_devices` shows up under Old PCs again.
 - **Every action is published at once:** online clients receive it at app start, every 6 hours, or with "Check online now". Offline clients need the code or the `.lic` file.
 
 ## Checks
 
 - Tests:
-  - `tools/license_admin`: 37 (`dart test`): the REST client against a mock HTTP server, the repository (create, renewal dates, edits, disable, old PCs, WhatsApp);
-  - `tools/license_manager`: 9 widget tests (counts and urgency order, search, filter, create, duplicate PC, renew preview, copy code, disable, move old PC, edit).
+  - `tools/license_admin`: 39 (`dart test`): the REST client against a mock HTTP server, the repository (create, renewal dates, edits, disable, delete, old PCs, WhatsApp);
+  - `tools/license_manager`: 10 widget tests (counts and urgency order, search, filter, create, duplicate PC, renew preview, copy code, disable, move old PC, edit, delete).
 - Against the real Firebase project on 2026-12-04, run with `dart run bin/license_admin.dart doctor --write-test`:
   - connection OK, 4 old PCs in `allowed_devices`;
   - set, get, add, list and delete worked on a scratch collection (`license_manager_selftest`, removed afterwards);
