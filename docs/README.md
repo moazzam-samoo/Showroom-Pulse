@@ -18,6 +18,7 @@ The app's code is in `lib/` and its tests are in `test/`. Start with [`../README
 - [BUG_REPORT.md](audit/BUG_REPORT.md): full code audit (56 bugs), how each was fixed, and the commit for each fix
 - [MANUAL_TEST_2026-12-03.md](audit/MANUAL_TEST_2026-12-03.md): manual test of the whole app from a fresh install (steps 1–4 done) and the bugs found (M1–M4)
 - [MANUAL_TEST_2026-12-04_LICENSE.md](audit/MANUAL_TEST_2026-12-04_LICENSE.md): manual test of signed licenses and the License Manager, findings L1–L7
+- [MANUAL_TEST_2026-12-04_SYNC_KEYS.md](audit/MANUAL_TEST_2026-12-04_SYNC_KEYS.md): manual test of sync keys (R0.2) through backup, restore and checkpoint; how to run the publisher tests
 
 **architecture/**
 - [SOFTWARE_ANALYSIS.md](architecture/SOFTWARE_ANALYSIS.md): complete software analysis (tech stack, modules, data flow)

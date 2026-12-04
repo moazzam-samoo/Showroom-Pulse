@@ -309,7 +309,7 @@ Each phase lists its scope, tasks, tests and exit criteria. Work inside a phase 
 | A2 | Owner decisions D1–D8 (§16) | Recorded in this file |
 | A3 | **Spike S1:** Android build of the current app with Isar 3.1 and with the `isar_community` fork; check 16 KB page alignment (`zipalign -c -P 16 -v 4`, APK Analyzer) on an Android 15+ emulator | **Done 2026-12-04: go with `isar_community` 3.4.1.** See [spike-s1-android-16kb.md](spike-s1-android-16kb.md) |
 | A4 | **Spike S2:** extract `InstallmentCalculator`, `InstallmentSchedule`, `SalesTaxService.quote`, pool split into `packages/showroom_domain` without Flutter/GetX/Isar imports; existing tests stay green | **Done 2026-12-04:** package created on `feature/multi-branch-sync`, schema unchanged, all tests green; R0 estimate 5–8 days. See [spike-s2-domain-package.md](spike-s2-domain-package.md) |
-| A5 | **Spike S3:** end-to-end prototype: one command (`RecordPayment`) from one device through Firestore to another, with idempotent retry and a pull (changed from Cloud Run + Postgres after D1) | Latency and cost numbers. **In progress:** [spike-s3-sync.md](spike-s3-sync.md) |
+| A5 | **Spike S3:** end-to-end prototype: one command (`RecordPayment`) from one device through Firestore to another, with idempotent retry and a pull (changed from Cloud Run + Postgres after D1) | Latency and cost numbers. **✅ Done 2026-12-04:** Firestore sync proven (payment end to end in about 2.5 s, cost about free for 8 showrooms), Firebase Auth email/password works on Windows, rules drafted. See [spike-s3-sync.md](spike-s3-sync.md). |
 | A6 | **Spike S4:** Ed25519 license file signing tool and offline verification in the app | **Done 2026-12-04:** signed licenses, online auto-renew, renewal code, 15-day warning + 15-day grace + read-only. See [spike-s4-signed-license.md](spike-s4-signed-license.md) |
 | A7 | Start the long lead-time items: Google Play **organization** developer account (needs a D-U-N-S number, which takes weeks), Apple developer account, company registration documents, privacy policy draft | Accounts ready before R1 |
 | A8 | Legal and store check: Google Play rules for apps in Pakistan that record installment sales, the Financial features declaration, account deletion, and Data safety | Written answers; store copy rules confirmed |
@@ -319,6 +319,23 @@ Each phase lists its scope, tasks, tests and exit criteria. Work inside a phase 
 **Exit:** the offline release is clean, spikes S1–S4 are answered, D1–D4 are decided, and the developer accounts exist or are in progress.
 
 ### First public release = R1 only (owner decision, 2026-12-04)
+
+**Progress (2026-12-04):** ✅ done · 🟡 started · ⬜ to do
+
+| # | Step | Status |
+|---|---|---|
+| 1 | Sync design proven on Firestore (spike S3), Firebase Auth on Windows | ✅ |
+| 2 | R0.2: `uid` + `branchId` on every synced record, repair of old data, backups | ✅ |
+| 3 | Publisher core on the PC (`CloudRecords`, `Publisher`, `SyncStore.publish`) | ✅ |
+| 4 | Owner decisions: Cloud plans and prices; path for Lifetime customers | ⬜ waiting for the owner |
+| 5 | Firestore adapter in the app (Firebase Auth sign-in, publish on change and reconnect), sync status | ⬜ |
+| 6 | License Manager: workspace, owner login and claims after payment | ⬜ (`AuthAdmin` ready) |
+| 7 | Go Online wizard (account, plan, payment, first upload with totals check) | ⬜ |
+| 8 | Security rules tested on a test workspace, then published by the owner | 🟡 drafted |
+| 9 | Mobile app (sign-in, app lock, Demo, Home, Alerts, Reports, 4 read-only lists, Settings, Privacy, local EMI reminders) | ⬜ |
+| 10 | Full manual test of both apps | ⬜ (owner postponed it to the end) |
+| 11 | Play Store: privacy policy, deletion page, Data safety, declarations, closed test 12 × 14 days, production | ⬜ |
+
 
 The first release that goes to the Play Store is **R1 for a single branch**: the Windows PC goes online, and the owner's phone reads the data. Everything else (R0 items not listed here, R2, R3, R4, R5) comes in later updates.
 
@@ -344,17 +361,17 @@ Goal: make the data and code sync-ready without changing what the user sees. Shi
 
 | # | Task |
 |---|---|
-| R0.1 | Extend `packages/showroom_domain` (started in S2: calculator, schedule, pools, tax): money type (`Paisa`), tax, installment calculator and schedule, pool allocation, command types and handlers for the existing actions (create sale, reverse sale, record payment, discount, admin complete, add expense, edit expense, delete expense, capital in/out, add bike, purchase batch, edit batch). Services in the app call these handlers |
-| R0.2 | Add `uid`, `branchId` (= the main branch uid), `createdBy`, `deviceId`, `createdAt`, `updatedAt` to every collection. Migration fills existing rows once (idempotent, flag in prefs, checkpoint before) |
-| R0.3 | Money to integer paisa: add `…Paisa` fields, migrate, switch every read and write, keep the old double fields one release for rollback, then remove them in R1. Backup format version 3 carries both |
-| R0.4 | `AuditEntry` written by every command handler, including before/after snapshots for deletes and price changes. Audit Log screen (owner, read-only) |
-| R0.5 | `Command` outbox table written in the same transaction as each command (status `local` in the Lifetime edition, so nothing is sent) |
-| R0.6 | Platform adapters for window, tray, single instance, notifications and device id. The app compiles for Android with stubs |
-| R0.7 | Move the 21 controller dialogs into views. Controllers return results or errors; views show them |
-| R0.8 | Signed license file (S4) alongside the current Firestore check |
-| R0.9 | Move `main` to `isar_community` (S1 result; the change is on branch `spike/android-16kb`) |
-| R0.10 | Encrypted backup export (password or key file) with import of old unencrypted backups |
-| R0.11 | Store the Firestore/old-license fallback plan and a rollback path for every migration |
+| R0.1 | Extend `packages/showroom_domain` (started in S2: calculator, schedule, pools, tax): money type (`Paisa`), tax, installment calculator and schedule, pool allocation, command types and handlers for the existing actions (create sale, reverse sale, record payment, discount, admin complete, add expense, edit expense, delete expense, capital in/out, add bike, purchase batch, edit batch). Services in the app call these handlers — ⏭ later (not needed for the first release; started in S2) |
+| R0.2 | Add `uid`, `branchId` (= the main branch uid), `createdBy`, `deviceId`, `createdAt`, `updatedAt` to every collection. Migration fills existing rows once (idempotent, flag in prefs, checkpoint before) — **✅ slim version done 2026-12-04:** `uid` + `branchId` on 14 collections, startup repair, backups. `createdBy`/`deviceId`/`createdAt`/`updatedAt` later with R0.1/R0.5 |
+| R0.3 | Money to integer paisa: add `…Paisa` fields, migrate, switch every read and write, keep the old double fields one release for rollback, then remove them in R1. Backup format version 3 carries both — ⏭ later; the cloud already gets paisa from the publisher |
+| R0.4 | `AuditEntry` written by every command handler, including before/after snapshots for deletes and price changes. Audit Log screen (owner, read-only) — ⏭ later |
+| R0.5 | `Command` outbox table written in the same transaction as each command (status `local` in the Lifetime edition, so nothing is sent) — ⏭ later |
+| R0.6 | Platform adapters for window, tray, single instance, notifications and device id. The app compiles for Android with stubs — ⏭ later (the phone app is a separate project) |
+| R0.7 | Move the 21 controller dialogs into views. Controllers return results or errors; views show them — ⏭ later |
+| R0.8 | Signed license file (S4) alongside the current Firestore check — **✅ Done 2026-12-04** (spike S4, License Manager) |
+| R0.9 | Move `main` to `isar_community` (S1 result; the change is on branch `spike/android-16kb`) — **✅ Done 2026-12-04** (on `feature/multi-branch-sync`) |
+| R0.10 | Encrypted backup export (password or key file) with import of old unencrypted backups — ⏭ later |
+| R0.11 | Store the Firestore/old-license fallback plan and a rollback path for every migration — ⏭ later |
 
 Tests:
 - Migration tests on copies of real anonymised databases: totals in paisa equal the old doubles rounded to the paisa for every contract, pool, sale and expense; uids unique; running twice changes nothing.
@@ -369,17 +386,17 @@ Tests:
 
 | # | Task |
 |---|---|
-| R1.1 | Backend on Firestore (D1, [spike-s3-sync.md](spike-s3-sync.md)): workspace layout (commands, records, `changeSeq`), security rules, Firebase Auth email/password with workspace/branch/role claims set by the License Manager, entitlements |
-| R1.2 | Branch-authority command handlers from `showroom_domain`, run on the branch PC inside an Isar transaction; invariant checks I1–I7; idempotency by command uid (`packages/showroom_sync`) |
-| R1.3 | Sync client: push worker with backoff, pull with paging, rebase, Needs Attention list, Sync Center (Windows) |
-| R1.4 | Attachments queue and signed URLs |
-| R1.5 | Go Online wizard (W1–W4): account (email and password, email verification), plan, manual payment verification through an **admin console** (internal web tool for the company), backup, upload, before/after reconciliation, approve, connected |
-| R1.6 | Owner phone joins by signing in (email/password) or a typed 6-digit pairing code (10 min); staff PIN on the PC (single owner in R1) |
-| R1.7 | Mobile app R1: screens 01–16, owner Home, Reports, Alerts, **read-only Stock, Installments, Customers and Investment** (screens 19–20, 27–28, 30–31, 44 without actions), Demo mode, app lock, push notifications for due EMIs and alerts |
-| R1.8 | Subscription states (active, grace, expired), banners, local-only posting after expiry, export |
-| R1.9 | Turn off Cloud: download everything, convert to a local workspace, schedule cloud deletion |
-| R1.10 | Monitoring, nightly invariant job, daily database snapshots, cost alerts |
-| R1.11 | Play Store internal testing → closed testing (12+ testers for 14 days if the account is personal) → production |
+| R1.1 | Backend on Firestore (D1, [spike-s3-sync.md](spike-s3-sync.md)): workspace layout (commands, records, `changeSeq`), security rules, Firebase Auth email/password with workspace/branch/role claims set by the License Manager, entitlements — **🟡 started:** layout and publish proven on real Firestore, Auth tested, rules drafted (not published) |
+| R1.2 | Branch-authority command handlers from `showroom_domain`, run on the branch PC inside an Isar transaction; invariant checks I1–I7; idempotency by command uid (`packages/showroom_sync`) — ⏭ later (R1 phone is read-only, the PC publishes directly) |
+| R1.3 | Sync client: push worker with backoff, pull with paging, rebase, Needs Attention list, Sync Center (Windows) — **🟡 PC side core done:** `CloudRecords` + `Publisher`; Firestore adapter, trigger and UI still to do. Pull and Needs Attention later |
+| R1.4 | Attachments queue and signed URLs — ⏭ later (no photos in the cloud in the first release) |
+| R1.5 | Go Online wizard (W1–W4): account (email and password, email verification), plan, manual payment verification through an **admin console** (internal web tool for the company), backup, upload, before/after reconciliation, approve, connected — ⬜ next, after the owner decides plans and the Lifetime upgrade path |
+| R1.6 | Owner phone joins by signing in (email/password) or a typed 6-digit pairing code (10 min); staff PIN on the PC (single owner in R1) — ⬜ to do |
+| R1.7 | Mobile app R1: screens 01–16, owner Home, Reports, Alerts, **read-only Stock, Installments, Customers and Investment** (screens 19–20, 27–28, 30–31, 44 without actions), Demo mode, app lock, push notifications for due EMIs and alerts — ⬜ to do |
+| R1.8 | Subscription states (active, grace, expired), banners, local-only posting after expiry, export — ⬜ to do |
+| R1.9 | Turn off Cloud: download everything, convert to a local workspace, schedule cloud deletion — ⏭ later (export only in the first release) |
+| R1.10 | Monitoring, nightly invariant job, daily database snapshots, cost alerts — ⬜ to do (cost alerts at least) |
+| R1.11 | Play Store internal testing → closed testing (12+ testers for 14 days if the account is personal) → production — ⬜ to do |
 
 Tests:
 - **Sync simulation** (new `test/sync/`): a fake server built from `showroom_domain`, 2–4 simulated devices with their own Isar instances, a deterministic clock, and network chaos (drop, duplicate, delay, reorder, crash between local commit and push). After 1,000 random commands, every device equals the server and invariants I1–I7 hold.
