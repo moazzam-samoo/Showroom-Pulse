@@ -1,3 +1,4 @@
+import 'package:tahir_showroom/app/core/license/license_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:tahir_showroom/app/features/sales/presentation/widgets/tax_receipt_summary.dart';
 import 'package:flutter/services.dart';
@@ -677,6 +678,7 @@ class _InstallmentsViewState extends State<InstallmentsView> {
   }
 
   void _showApplyDiscountDialog(BuildContext context, InstallmentsController controller) {
+    if (!licenseAllowsWrite()) return;
     final selected = controller.selectedContract;
     if (selected == null) return;
     
@@ -694,6 +696,7 @@ class _InstallmentsViewState extends State<InstallmentsView> {
   }
 
   void _showRecordPaymentDialog(InstallmentsController controller) {
+    if (!licenseAllowsWrite()) return;
     final selected = controller.selectedContract;
     Get.dialog(
       RecordPaymentDialog(
@@ -744,6 +747,7 @@ class _InstallmentsViewState extends State<InstallmentsView> {
 
   /// Show dialog to manually complete an installment
   void _showCompleteInstallmentDialog(BuildContext context, InstallmentsController controller) {
+    if (!licenseAllowsWrite()) return;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     showDialog(
       context: context,

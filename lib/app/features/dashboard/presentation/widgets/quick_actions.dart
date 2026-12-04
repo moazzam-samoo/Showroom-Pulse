@@ -1,3 +1,4 @@
+import 'package:tahir_showroom/app/core/license/license_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -34,13 +35,17 @@ class QuickActionsRow extends StatelessWidget {
         label: 'New Sale',
         icon: LucideIcons.shoppingCart,
         color: const Color(0xFF10B981),
-        onTap: () => Get.toNamed('/sales/new'),
+        onTap: () {
+          if (!licenseAllowsWrite()) return;
+          Get.toNamed('/sales/new');
+        },
       ),
       QuickActionButton(
         label: 'Add Bike',
         icon: LucideIcons.plusCircle,
         color: primaryColor,
         onTap: () {
+          if (!licenseAllowsWrite()) return;
           if (!Get.isRegistered<InventoryController>()) {
             Get.lazyPut(() => InventoryController());
           }

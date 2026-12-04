@@ -1,3 +1,4 @@
+import 'package:tahir_showroom/app/core/license/license_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:tahir_showroom/app/core/services/file_service.dart' as tahir_showroom;
@@ -154,6 +155,7 @@ class CustomersController extends GetxController {
   }
   /// Open Add Customer Dialog
   void openAddCustomerDialog() {
+    if (!licenseAllowsWrite()) return;
     Get.dialog(
       AddCustomerDialog(
         onSave: (data) => _addCustomer(data),
@@ -219,6 +221,7 @@ class CustomersController extends GetxController {
   }
   /// Open Edit Customer Dialog
   void editCustomer(CustomerWithTransactions customerData) {
+    if (!licenseAllowsWrite()) return;
     Get.dialog(
       AddCustomerDialog(
         customer: customerData.customer,
@@ -229,6 +232,7 @@ class CustomersController extends GetxController {
 
   /// Delete customer
   Future<void> deleteCustomer(int id) async {
+    if (!licenseAllowsWrite()) return;
     // 1. Check if safe to delete (no history)
     final canDelete = await _repository.canDeleteCustomer(id);
     

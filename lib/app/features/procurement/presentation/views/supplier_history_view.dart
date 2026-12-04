@@ -1,3 +1,4 @@
+import 'package:tahir_showroom/app/core/license/license_notice.dart';
 import 'dart:io';
 import 'package:isar_community/isar.dart';
 import 'package:flutter/material.dart';
@@ -75,7 +76,10 @@ class SupplierHistoryView extends GetView<SupplierController> {
                   const SizedBox(width: AppSpacing.sm),
                   ElevatedButton.icon(
                     key: addSupplierKey,
-                    onPressed: () => Get.to(() => const AddStockView()),
+                    onPressed: () {
+                      if (!licenseAllowsWrite()) return;
+                      Get.to(() => const AddStockView());
+                    },
                     icon: const Icon(LucideIcons.plus),
                     label: const Text('Add Stock (Batch)'),
                     style: ElevatedButton.styleFrom(
@@ -176,6 +180,7 @@ class SupplierHistoryView extends GetView<SupplierController> {
                                             tooltip: 'Delete Supplier',
                                             color: Colors.red[400],
                                             onPressed: () async {
+                                              if (!licenseAllowsWrite()) return;
                                               final dialogIsDark = Theme.of(context).brightness == Brightness.dark;
                                               final dialogPrimary = dialogIsDark ? AppColors.darkPrimary : AppColors.lightPrimary;
                                               final dialogBg = dialogIsDark ? AppColors.darkSurface : AppColors.lightSurface;
@@ -538,6 +543,7 @@ class SupplierHistoryView extends GetView<SupplierController> {
               color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
               tooltip: 'Edit Batch',
               onPressed: () {
+                if (!licenseAllowsWrite()) return;
                 controller.initEditBatch(batch);
                 Get.to(() => const AddStockView());
               },
@@ -547,6 +553,7 @@ class SupplierHistoryView extends GetView<SupplierController> {
               color: Colors.red[400],
               tooltip: 'Delete Batch',
               onPressed: () async {
+                if (!licenseAllowsWrite()) return;
                 final confirm = await showDialog<bool>(
                   context: Get.context!,
                   builder: (ctx) => AppDialog(
@@ -739,6 +746,7 @@ class SupplierHistoryView extends GetView<SupplierController> {
   }
 
   void _showSupplierDialog(BuildContext context, {Supplier? supplier}) {
+    if (!licenseAllowsWrite()) return;
     // Clear previous state or populate for edit
     controller.clearBatchForm(); 
     

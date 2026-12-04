@@ -35,6 +35,7 @@ The old licensing has four problems:
 | Gate: signed license first, else the old check | `lib/app/core/license/license_gate.dart`, `main.dart` | 4 |
 | Read-only guard in services | 28 write methods: bikes, capital in/out, expenses, suppliers and batches, sales and sale delete, customers, payments, discounts, admin completion | 2 (every action refused, DB unchanged; grace still writes) |
 | Global notice for refused writes | `license_notice.dart`, installed in `main()` | 2 |
+| Button guard: `licenseAllowsWrite()` at every add/edit/delete button | `license_notice.dart`; 25 buttons in 10 files | 4 (`write_entry_guard_test.dart`) |
 | UI: Settings → License, dashboard banner, code dialog, "I have a license code" on the blocked screen | `license_settings_view.dart`, `license_banner.dart`, `license_code_dialog.dart`, `unauthorized_screen.dart` | 8 widget tests |
 
 App suite: 386 tests pass. `flutter analyze`: no errors or warnings, with the same info count as before. `flutter build windows` works.
@@ -53,7 +54,7 @@ App suite: 386 tests pass. `flutter analyze`: no errors or warnings, with the sa
 
    It has **Enter renewal code** and **Check online** buttons. It also warns when the PC clock has been set back.
 3. **Blocked screen** (PC not licensed): new link **"I have a license code or file"**. An offline client can activate without internet.
-4. **Read-only mode:** adding or changing bikes, sales, payments, expenses, capital, suppliers or customers shows "Read-only: license expired …". Viewing, reports, PDFs and **backup export** still work. Overdue status updates still run.
+4. **Read-only mode:** every add, edit or delete button (bikes, sales, payments, discounts, expenses, capital, suppliers, batches, customers) shows **"License expired"** at once, before any form opens, with **Enter renewal code**. The services refuse the write as well ("Read-only: license expired …"). Viewing, reports, PDFs and **backup export** still work. Overdue status updates still run.
 5. **No change** for PCs without a signed license. They keep the old Firestore check until they get one.
 
 ## Owner workflow
@@ -98,7 +99,7 @@ Four test licenses for this PC (`E5B8A756-64CE-40C9-9846-745D225D9E8C`) are in `
 |---|---|---|
 | 1 | Open Settings → **License** | "No license code", this PC's ID, the older-activation note. The app still opens (old check) |
 | 2 | Enter code or import file → `4_readonly` file | Status **Read-only**; red banner on the dashboard |
-| 3 | Try to add a bike, record a payment, add an expense | "Read-only: license expired …" message; nothing is saved |
+| 3 | Press Add Bike, New Sale, Add Expense, Record Payment, Edit/Delete on a bike | "License expired" dialog at once, no form opens; nothing is saved |
 | 4 | Settings → Database → Export backup; open reports and PDFs | Works |
 | 5 | Import `3_grace` | "Expired (grace period)", banner shows 11 days left; adding a bike works |
 | 6 | Import `2_expiring` | "Expiring soon", orange banner "10 days left" |

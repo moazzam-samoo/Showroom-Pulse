@@ -1,3 +1,4 @@
+import 'package:tahir_showroom/app/core/license/license_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -144,6 +145,7 @@ class _SalesViewState extends State<SalesView> {
                                   ElevatedButton.icon(
                                     key: _newSaleBtnKey,
                                     onPressed: () {
+                                      if (!licenseAllowsWrite()) return;
                                       Get.toNamed('/sales/new');
                                     },
                                     icon: const Icon(LucideIcons.plusCircle, size: 20),

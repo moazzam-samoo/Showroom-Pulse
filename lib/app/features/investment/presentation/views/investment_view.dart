@@ -1,3 +1,4 @@
+import 'package:tahir_showroom/app/core/license/license_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:tahir_showroom/app/features/reports/presentation/widgets/tax_report_view.dart';
 import 'package:get/get.dart';
@@ -83,7 +84,10 @@ class InvestmentView extends GetView<InvestmentController> {
                     children: [
                       FloatingActionButton.extended(
                         heroTag: 'withdraw_btn',
-                        onPressed: () => Get.dialog(const AddInvestmentDialog(isWithdrawal: true)),
+                        onPressed: () {
+                          if (!licenseAllowsWrite()) return;
+                          Get.dialog(const AddInvestmentDialog(isWithdrawal: true));
+                        },
                         backgroundColor: Colors.orange,
                         icon: const Icon(Icons.remove, color: Colors.white),
                         label: const Text('Withdraw', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
@@ -92,7 +96,10 @@ class InvestmentView extends GetView<InvestmentController> {
                       FloatingActionButton.extended(
                         key: controller.addCapitalFabKey,
                         heroTag: 'add_btn',
-                        onPressed: () => Get.dialog(const AddInvestmentDialog(isWithdrawal: false)),
+                        onPressed: () {
+                          if (!licenseAllowsWrite()) return;
+                          Get.dialog(const AddInvestmentDialog(isWithdrawal: false));
+                        },
                         backgroundColor: Colors.blue,
                         icon: const Icon(Icons.add, color: Colors.white),
                         label: const Text('Add Capital', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),

@@ -1,3 +1,4 @@
+import 'package:tahir_showroom/app/core/license/license_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -325,6 +326,7 @@ class _InventoryViewState extends State<InventoryView> {
   }
 
   void _showAddBikeDialog(BuildContext context, InventoryController controller) {
+    if (!licenseAllowsWrite()) return;
     showDialog(
       context: context,
       builder: (context) => AddBikeDialog(
@@ -357,6 +359,7 @@ class _InventoryViewState extends State<InventoryView> {
   }
 
   void _editBike(BuildContext context, Bike bike) {
+    if (!licenseAllowsWrite()) return;
     showDialog(
       context: context,
       builder: (context) => EditBikeDialog(
@@ -371,6 +374,7 @@ class _InventoryViewState extends State<InventoryView> {
 
 
   void _deleteBike(BuildContext context, InventoryController controller, Bike bike) {
+    if (!licenseAllowsWrite()) return;
     showDialog(
       context: context,
       builder: (context) => AlertDialog(

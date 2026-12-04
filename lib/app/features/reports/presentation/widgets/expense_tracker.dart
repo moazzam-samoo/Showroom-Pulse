@@ -1,3 +1,4 @@
+import 'package:tahir_showroom/app/core/license/license_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -344,6 +345,7 @@ class ExpenseTracker extends StatelessWidget {
   // ─── Dialogs ─────────────────────────────────────────────────
 
   void _showAddExpenseDialog(BuildContext context, bool isDark) {
+    if (!licenseAllowsWrite()) return;
     final categoryController = TextEditingController();
     final amountController = TextEditingController();
     final descriptionController = TextEditingController();
@@ -560,6 +562,7 @@ class ExpenseTracker extends StatelessWidget {
   }
 
   void _showEditExpenseDialog(BuildContext context, bool isDark, Expense expense) {
+    if (!licenseAllowsWrite()) return;
     final amountController = TextEditingController(
       text: NumberFormat('#,##0').format(expense.amount),
     );
@@ -714,6 +717,7 @@ class ExpenseTracker extends StatelessWidget {
   }
 
   void _confirmDelete(BuildContext context, bool isDark, Expense expense) {
+    if (!licenseAllowsWrite()) return;
     showDialog(
       context: context,
       builder: (context) => AlertDialog(

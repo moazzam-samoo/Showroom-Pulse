@@ -1,3 +1,4 @@
+import 'package:tahir_showroom/app/core/license/license_notice.dart';
 import 'package:tahir_showroom/app/data/models/sales_tax.dart';
 import 'package:tahir_showroom/app/features/sales/domain/sales_tax_service.dart';
 import 'package:flutter/material.dart';
@@ -666,6 +667,7 @@ class _SaleCardState extends State<SaleCard> {
   }
 
   void _showDeleteConfirmation(BuildContext context) {
+    if (!licenseAllowsWrite()) return;
     if (widget.data.taxReceipt != null) {
       Get.find<SalesController>().deleteSale(widget.data.id);
       return;
