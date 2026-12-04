@@ -31,6 +31,14 @@ class ManagerController extends ChangeNotifier {
   /// Online showrooms (`subscriptions/`), most urgent first.
   List<Subscription> subscriptions = [];
 
+  /// What the automatic cleanup deleted since the manager opened.
+  List<({String showroom, int documents})> autoDeleted = [];
+
+  void clearAutoDeleted() {
+    autoDeleted = [];
+    notifyListeners();
+  }
+
   /// Unpaid trials past their delete date.
   List<Subscription> get dueForDelete => _subs == null
       ? const []
@@ -143,7 +151,14 @@ class ManagerController extends ChangeNotifier {
       plans = await _plans!.list();
       billing = await _plans!.config();
     }
-    if (_subs != null) subscriptions = await _subs!.list();
+    if (_subs != null) {
+      subscriptions = await _subs!.list();
+      // Unpaid trials past their delete date go on their own (plan §4.6).
+      if (dueForDelete.isNotEmpty) {
+        autoDeleted = [...autoDeleted, ...await _subs!.cleanup()];
+        subscriptions = await _subs!.list();
+      }
+    }
     if (selectedId != null && selected == null) selectedId = null;
     history = selectedId == null ? [] : await repo.history(selectedId!);
   }

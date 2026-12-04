@@ -37,7 +37,6 @@ class OnlinePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = controller;
-    final due = c.dueForDelete;
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -60,32 +59,26 @@ class OnlinePanel extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           const Text(
-            'An unpaid trial stops syncing on its last day, and its online copy is deleted after the grace days. '
+            'An unpaid trial stops syncing on its last day. Its online copy is deleted automatically after the grace days '
+            '(when this app opens, once a day while it is open, and every night on GitHub). '
             'The data on the showroom PC is never deleted. "Receipt received" keeps a showroom from the delete.',
           ),
-          if (due.isNotEmpty) ...[
+          if (c.autoDeleted.isNotEmpty) ...[
             const SizedBox(height: 12),
             MaterialBanner(
-              backgroundColor: const Color(0xFFFEE2E2),
+              backgroundColor: const Color(0xFFFEF3C7),
               leading: const Icon(
                 Icons.delete_sweep_outlined,
-                color: Color(0xFFB91C1C),
+                color: Color(0xFFB45309),
               ),
               content: Text(
-                due.length == 1
-                    ? '1 online showroom is past its delete date.'
-                    : '${due.length} online showrooms are past their delete date.',
+                'Deleted automatically: '
+                '${c.autoDeleted.map((d) => '${d.showroom} (${d.documents} documents)').join(', ')}',
               ),
               actions: [
-                FilledButton(
-                  key: const Key('cleanupNow'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFB91C1C),
-                  ),
-                  onPressed: c.busy
-                      ? null
-                      : () => _confirmCleanup(context, c, due),
-                  child: const Text('Delete now'),
+                TextButton(
+                  onPressed: c.clearAutoDeleted,
+                  child: const Text('OK'),
                 ),
               ],
             ),
@@ -104,80 +97,6 @@ class OnlinePanel extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-Future<void> _confirmCleanup(
-  BuildContext context,
-  ManagerController c,
-  List<Subscription> due,
-) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('Delete online copies?'),
-      content: SizedBox(
-        width: 440,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'The trial ended and no payment came. The online data of these showrooms will be deleted. '
-              'Their PCs keep all their data.',
-            ),
-            const SizedBox(height: 12),
-            for (final s in due)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Row(
-                  children: [
-                    const Icon(Icons.store_outlined, size: 18),
-                    const SizedBox(width: 6),
-                    Text(
-                      s.showroom,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'trial ended ${formatDisplayDate(s.trialEndsAt)}',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          key: const Key('confirmCleanup'),
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFFB91C1C),
-          ),
-          onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('Delete'),
-        ),
-      ],
-    ),
-  );
-  if (ok != true || !context.mounted) return;
-  final messenger = ScaffoldMessenger.of(context);
-  try {
-    final done = await c.cleanup();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          'Deleted: ${done.map((d) => '${d.showroom} (${d.documents} documents)').join(', ')}',
-        ),
-      ),
-    );
-  } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text(_err(e))));
   }
 }
 

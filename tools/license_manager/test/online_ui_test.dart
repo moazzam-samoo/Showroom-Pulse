@@ -102,7 +102,7 @@ void main() {
   });
 
   testWidgets(
-    'past-due trials show a banner; Delete now asks, then deletes the cloud copy',
+    'past-due trials are deleted on their own when the manager opens; a note says so',
     (tester) async {
       final due = (await tester.runAsync(
         () => subs.startTrial(
@@ -121,21 +121,6 @@ void main() {
       await pumpOnline(tester);
 
       expect(
-        find.text('1 online showroom is past its delete date.'),
-        findsOneWidget,
-      );
-      await tester.tap(find.byKey(const Key('cleanupNow')));
-      await tester.pumpAndSettle();
-      expect(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text('Late Autos'),
-        ),
-        findsOneWidget,
-      );
-      await tapAndWait(tester, find.byKey(const Key('confirmCleanup')));
-
-      expect(
         store.docs.keys.where((k) => k.startsWith('workspaces/${due.id}')),
         isEmpty,
       );
@@ -150,11 +135,34 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('1 online showroom is past its delete date.'),
-        findsNothing,
+        find.text('Deleted automatically: Late Autos (3 documents)'),
+        findsOneWidget,
       );
+      expect(find.byKey(const Key('cleanupNow')), findsNothing);
     },
   );
+
+  testWidgets('a refresh deletes a trial that became due meanwhile', (
+    tester,
+  ) async {
+    await pumpOnline(tester);
+    final due = (await tester.runAsync(
+      () => subs.startTrial(
+        showroom: 'Late Autos',
+        email: 'l@x.pk',
+        pcId: 'P1',
+        startedOn: DateTime.utc(2026, 11, 1),
+      ),
+    ))!;
+    seed(due.id);
+    await tester.runAsync(controller.refresh);
+    await tester.pumpAndSettle();
+    expect(store.docs['workspaces/${due.id}'], isNull);
+    expect(
+      find.text('Deleted automatically: Late Autos (3 documents)'),
+      findsOneWidget,
+    );
+  });
 
   testWidgets(
     'mark paid: the plan price with the Lifetime discount is filled in',
