@@ -197,6 +197,9 @@ server/                        Dart backend (shelf) on Cloud Run, using showroom
 - **Adaptive UI:** `AdaptiveScaffold` picks phone (< 600 dp), tablet (600–1100 dp, two panes) or desktop (> 1100 dp). Controllers are shared. Views are per form factor.
 
 ### 6.2 Backend stack (decision D1)
+
+> **Decided 2026-12-04: Firestore, no own server for now.** The branch PC is the authority for its branch and applies commands; Firestore is the command queue and the change feed. Design and spike: [spike-s3-sync.md](spike-s3-sync.md). The table below is the original proposal, kept for reference; a Dart worker on Cloud Run stays the fallback.
+
 | Part | Recommendation | Alternative |
 |---|---|---|
 | Identity | Firebase Auth (phone OTP, email) | — |
@@ -307,7 +310,7 @@ Each phase lists its scope, tasks, tests and exit criteria. Work inside a phase 
 | A2 | Owner decisions D1–D8 (§16) | Recorded in this file |
 | A3 | **Spike S1:** Android build of the current app with Isar 3.1 and with the `isar_community` fork; check 16 KB page alignment (`zipalign -c -P 16 -v 4`, APK Analyzer) on an Android 15+ emulator | **Done 2026-12-04: go with `isar_community` 3.4.1.** See [spike-s1-android-16kb.md](spike-s1-android-16kb.md) |
 | A4 | **Spike S2:** extract `InstallmentCalculator`, `InstallmentSchedule`, `SalesTaxService.quote`, pool split into `packages/showroom_domain` without Flutter/GetX/Isar imports; existing tests stay green | **Done 2026-12-04:** package created on `feature/multi-branch-sync`, schema unchanged, all tests green; R0 estimate 5–8 days. See [spike-s2-domain-package.md](spike-s2-domain-package.md) |
-| A5 | **Spike S3:** end-to-end prototype: one command (`RecordPayment`) from a Windows test build through a Dart Cloud Run service into Postgres, with idempotent retry and a pull | Latency and cost numbers; confirms D1 |
+| A5 | **Spike S3:** end-to-end prototype: one command (`RecordPayment`) from one device through Firestore to another, with idempotent retry and a pull (changed from Cloud Run + Postgres after D1) | Latency and cost numbers. **In progress:** [spike-s3-sync.md](spike-s3-sync.md) |
 | A6 | **Spike S4:** Ed25519 license file signing tool and offline verification in the app | **Done 2026-12-04:** signed licenses, online auto-renew, renewal code, 15-day warning + 15-day grace + read-only. See [spike-s4-signed-license.md](spike-s4-signed-license.md) |
 | A7 | Start the long lead-time items: Google Play **organization** developer account (needs a D-U-N-S number, which takes weeks), Apple developer account, company registration documents, privacy policy draft | Accounts ready before R1 |
 | A8 | Legal and store check: Google Play rules for apps in Pakistan that record installment sales, the Financial features declaration, account deletion, and Data safety | Written answers; store copy rules confirmed |
@@ -538,7 +541,7 @@ Tests:
 
 | ID | Decision | Recommendation | Needed by |
 |---|---|---|---|
-| D1 | Server database | PostgreSQL + Dart backend; Firebase Auth/Storage/FCM | End of Phase A |
+| D1 | Server database | **Decided 2026-12-04: Firestore** (branch PC applies commands; Cloud Run worker as fallback); Firebase Auth/Storage/FCM. See [spike-s3-sync.md](spike-s3-sync.md) | End of Phase A |
 | D2 | Stock transfer accounting | Inter-branch dues (no cash check) | R2 |
 | D3 | Capital pools | Per branch; company totals as sums | R2 |
 | D4 | Agent offline cash limit | Rs 2,00,000 default, configurable per agent | R3 |

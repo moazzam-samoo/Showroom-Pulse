@@ -50,6 +50,7 @@ The app's code is in `lib/` and its tests are in `test/`. Start with [`../README
 - [spike-s1-android-16kb.md](plans/spike-s1-android-16kb.md): Isar and Google Play's 16 KB page-size rule (result: use the `isar_community` fork)
 - [spike-s2-domain-package.md](plans/spike-s2-domain-package.md): the shared pure-Dart rules package and the R0 extraction estimate
 - [license-manager.md](plans/license-manager.md): the developer's License Manager app: screens, Firestore data, renewal rules, first use
+- [spike-s3-sync.md](plans/spike-s3-sync.md): sync through Firestore (decision D1): data layout, push/pull flow, what the spike proves
 - [spike-s4-signed-license.md](plans/spike-s4-signed-license.md): signed licenses, online renewal, grace and read-only; owner workflow and manual checks
 - [multi-branch-user-journey.md](plans/multi-branch-user-journey.md): the owner's journey from the offline app to branches and the phone app (Roman Urdu)
 
