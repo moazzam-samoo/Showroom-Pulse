@@ -17,14 +17,18 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(initFirebase);
 
-  test('Firebase Auth is reachable from Windows', () async {
-    // Unknown user: the server must answer with a real auth error. Before
-    // Authentication is set up in the console it answers
-    // "unknown-error / An internal error has occurred".
+  test('Firebase Auth answers from Windows', () async {
+    // A badly formed email gets its own code.
+    await expectLater(
+      FirebaseAuth.instance.signInWithEmailAndPassword(email: 'not-an-email', password: 'x'),
+      throwsA(isA<FirebaseAuthException>().having((e) => e.code, 'code', 'invalid-email')),
+    );
+  });
+
+  test('an unknown user is refused (Windows: unknown-error, like a wrong password)', () async {
     await expectLater(
       FirebaseAuth.instance.signInWithEmailAndPassword(email: 'nobody@example.invalid', password: 'x-123456'),
-      throwsA(isA<FirebaseAuthException>().having(
-          (e) => '${e.code} ${e.message}', 'code', isNot(anyOf(contains('unknown'), contains('internal'))))),
+      throwsA(isA<FirebaseAuthException>()),
     );
   });
 
@@ -40,9 +44,11 @@ void main() {
     expect(cred.user!.uid, isNotEmpty);
     final token = await cred.user!.getIdTokenResult(true);
     expect(token.token, isNotEmpty);
-    expect(token.claims?['ws'], 'ws-auth-spike');
-    expect(token.claims?['branch'], 'SDR');
-    expect(token.claims?['role'], 'authority');
+    final claims = tokenClaims(token.token!);
+    expect(claims['ws'], 'ws-auth-spike');
+    expect(claims['branch'], 'SDR');
+    expect(claims['role'], 'authority');
+    expect(claims['device'], 'PC-A');
   }, skip: email.isEmpty || phase != 1);
 
   test('the session survives an app restart, and sign-out ends it', () async {

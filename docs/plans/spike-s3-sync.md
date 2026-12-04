@@ -70,7 +70,7 @@ workspaces/{wid}/records/{type}_{uid}    one document per synced record (bike, c
 | 2 | Code | Pure-Dart sync client in `packages/showroom_sync`: outbox, push (create-only), apply-and-publish with `changeSeq`, pull; tests first on an in-memory store | done: `SyncStore` interface, `MemorySyncStore` (Firestore-like optimistic transactions, failure injection), `SyncClient` (push/pull), `BranchAuthority` |
 | 3 | Code | Two-device tests: retry, lost reply, offline queue, concurrent pushes | done: 25 tests (`cd packages/showroom_sync && dart test`), Q1–Q4 pass on the in-memory store |
 | 4 | Code | Live run on real Firestore in a scratch area `sync_spike/`, with the service account; removed afterwards. Speed numbers | done: `tools/sync_spike` (`FirestoreSyncStore` over REST, 6 offline tests, 5 live tests, `bin/bench.dart`); scratch deleted and checked empty after every run |
-| 5 | Code + report | Q7 (Firebase Auth in the Windows build) and the security-rules proposal | in progress: `tools/auth_spike` builds and reaches Firebase from Windows; waiting for the owner to start Authentication in the console (below) |
+| 5 | Code + report | Q7 (Firebase Auth in the Windows build) and the security-rules proposal | done: Windows sign-in, claims and session after restart pass (owner turned on Email/Password on 2026-12-04); rules drafted, not published |
 | 6 | Owner (later) | Publish the new security rules when sync goes into the app | later |
 
 The Windows app and its data do not change during the spike.
@@ -140,7 +140,17 @@ Found so far:
 - Authentication was never started in this Firebase project: the admin API answers `CONFIGURATION_NOT_FOUND`, and the Windows plugin only says `unknown-error / An internal error has occurred`. The app must show that message as "sync sign-in is not available" and never treat it as a wrong password.
 - The first Windows build downloads an 800 MB SDK zip and extracts about 5 GB. Point `FIREBASE_CPP_SDK_DIR` at an extracted copy to avoid it.
 
-Owner action before the rest of Q7 can run: Firebase console → **Authentication → Get started → Sign-in method → Email/Password → Enable**. Nothing else changes; the licenses keep working as they are.
+The owner turned on **Authentication → Email/Password** on 2026-12-04. Then, with a temporary test user (deleted afterwards):
+
+| Check | Result on Windows |
+|---|---|
+| Sign in with email and password | works, about 1 s |
+| Custom claims (`ws`, `branch`, `role`, `device`) in the ID token | present in the token. **`IdTokenResult.claims` is always null on Windows**, so the app reads them from the token itself (`tokenClaims` in `tools/auth_spike/lib/main.dart`). The rules are not affected: they read the token on the server |
+| Session after the app is closed and opened again (PHASE=2, a new process) | still signed in, new ID token works; sign-out ends it |
+| Badly formed email | `invalid-email` |
+| Wrong password, unknown user, Auth not set up | all three give **`unknown-error / An internal error has occurred`** on Windows (Firebase hides which accounts exist). The app shows one message: "Sync sign-in failed. Check the email and password." |
+
+**Q7 answer: yes.** Firebase Auth email/password works in the Windows build, keeps the session, and carries the claims the rules need.
 
 ### Proposal: who signs in, and how
 
@@ -210,4 +220,4 @@ service cloud.firestore {
 
 What the rules cannot check: that a branch PC's `seq` values are right or that its business decision is correct. The branch PC is trusted for its own branch; that is the D1 design. A device of one showroom can never read or write another showroom's workspace.
 
-Still to do in step 5 once Authentication is on: run the Windows sign-in test (both phases), and check the claims arrive in the token.
+Testing the rules themselves needs them published (or the emulator, which needs Java). That happens in step 6, against a test workspace, before any showroom uses sync.

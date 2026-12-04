@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -17,6 +19,15 @@ const windowsOptions = FirebaseOptions(
 
 Future<void> initFirebase() async {
   if (Firebase.apps.isEmpty) await Firebase.initializeApp(options: windowsOptions);
+}
+
+/// The claims inside a Firebase ID token. On Windows,
+/// `IdTokenResult.claims` is always null, so the app reads the token itself
+/// (for display only; the security rules check the token on the server).
+Map<String, dynamic> tokenClaims(String idToken) {
+  final parts = idToken.split('.');
+  if (parts.length != 3) throw const FormatException('Not a JWT');
+  return jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1])))) as Map<String, dynamic>;
 }
 
 Future<void> main() async {
