@@ -2,6 +2,7 @@ import 'package:get/get.dart';
 import 'package:isar_community/isar.dart';
 
 import '../../data/models/isar_schemas.dart';
+import '../license/signed_license.dart';
 import 'file_service.dart';
 
 /// IsarService - Handles Isar database operations
@@ -35,8 +36,11 @@ class IsarService extends GetxService {
     await _isar.close();
   }
 
-  /// Clear all data (for testing/reset)
+  /// Factory reset: deletes all data. Refused on a read-only license. The
+  /// cloud publish is held, so an empty PC never wipes the online copy.
   Future<void> clearAllData() async {
+    SignedLicense.ensureWritable();
+    await Get.find<FileService>().cloudPublishHoldMarker.writeAsString('factory reset', flush: true);
     await _isar.writeTxn(() async {
       await _isar.clear();
     });

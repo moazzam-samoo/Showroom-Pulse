@@ -76,6 +76,7 @@ void main() {
     final ok = await backup.importBackup(zip);
 
     expect(ok, isFalse);
+    expect(env.fileService.cloudPublishHoldMarker.existsSync(), isFalse);
     final bikes = await env.isar.bikes.where().findAll();
     expect(bikes.map((b) => b.engineNumber), ['KEEP-ME']);
     expect(await media.exists(), isTrue);
@@ -100,6 +101,7 @@ void main() {
     final ok = await backup.importBackup(zip);
 
     expect(ok, isTrue);
+    expect(await env.fileService.cloudPublishHoldMarker.readAsString(), 'backup restore');
     final bikes = await env.isar.bikes.where().findAll();
     expect(bikes.map((b) => b.engineNumber), ['NEW']);
     final img = File(p.join(env.fileService.bikesMediaPath, 'bike_NEW.jpg'));

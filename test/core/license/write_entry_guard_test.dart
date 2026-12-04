@@ -104,6 +104,7 @@ void main() {
       'lib/app/features/customers/presentation/controllers/customers_controller.dart': 3,
       'lib/app/features/installments/presentation/views/installments_view.dart': 3,
       'lib/app/features/procurement/presentation/views/supplier_history_view.dart': 5,
+      'lib/app/features/settings/presentation/widgets/database_settings_view.dart': 1, // factory reset
     };
     for (final e in entries.entries) {
       final calls =

@@ -124,12 +124,55 @@ class SyncKeyRepair {
             full
                 ? await isar.taxRemittances.where().findAll()
                 : await isar.taxRemittances.filter().uidIsEmpty().or().branchIdIsEmpty().findAll());
-        if (full) {
-          final current = (await isar.appSettings.where().findFirst())!..syncKeysVersion = 1;
+        // Version 2, once per database: two rows of one table with the same
+        // uid would be one record in the cloud. The oldest row keeps it.
+        // Tax receipts saved before saleUid get it while their sale is live.
+        if (settings.syncKeysVersion < 2) {
+          filled += await _unique(isar.appSettings, await isar.appSettings.where().findAll(), (r) => r.id);
+          filled += await _unique(isar.bikes, await isar.bikes.where().findAll(), (r) => r.id);
+          filled += await _unique(isar.customers, await isar.customers.where().findAll(), (r) => r.id);
+          filled += await _unique(
+              isar.installmentContracts, await isar.installmentContracts.where().findAll(), (r) => r.id);
+          filled += await _unique(isar.payments, await isar.payments.where().findAll(), (r) => r.id);
+          filled += await _unique(isar.witness, await isar.witness.where().findAll(), (r) => r.id);
+          filled += await _unique(isar.suppliers, await isar.suppliers.where().findAll(), (r) => r.id);
+          filled += await _unique(isar.purchaseBatchs, await isar.purchaseBatchs.where().findAll(), (r) => r.id);
+          filled += await _unique(isar.sales, await isar.sales.where().findAll(), (r) => r.id);
+          filled += await _unique(isar.expenses, await isar.expenses.where().findAll(), (r) => r.id);
+          filled += await _unique(isar.investments, await isar.investments.where().findAll(), (r) => r.id);
+          filled += await _unique(isar.taxConfigs, await isar.taxConfigs.where().findAll(), (r) => r.id);
+          filled += await _unique(isar.saleTaxRecords, await isar.saleTaxRecords.where().findAll(), (r) => r.id);
+          filled += await _unique(isar.taxRemittances, await isar.taxRemittances.where().findAll(), (r) => r.id);
+
+          final receipts = await isar.saleTaxRecords.filter().saleUidIsEmpty().cancelledAtIsNull().findAll();
+          final linked = <SaleTaxRecord>[];
+          for (final t in receipts) {
+            final sale = await isar.sales.get(t.saleId);
+            if (sale != null && sale.uid.isNotEmpty) linked.add(t..saleUid = sale.uid);
+          }
+          await isar.saleTaxRecords.putAll(linked);
+        }
+        if (settings.syncKeysVersion < 2) {
+          final current = (await isar.appSettings.where().findFirst())!..syncKeysVersion = 2;
           await isar.appSettings.put(current);
         }
         return filled;
       });
+
+  /// Gives a new uid to every row whose uid an older row of [collection] has.
+  Future<int> _unique<T extends SyncKeyed>(IsarCollection<T> collection, List<T> rows, int Function(T) id) async {
+    rows.sort((a, b) => id(a).compareTo(id(b)));
+    final seen = <String>{};
+    final changed = <T>[];
+    for (final r in rows) {
+      if (seen.add(r.uid)) continue;
+      r.uid = SyncKeys.newUid();
+      seen.add(r.uid);
+      changed.add(r);
+    }
+    await collection.putAll(changed);
+    return changed.length;
+  }
 
   Future<int> _fill<T extends SyncKeyed>(IsarCollection<T> collection, String main, List<T> found) async {
     final rows = found.where((r) => r.uid.isEmpty || r.branchId.isEmpty).toList();

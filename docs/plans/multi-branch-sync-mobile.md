@@ -404,6 +404,8 @@ Each phase lists its scope, tasks, tests and exit criteria. Work inside a phase 
 | 11 | Play Store: privacy policy, deletion page, Data safety, declarations, closed test 12 × 14 days, production | ⬜ |
 
 
+**Audit fixes (2026-12-05), before the Firestore adapter is wired:** publisher runs one at a time per workspace (an older snapshot can no longer overwrite newer data); a run that keeps meeting conflicts reports `retryLater`, never synced; duplicate uids are repaired once at start, refused in backups and stop a publish; tax receipts link to their sale by `saleUid`, so a reused local sale id cannot take over a cancelled receipt; an older online license no longer replaces a newer renewal typed in by hand; a backup restore, checkpoint restore or factory reset holds the cloud publish until the owner releases it; factory reset is refused on a read-only license. Still open as R1 gates: Firestore rules checked with real owner/PC tokens on a test workspace (step 8), then one Windows → Firestore → phone pass where stock, outstanding EMIs, cash and tax totals match. Branch-filtered pull is R2.
+
 The first release that goes to the Play Store is **R1 for a single branch**: the Windows PC goes online, and the owner's phone reads the data. Everything else (R0 items not listed here, R2, R3, R4, R5) comes in later updates.
 
 Because the phone is read-only in R1, **the branch PC is the only writer**. That removes most of the hard sync work from R1:

@@ -227,8 +227,12 @@ abstract final class CloudRecords {
           final json = t.toJson()
             ..remove('uid')
             ..remove('branchId')
-            ..remove('saleId');
-          out.add(rec('taxRecord', t, {'saleUid': saleUid[t.saleId], ...json}));
+            ..remove('saleId')
+            ..remove('saleUid');
+          // The stable uid; an old receipt without it uses the local id only
+          // while it is not cancelled (a cancelled sale's id may be reused).
+          final sale = t.saleUid.isNotEmpty ? t.saleUid : t.cancelledAt == null ? saleUid[t.saleId] : null;
+          out.add(rec('taxRecord', t, {'saleUid': sale, ...json}));
         }
         for (final t in remittances) {
           final json = t.toJson()

@@ -179,10 +179,12 @@ class BackupService {
       final hasDataJson = archive.findFile('data.json') != null;
       final hasIsarDb = archive.findFile('database/default.isar') != null;
 
-      if (hasDataJson) {
-        return await _importV2(archive, onProgress: onProgress);
-      } else if (hasIsarDb) {
-        return await _importV1Legacy(archive, onProgress: onProgress);
+      if (hasDataJson || hasIsarDb) {
+        final ok = hasDataJson
+            ? await _importV2(archive, onProgress: onProgress)
+            : await _importV1Legacy(archive, onProgress: onProgress);
+        if (ok) await _fileService.cloudPublishHoldMarker.writeAsString('backup restore', flush: true);
+        return ok;
       } else {
         debugPrint('BackupService: No data.json or database found');
         return false;
@@ -624,8 +626,35 @@ class BackupService {
   // ═══════════════════════════════════════════════════════════
 
   @visibleForTesting
+  /// Refuses a backup in which two records of one table share a uid: in
+  /// the cloud they would be one record and one would be lost. Checked
+  /// before anything is written.
+  static void checkUniqueUids(Map<String, dynamic> data) {
+    void check(String table, Object? rows) {
+      if (rows is! List) return;
+      final seen = <String>{};
+      for (final r in rows) {
+        if (r is! Map) continue;
+        final uid = r['uid'];
+        if (uid is String && uid.isNotEmpty && !seen.add(uid)) {
+          throw FormatException('This backup is damaged: two $table records have the same id ($uid).');
+        }
+      }
+    }
+
+    for (final e in data.entries) {
+      check(e.key, e.value);
+      if (e.value is Map) {
+        for (final inner in (e.value as Map).entries) {
+          check('${inner.key}', inner.value);
+        }
+      }
+    }
+  }
+
   Future<void> deserializeAllData(Map<String, dynamic> data, {Isar? target}) async {
     final isar = target ?? _isarService.isar;
+    checkUniqueUids(data);
 
 
 

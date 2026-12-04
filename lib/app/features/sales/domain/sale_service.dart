@@ -256,6 +256,7 @@ class SaleService {
         final upfront = SalesTaxService.toPaisa(received) + quote.taxPaisa;
         tax = SaleTaxRecord()
           ..saleId = sale.id
+          ..saleUid = sale.uid
           ..receiptNumber = '${config.series}-${config.nextNumber++}'
           ..issuedAt = now
           ..strn = quote.strn

@@ -210,6 +210,47 @@ void main() {
       expect((await env.isar.bikes.get(bike.id))!.uid, bike.uid);
     });
 
+    test('two rows with the same uid: the older keeps it, the newer gets its own (once)', () async {
+      final a = await env.addBike(engine: 'E1', chassis: 'C1');
+      final b = await env.addBike(engine: 'E2', chassis: 'C2');
+      final c = await env.addCustomer();
+      await SyncKeyRepair(env.isar).run();
+      await env.isar.writeTxn(() async {
+        await env.isar.bikes.put((await env.isar.bikes.get(b.id))!..uid = a.uid);
+        await env.isar.customers.put((await env.isar.customers.get(c.id))!..uid = a.uid); // other table: fine
+        // A database from before this check (version 1).
+        await env.isar.appSettings.put((await env.isar.appSettings.where().findFirst())!..syncKeysVersion = 1);
+      });
+
+      expect(await SyncKeyRepair(env.isar).run(), 1);
+      expect((await env.isar.bikes.get(a.id))!.uid, a.uid);
+      final newUid = (await env.isar.bikes.get(b.id))!.uid;
+      expect(newUid, allOf(matches(uuidV4), isNot(a.uid)));
+      expect((await env.isar.customers.get(c.id))!.uid, a.uid);
+      expect(await SyncKeyRepair(env.isar).run(), 0);
+    });
+
+    test('a tax receipt saved before saleUid gets its sale uid, unless it was cancelled', () async {
+      final bike = await env.addBike();
+      final contract = await env.addContract(bike: bike, customer: await env.addCustomer());
+      final sale = (await env.isar.sales.where().findFirst())!;
+      await env.isar.writeTxn(() => env.isar.saleTaxRecords.putAll([
+            SaleTaxRecord()
+              ..saleId = sale.id
+              ..receiptNumber = 'R-1',
+            SaleTaxRecord()
+              ..saleId = sale.id
+              ..receiptNumber = 'R-2'
+              ..cancelledAt = DateTime(2026, 12, 1),
+          ]));
+      expect(contract.id, isPositive);
+
+      await SyncKeyRepair(env.isar).run();
+      final byNumber = {for (final t in await env.isar.saleTaxRecords.where().findAll()) t.receiptNumber: t};
+      expect(byNumber['R-1']!.saleUid, sale.uid);
+      expect(byNumber['R-2']!.saleUid, '');
+    });
+
     test('on an empty database it makes the settings row with a main branch', () async {
       await SyncKeyRepair(env.isar).run();
       final settings = await env.isar.appSettings.where().findAll();
@@ -237,6 +278,20 @@ void main() {
       await restore(await backup.exportDataAsJson());
 
       expect(keysOf(await synced()), before);
+    });
+
+    test('a backup with two records of the same uid is refused before anything is written', () async {
+      await env.addBike(engine: 'E1', chassis: 'C1');
+      await env.addBike(engine: 'E2', chassis: 'C2');
+      final data = await backup.exportDataAsJson();
+      final bikes = (data['bikes'] as List).cast<Map<String, dynamic>>();
+      bikes[1]['uid'] = bikes[0]['uid'];
+
+      await env.isar.writeTxn(() => env.isar.clear());
+      await expectLater(backup.deserializeAllData(jsonDecode(jsonEncode(data)) as Map<String, dynamic>),
+          throwsA(isA<FormatException>().having((e) => e.message, 'message', contains('same id'))));
+      expect(await env.isar.bikes.count(), 0);
+      expect(await env.isar.suppliers.count(), 0);
     });
 
     test('a backup made before uids existed gets them from the repair', () async {

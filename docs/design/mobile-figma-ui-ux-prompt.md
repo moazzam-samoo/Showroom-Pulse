@@ -38,10 +38,10 @@ Use accessible foregrounds on accent fills. A dark ink foreground works for brig
 
 - Design the main phone set at **390 × 844** logical units. Demonstrate key screens at **360** and **430** widths with system safe areas. Create **800 px-wide tablet examples** for Home, Stock list/detail, and Installments list/detail. Use editable text, responsive Auto Layout, and reusable component instances.
 - Persistent work screens show a branch picker where the role has a choice and a compact sync indicator. Transaction headers show the specific branch. **All Branches** is a reporting scope. Opening a transaction from it starts with branch selection.
-- Owner, manager, and sales staff use **Home · Stock · Sales · Installments · More**. Recovery agents use **Home · Collect · Customers · More**. Accountants use **Home · Reports · More** in read-only mode. The first owner-only release uses **Home · Reports · More**. Hide actions the role can never use. A temporarily blocked action can remain visible with a short reason and a way forward.
+- Owner, manager, and sales staff use **Home · Stock · Sales · Installments · More**. Recovery agents use **Home · Collect · Customers · More**. Accountants use **Home · Reports · More** in read-only mode. The first owner-only release (R1, read-only) uses **Home · Stock · Installments · Customers · More**, with Investment, Reports, Alerts and Settings under More. Hide actions the role can never use. A temporarily blocked action can remain visible with a short reason and a way forward.
 - Use screen readers' logical reading order, descriptions for icon-only controls, visible focus, 48 dp touch targets, and layouts that tolerate larger text. Give numeric fields the numerical keypad and keep the action accessible when the keyboard opens. Use explicit labels and error text below each field. Design undo or confirmation for consequential actions and preserve drafts on back or interruption.
 - **Store-safe copy.** No frame shows prices, a plan comparison, an upgrade or **Buy** button, or a link to purchase anywhere. This includes Demo, Subscription and expiry states. Renewal copy says: “Renew from your showroom's Windows app.” Describe installment features as records: use **installment**, **contract**, **EMI** and **collection**. Do not use **loan**, **credit**, **finance** or **financing** in UI copy, labels or store graphics.
-- **Permissions.** Ask for camera access only when the user starts a scan or photo, after a short explainer screen that says why (“Scan a CNIC or engine number”). **Call** opens the phone dialer and **WhatsApp** opens the share intent, so the app needs no SMS, call log or contacts permission. There is no background location.
+- **Permissions.** R1 uses **no camera** (owner decision): everything is typed by hand and phones join with email/password or a typed 6-digit code. Later releases may ask for camera access only when the user starts a scan or photo, after a short explainer screen that says why (“Scan a CNIC or engine number”). **Call** opens the phone dialer and **WhatsApp** opens the share intent, so the app needs no SMS, call log or contacts permission. There is no background location.
 - Launch copy is in English. Build with localization-friendly text widths and alignment. Format money as **Rs 1,00,000** and dates as **10 Dec 2026**. Use synthetic customers and masked identifiers. Never use a real CNIC photo, customer record, bank reference, or personal phone number as design sample data.
 
 ### Roles, branch scope and connectivity
@@ -70,34 +70,36 @@ Create a named, editable base frame for **every screen family below**, with the 
 
 #### First Android release and shared entry screens
 
+> **R1 scope (first Play Store release, owner decisions 2026-12-04/05):** owner only, read-only. Ship 01–05, 06 (password reset), 10–16, and the read-only variants of 19–20, 27–28, 30–31 and 44. Screens 07–09 (invitations, workspaces, device approval) and every action screen come with staff and multi-branch releases. No QR codes and no camera. EMI reminders are local notifications on the phone.
+
 | ID | Screen | Layout, content and actions |
 | --- | --- | --- |
 | 01 | **Splash** | Center the official mark and name on the brand background. Route to Welcome, Device Access, App Lock, or Home according to the session. Provide a compact recovery state with **Retry** for startup failure and an authorized offline return path where cached access exists. |
-| 02 | **Welcome** | First screen for anyone who installs the app without a session. Brand header and one line: “Showroom Pulse works with a Showroom Pulse Cloud account.” Three actions in this order: **Scan QR code** (primary), **Sign In**, and **View Demo**. Footer links: **Privacy Policy**. No prices, plans or purchase actions. |
+| 02 | **Welcome** | First screen for anyone who installs the app without a session. Brand header and one line: “Showroom Pulse works with a Showroom Pulse Cloud account.” Three actions in this order: **Sign In** (primary), **Enter Pairing Code**, and **View Demo**. Footer links: **Privacy Policy**. No prices, plans or purchase actions. |
 | 03 | **Enter Pairing Code** | No camera (owner decision): a 6-digit code typed from the showroom's Windows app, valid for 10 minutes, with **Sign in instead**. Variants: invalid code, expired code (“Ask for a new code on the Windows app”), already used, no connection, and success that shows workspace, branch and role before **Continue**. |
 | 04 | **Demo Mode** | Entry sheet explaining that the demo uses sample data on this phone and saves nothing. **Start Demo** opens the Owner Home of **Showroom Pulse Demo** with the persistent Demo banner. All first-release screens work in Demo. **Exit Demo** returns to Welcome. This also gives the Google Play reviewer full access. |
 | 05 | **Sign In** | Brand header, email and password with show/hide, **Sign In**, and **Forgot password?** (reset link by email). Include a “Too many attempts, try again later” state. Show invalid credentials, blocked account, no connection, and busy states. First sign-in needs a connection. Returning offline uses the app lock and cached authorization. |
 | 06 | **Password Recovery** | Email or phone field, **Send reset link**, confirmation, resend, and return to Sign In. Keep confirmation copy safe when the entered account is unknown. |
 | 07 | **Accept Invitation** | Workspace name, assigned branch, role, and inviting owner. **Accept** leads to access setup. Include expired and already accepted invitation variants. |
-| 08 | **Choose Workspace** | Select among authorized showrooms with name, role, and branch context. Skip the route for a user with one workspace. Include cached-workspace states and these no-access variants: **Not connected yet** (“You are not part of a showroom yet. Ask the owner for a QR code or an invitation.” with **Scan QR code**), **Offline edition** (“This showroom uses the offline Windows edition. The mobile app works with Showroom Pulse Cloud.”), and **Access removed**. None of them offer a purchase. |
+| 08 | **Choose Workspace** | Select among authorized showrooms with name, role, and branch context. Skip the route for a user with one workspace. Include cached-workspace states and these no-access variants: **Not connected yet** (“You are not part of a showroom yet. Ask the owner for a pairing code or an invitation.” with **Enter Pairing Code**), **Offline edition** (“This showroom uses the offline Windows edition. The mobile app works with Showroom Pulse Cloud.”), and **Access removed**. None of them offer a purchase. |
 | 09 | **Device Access** | New phone, device name, **Request access**, waiting for approval (“The owner has been notified”), approved, and revoked variants. Offer **Refresh status** and **Switch account**. |
 | 10 | **App Lock** | PIN setup, confirmation, unlock, and optional biometric toggle. Explain fallback when a biometric is unavailable. Hide business content while locked. |
 | 11 | **Home** | Owner view shows Today’s Sales, Available Cash, Due EMIs, branch cards, and Needs Attention. Manager and cashier views emphasize available bikes, drafts, due work, and role-specific quick actions. Recovery view emphasizes assigned collections and today's credited/pending totals. Show the owner read-only variant for initial launch and the Demo variant with its banner. |
 | 12 | **Alerts** | Due EMIs, transfer, approval, and sync items grouped by date. An item opens its related authorized record. Include empty, read, unread, and resolved states. |
 | 13 | **Reports** | Date and branch filters, Sales, Profit, Outstanding EMIs, Stock, and Tax summaries. Use clear KPIs and simple charts with a table or list fallback. Share PDF when permitted. Show report scope, date range, and pending-data indication. |
 | 14 | **More** | Role-filtered navigation grouped by Work, Cash & Accounts, and Account. Use readable labels with short subtitles only when they clarify the destination. |
-| 15 | **Settings** | Profile, app lock, theme, notification choices, device, and subscription summary (current plan and status only). Provide secure sign-out confirmation with pending-work handling. Link to **Account & Privacy**. |
+| 15 | **Settings** | Profile, app lock, theme, notification choices, device, and subscription summary (current plan and status only, e.g. “Trial: 12 days left” or “Sync paused: renew from your showroom's Windows app”; never a price). Provide secure sign-out confirmation with pending-work handling. Link to **Account & Privacy**. |
 | 16 | **Account & Privacy** | **Privacy Policy**, “What this app stores” (customer details, CNIC and bike photos, encrypted and visible only to permitted staff), clear cached documents, and **Request account deletion**. The deletion flow explains what is removed (this user's account and devices) and what stays (the showroom's business records belong to the owner), asks for confirmation, and shows a request-received state with the web address for deletion requests. An owner variant explains that closing the workspace is done from the Windows app. |
 
 #### Branches, inventory and sales
 
-| ID | Screen | Layout, content and actions |
-| --- | --- | --- |
 > **R1 read-only (owner decision, 2026-12-04):** screens 19–20, 27–28, 30–31 and 44 also ship in R1 as read-only variants: same lists and details, no add, edit, collect or sale actions. Design that variant too.
 
+| ID | Screen | Layout, content and actions |
+| --- | --- | --- |
 | 17 | **Branch Overview** | Branch name, sales, available cash, stock, overdue EMIs, and last sync. Owner can switch branches, open the branch report, and review attention items. |
 | 18 | **Search** | Search bikes, customers, authorized contracts and receipts. Group results by entity, show branch tags, and indicate limited offline results. Mask identity numbers in result rows. |
-| 19 | **Stock** | Search by maker/variant, engine, or chassis. Compact motorcycle cards show image, model/year, price, status, and branch. Filters include Available, In Transit, Sold, New, and Used. Authorized users see **Add Bike** and **Scan**. |
+| 19 | **Stock** | Search by maker/variant, engine, or chassis. Compact motorcycle cards show image, model/year, price, status, and branch. Filters include Available, In Transit, Sold, New, and Used. Authorized users see **Add Bike** (not in the R1 read-only variant). |
 | 20 | **Bike Detail** | Photos, exact identifiers, selling price, dealer/customer papers, and lifecycle timeline. Show purchase cost to authorized roles. Actions include **Sell**, **Transfer**, and **Edit** where allowed. In-transit bikes have a clear availability message. |
 | 21 | **Add / Edit Bike** | Maker, variant, condition, color, year, engine/chassis, registration, purchase and selling prices as permitted, photos, and paper promises. Include camera review, vehicle-identifier verification, duplicate identifier, and unsaved changes. |
 | 22 | **Stock Transfers** | Incoming, outgoing, and in-transit segments. Rows show model, branch direction, expected receiver, and status. **New Transfer** is available to permitted roles. |
@@ -140,7 +142,7 @@ Create a named, editable base frame for **every screen family below**, with the 
 
 **New Sale wizard.** Design six full-height step frames with a shared stepper, persistent branch header, and sticky primary action. Keep the amount due and save status visible when they affect the next action.
 
-1. **Bike.** Search or scan for available stock in the selected branch. Show price, papers and availability. A conflicting status sends the user back to selection with their customer details preserved.
+1. **Bike.** Search for available stock in the selected branch. Show price, papers and availability. A conflicting status sends the user back to selection with their customer details preserved.
 2. **Customer.** Select an existing customer or add one. Use name, phone and optional identity/document inputs according to the current sale flow. Include camera crop, retake and manual confirmation of recognized fields. Use a defaulter indicator only where the record carries that flag.
 3. **Payment Plan.** Choose Cash or Installment. Show entered price, discount, tax, and gross total. Installments also show markup, down payment, upfront tax, amount due today, remaining balance and EMI. Provide valid and invalid amounts, missing verified tax basis where applicable, and discount approval needed.
 4. **Witnesses.** Optional expandable witness forms with name, contact and permitted identity photos. Include **Skip** and **Continue**.
@@ -149,7 +151,7 @@ Create a named, editable base frame for **every screen family below**, with the 
 
 **Collect Payment.** From the contract route, use a short collection sheet. Prefill the expected installment with an editable amount. Let authorized staff choose Cash, Bank Transfer, JazzCash, or EasyPaisa and enter a reference for bank or wallet payments. Show the last verified balance, outstanding amount, amount now received, and any offline allowance relevant to the user. For collection at another branch, show **Contract branch** and **Receiving branch** before confirmation. After taking actual cash, provide a pending receipt even without internet. On sync, preserve the receipt and flag any excess for manager review. Show that the verified balance can differ from the pending phone entry.
 
-**Additional overlays and variants.** Include branch picker, date filter, stock filters, operator switch PIN, camera permission/denied, scan review, photo/document viewer, PDF and system share preview, discount request, sale cancellation reason, transfer receive confirmation, record remittance, inter-branch cash transfer, sign-out with unsynced work, and a reusable destructive-action confirmation. A permission denial offers the relevant recovery or request action.
+**Additional overlays and variants.** Include branch picker, date filter, stock filters, operator switch PIN, camera permission/denied and scan review (later releases only), photo/document viewer, PDF and system share preview, discount request, sale cancellation reason, transfer receive confirmation, record remittance, inter-branch cash transfer, sign-out with unsynced work, and a reusable destructive-action confirmation. A permission denial offers the relevant recovery or request action.
 
 ### Windows companion frames
 
@@ -158,9 +160,10 @@ The phone pairing flow starts on the showroom's Windows app. Design these six fr
 | ID | Frame | Layout, content and actions |
 | --- | --- | --- |
 | W1 | **Upgrade to Cloud card** | In Settings of the offline edition: benefits (phone app, branches, staff, sync), **Go Online**, and a note that the offline edition keeps working without it. Prices may appear here on Windows. |
-| W2 | **Go Online wizard** | Five steps with a left stepper: 1 **Account** (name, email and password, then “Check your email” for verification), 2 **Plan & branches** (Monthly, 6 Months, Yearly and branch count), 3 **Payment** (JazzCash, EasyPaisa or bank transfer with a reference and receipt photo, then “Waiting for verification”), 4 **Upload & check** (backup progress, then a before/after totals table for stock, outstanding EMIs, cash pools and tax, and **Approve**), 5 **Connected** (the pairing QR from W3). Include a failed upload with **Retry** that keeps the local data unchanged. |
-| W3 | **Pair a phone / Add staff** | Choose role and branch, then one large QR with a 10-minute countdown, **New code**, and the caption “Scan with your phone camera. If the app is not installed, the code opens the Play Store.” Show waiting, paired (device name and role) and expired variants. |
-| W4 | **Cloud & Subscription** | Settings section: plan, period, renewal date, grace or expired status, branch allowance, devices list with primary-PC label and **Revoke**, **Export data**, and **Turn off Cloud**. The turn-off confirmation explains that this PC keeps all data and keeps working offline, phones stop syncing, and the cloud copy is kept for 90 days. |
+| W2 | **Go Online wizard** | Four steps with a left stepper: 1 **Account** (name, email and password, then “Check your email” for verification), 2 **Free trial** (“15 days free: online copy and the phone app”; the trial length and the plan list with prices come from the cloud, a Lifetime customer sees the discounted price next to the normal one), 3 **Upload & check** (backup progress, then a before/after totals table for stock, outstanding EMIs, cash pools and tax, and **Approve**), 4 **Connected** (the 6-digit pairing code from W3). Include a failed upload with **Retry** that keeps the local data unchanged, and an offline state “Connect to the internet to see plans”. |
+| W2b | **Pay / Renew** | Opened from the trial banner or W4: choose a plan (from the cloud), pay by JazzCash, EasyPaisa or bank transfer with a reference and receipt photo, then “Waiting for verification”. Banners: “Trial: N days left”, and after an unpaid trial “Sync stopped. Pay within N days or the online copy is deleted. Your data on this PC is safe.” |
+| W3 | **Pair a phone / Add staff** | Choose role and branch (R1: owner phone only), then one large 6-digit code with a 10-minute countdown, **New code**, and the caption “Type this code in the Showroom Pulse app on your phone.” Show waiting, paired (device name and role) and expired variants. No QR. |
+| W4 | **Cloud & Subscription** | Settings section: plan, period, renewal date, trial days left, unpaid or expired status, **Pay / Renew**, branch allowance, devices list with primary-PC label and **Revoke**, **Export data**, and **Turn off Cloud**. The turn-off confirmation explains that this PC keeps all data and keeps working offline, phones stop syncing, and the cloud copy is kept for 90 days. |
 | W5 | **Cloud app shell** | Top bar with branch picker (owner also sees **All branches**), sync indicator (Synced / 3 pending / Needs attention), current operator with **Switch**, and the offline banner. Sidebar adds Transfers, Cash & Day Close, Approvals (with a count badge), Sync Center and Audit Log. Show the **All branches** state where **New Sale** first asks for a branch. |
 | W6 | **Operator PIN switch** | Dialog on a shared PC: staff list and a 4–6 digit PIN pad, wrong PIN and locked-for-a-minute states. The account stays signed in; only the operator changes. |
 
@@ -179,7 +182,7 @@ Use the workspace **Showroom Pulse Demo** and branch names **Saddar** and **Lati
 
 ### Figma pages, components and prototype delivery
 
-Create pages named **Foundations**, **Components**, **Android 01–16**, **Android 17–46**, **States and Overlays**, **Tablet**, **Windows Companion**, **Store Listing**, and **Flow Map and Prototype**. Keep all design-critical copy editable, use Auto Layout and legible layer names, and connect variable modes and component instances to the screen frames. Name base frames with their inventory number and screen title. State variants can use compact suffixes such as `/Offline` and `/Error`.
+Create pages named **Foundations**, **Components**, **R1 Read-only**, **Android 01–16**, **Android 17–46**, **States and Overlays**, **Tablet**, **Windows Companion**, **Store Listing**, and **Flow Map and Prototype**. Keep all design-critical copy editable, use Auto Layout and legible layer names, and connect variable modes and component instances to the screen frames. Name base frames with their inventory number and screen title. State variants can use compact suffixes such as `/Offline` and `/Error`.
 
 Build reusable components for navigation bar, branch picker, app header, sync indicator, status badge, KPI card, summary row, bike/customer/sale/EMI/transfer cards, search input, filter chips, amount field, labeled input, button, app lock, stepper, quote summary, timeline, permission state, sheets, dialogs, banners, and empty states. Include default, pressed, disabled, focus, loading, error, success, pending, and permission variants where they apply. Include selected/unselected tab states.
 
@@ -187,14 +190,14 @@ Build clickable paths for:
 
 1. Splash → Welcome → Sign In → Device Access → App Lock → Owner Home → Reports → Branch filter.
 2. Splash → Welcome → View Demo → Demo Owner Home → Stock → Bike Detail → Exit Demo → Welcome.
-3. Windows Go Online wizard → Pair a phone QR → Welcome → Scan QR → Pairing success → App Lock → Owner Home.
-4. Staff phone: Scan QR → Device Access waiting → Approved → App Lock → Staff Home.
-5. Signed in without a showroom → Not connected yet → Scan QR.
+3. Windows Go Online wizard (free trial) → Pair a phone code → Welcome → Enter Pairing Code → Pairing success → App Lock → Owner Home (read-only) → Stock → Installments.
+4. Staff phone (later release): Enter Pairing Code → Device Access waiting → Approved → App Lock → Staff Home.
+5. Signed in without a showroom → Not connected yet → Enter Pairing Code.
 6. Stock → Bike Detail → New Cash Sale → Review → Posted Invoice → Share.
 7. Offline Installment Sale → Saved Draft → Sync Center → Posted or Needs Attention.
 8. Recovery Home → Assigned Contract → Offline Collect → Pending Receipt → Posted Receipt.
 9. Other-branch collection → Branch confirmation → Pending Receipt → Inter-branch amount due.
-10. Outgoing Transfer → Dispatch → Incoming Transfer → Scan / Verify → Receive.
+10. Outgoing Transfer → Dispatch → Incoming Transfer → Verify engine number (typed) → Receive.
 11. Expense request → Owner Approvals → Approve or Reject → History.
 12. Subscription grace notice → Read-only Home or Reports → Renewal status (no purchase action).
 13. Settings → Account & Privacy → Request account deletion → Confirmation → Request received.

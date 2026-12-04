@@ -104,7 +104,13 @@ class SignedLicense {
         final remote = await fetchRemote(device);
         if (remote != null && remote.trim() != token?.trim()) {
           final remoteCheck = _evaluate(remote, lastSeen);
-          if (remoteCheck.allowsUse) {
+          final stored = token == null ? null : _evaluate(token, lastSeen).data;
+          // A renewal typed in by hand may be newer than the online copy:
+          // keep it. Same day or later online wins (renewals, suspensions).
+          final storedIsNewer = stored != null &&
+              remoteCheck.data != null &&
+              stored.issuedAt.isAfter(remoteCheck.data!.issuedAt);
+          if (remoteCheck.allowsUse && !storedIsNewer) {
             token = remote.trim();
             await prefs.setString(tokenKey, token);
           }

@@ -50,6 +50,8 @@ void main() {
     final engines = (await env.isar.bikes.where().findAll()).map((b) => b.engineNumber);
     expect(engines, ['FROM-CHECKPOINT']);
     expect(Directory(env.fileService.stagingPath).existsSync(), isFalse);
+    expect(await env.fileService.cloudPublishHoldMarker.readAsString(), 'checkpoint restore',
+        reason: 'older data must not go to the cloud until the owner says so');
   });
 
   test('autoCheckpoint creates a new snapshot after 7 days even if the DB size is unchanged', () async {

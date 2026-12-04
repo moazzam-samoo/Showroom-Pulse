@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:isar_community/isar.dart';
@@ -7,8 +9,43 @@ import 'package:tahir_showroom/app/data/models/publish_state.dart';
 import 'package:tahir_showroom/app/data/models/sync_key.dart';
 import 'package:tahir_showroom/app/features/sync/domain/cloud_records.dart';
 
-/// Result of one publish round.
-typedef PublishRun = ({int published, int deleted, bool offline});
+/// How a publish run ended.
+enum PublishStatus {
+  /// Everything is in the cloud.
+  synced,
+
+  /// No connection: the next run sends the rest.
+  offline,
+
+  /// The cloud kept changing during the run: run again soon. Not synced.
+  retryLater,
+
+  /// Two rows of one table share a uid; nothing was sent (the startup
+  /// repair fixes this).
+  duplicateIds,
+
+  /// The data was restored (backup, checkpoint) or reset. Nothing is sent
+  /// until the owner looks and releases the hold, so older data never
+  /// overwrites the cloud by itself.
+  heldAfterRestore,
+}
+
+/// Result of one publish run.
+class PublishRun {
+  const PublishRun({this.published = 0, this.deleted = 0, required this.status, this.holdReason});
+  final int published;
+  final int deleted;
+  final PublishStatus status;
+
+  /// Why the publish is held (`backup restore`, `checkpoint restore`, `factory reset`).
+  final String? holdReason;
+
+  bool get synced => status == PublishStatus.synced;
+  bool get offline => status == PublishStatus.offline;
+
+  @override
+  String toString() => 'PublishRun($status, published: $published, deleted: $deleted)';
+}
 
 /// R1: the branch PC publishes its data for the owner's phone. Each round
 /// sends only the records that differ from what it last published
@@ -20,7 +57,7 @@ typedef PublishRun = ({int published, int deleted, bool offline});
 /// it never skips a change and never sends one twice. Records go in chunks;
 /// each sent chunk is remembered at once, so a cut connection resumes.
 class Publisher {
-  Publisher(this.isar, this.store, {required this.workspace, this.chunkSize = 400});
+  Publisher(this.isar, this.store, {required this.workspace, this.chunkSize = 400, this.holdMarker});
 
   final Isar isar;
   final SyncStore store;
@@ -28,6 +65,18 @@ class Publisher {
 
   /// Records per Firestore transaction (the limit is 500 writes).
   final int chunkSize;
+
+  /// `FileService.cloudPublishHoldMarker`: present after a restore or reset.
+  final File? holdMarker;
+
+  /// One run at a time per database and workspace: a second run waits, so
+  /// an older snapshot can never land after a newer one.
+  static final _running = <String, Future<void>>{};
+
+  /// The owner looked at the restored data and lets it go to the cloud.
+  static Future<void> releaseHold(File marker) async {
+    if (await marker.exists()) await marker.delete();
+  }
 
   /// The content hash the publisher compares, the same for a record read
   /// back from the cloud.
@@ -41,13 +90,32 @@ class Publisher {
       };
 
   Future<PublishRun> run() async {
+    final key = '${isar.name}|$workspace';
+    final previous = _running[key] ?? Future<void>.value();
+    final done = Completer<void>();
+    _running[key] = done.future;
+    try {
+      await previous;
+      return await _run();
+    } finally {
+      done.complete();
+      if (identical(_running[key], done.future)) _running.remove(key);
+    }
+  }
+
+  Future<PublishRun> _run() async {
+    final marker = holdMarker;
+    if (marker != null && await marker.exists()) {
+      return PublishRun(status: PublishStatus.heldAfterRestore, holdReason: (await marker.readAsString()).trim());
+    }
     var published = 0;
     var deleted = 0;
     try {
       for (var attempt = 0; attempt < 2; attempt++) {
         try {
           final r = await _round();
-          return (published: published + r.published, deleted: deleted + r.deleted, offline: false);
+          return PublishRun(
+              published: published + r.published, deleted: deleted + r.deleted, status: PublishStatus.synced);
         } on _Partial catch (p) {
           published += p.published;
           deleted += p.deleted;
@@ -55,17 +123,25 @@ class Publisher {
           // Someone else (or our own lost reply) moved the cloud: compare again.
         }
       }
-      return (published: published, deleted: deleted, offline: false);
+      return PublishRun(published: published, deleted: deleted, status: PublishStatus.retryLater);
     } on _Partial catch (p) {
-      if (p.cause is SyncNetworkException) return (published: published, deleted: deleted, offline: true);
+      if (p.cause is SyncNetworkException) {
+        return PublishRun(published: published, deleted: deleted, status: PublishStatus.offline);
+      }
       throw p.cause;
     } on SyncNetworkException {
-      return (published: published, deleted: deleted, offline: true);
+      return PublishRun(published: published, deleted: deleted, status: PublishStatus.offline);
+    } on _DuplicateIds {
+      return const PublishRun(status: PublishStatus.duplicateIds);
     }
   }
 
   Future<({int published, int deleted})> _round() async {
     final snapshot = await CloudRecords.snapshot(isar);
+    final keys = <String>{};
+    for (final r in snapshot) {
+      if (!keys.add(r.key)) throw _DuplicateIds();
+    }
     var state = await isar.publishStates.get(1);
     if (state == null || state.workspace != workspace) {
       state = PublishState()
@@ -152,6 +228,8 @@ class Publisher {
           ..lastSeq = lastSeq);
       });
 }
+
+class _DuplicateIds implements Exception {}
 
 /// A round stopped after sending some chunks.
 class _Partial implements Exception {

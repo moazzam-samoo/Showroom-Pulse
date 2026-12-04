@@ -1607,23 +1607,28 @@ const SaleTaxRecordSchema = CollectionSchema(
       name: r'saleId',
       type: IsarType.long,
     ),
-    r'strn': PropertySchema(
+    r'saleUid': PropertySchema(
       id: 16,
+      name: r'saleUid',
+      type: IsarType.string,
+    ),
+    r'strn': PropertySchema(
+      id: 17,
       name: r'strn',
       type: IsarType.string,
     ),
     r'taxPaisa': PropertySchema(
-      id: 17,
+      id: 18,
       name: r'taxPaisa',
       type: IsarType.long,
     ),
     r'uid': PropertySchema(
-      id: 18,
+      id: 19,
       name: r'uid',
       type: IsarType.string,
     ),
     r'upfrontPaisa': PropertySchema(
-      id: 19,
+      id: 20,
       name: r'upfrontPaisa',
       type: IsarType.long,
     )
@@ -1712,6 +1717,7 @@ int _saleTaxRecordEstimateSize(
     }
   }
   bytesCount += 3 + object.receiptNumber.length * 3;
+  bytesCount += 3 + object.saleUid.length * 3;
   bytesCount += 3 + object.strn.length * 3;
   bytesCount += 3 + object.uid.length * 3;
   return bytesCount;
@@ -1744,10 +1750,11 @@ void _saleTaxRecordSerialize(
   writer.writeByte(offsets[13], object.priceMode.index);
   writer.writeString(offsets[14], object.receiptNumber);
   writer.writeLong(offsets[15], object.saleId);
-  writer.writeString(offsets[16], object.strn);
-  writer.writeLong(offsets[17], object.taxPaisa);
-  writer.writeString(offsets[18], object.uid);
-  writer.writeLong(offsets[19], object.upfrontPaisa);
+  writer.writeString(offsets[16], object.saleUid);
+  writer.writeString(offsets[17], object.strn);
+  writer.writeLong(offsets[18], object.taxPaisa);
+  writer.writeString(offsets[19], object.uid);
+  writer.writeLong(offsets[20], object.upfrontPaisa);
 }
 
 SaleTaxRecord _saleTaxRecordDeserialize(
@@ -1782,10 +1789,11 @@ SaleTaxRecord _saleTaxRecordDeserialize(
           TaxPriceMode.addOn;
   object.receiptNumber = reader.readString(offsets[14]);
   object.saleId = reader.readLong(offsets[15]);
-  object.strn = reader.readString(offsets[16]);
-  object.taxPaisa = reader.readLong(offsets[17]);
-  object.uid = reader.readString(offsets[18]);
-  object.upfrontPaisa = reader.readLong(offsets[19]);
+  object.saleUid = reader.readString(offsets[16]);
+  object.strn = reader.readString(offsets[17]);
+  object.taxPaisa = reader.readLong(offsets[18]);
+  object.uid = reader.readString(offsets[19]);
+  object.upfrontPaisa = reader.readLong(offsets[20]);
   return object;
 }
 
@@ -1839,10 +1847,12 @@ P _saleTaxRecordDeserializeProp<P>(
     case 16:
       return (reader.readString(offset)) as P;
     case 17:
-      return (reader.readLong(offset)) as P;
-    case 18:
       return (reader.readString(offset)) as P;
+    case 18:
+      return (reader.readLong(offset)) as P;
     case 19:
+      return (reader.readString(offset)) as P;
+    case 20:
       return (reader.readLong(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -3706,6 +3716,142 @@ extension SaleTaxRecordQueryFilter
     });
   }
 
+  QueryBuilder<SaleTaxRecord, SaleTaxRecord, QAfterFilterCondition>
+      saleUidEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'saleUid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<SaleTaxRecord, SaleTaxRecord, QAfterFilterCondition>
+      saleUidGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'saleUid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<SaleTaxRecord, SaleTaxRecord, QAfterFilterCondition>
+      saleUidLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'saleUid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<SaleTaxRecord, SaleTaxRecord, QAfterFilterCondition>
+      saleUidBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'saleUid',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<SaleTaxRecord, SaleTaxRecord, QAfterFilterCondition>
+      saleUidStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'saleUid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<SaleTaxRecord, SaleTaxRecord, QAfterFilterCondition>
+      saleUidEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'saleUid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<SaleTaxRecord, SaleTaxRecord, QAfterFilterCondition>
+      saleUidContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'saleUid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<SaleTaxRecord, SaleTaxRecord, QAfterFilterCondition>
+      saleUidMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'saleUid',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<SaleTaxRecord, SaleTaxRecord, QAfterFilterCondition>
+      saleUidIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'saleUid',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<SaleTaxRecord, SaleTaxRecord, QAfterFilterCondition>
+      saleUidIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'saleUid',
+        value: '',
+      ));
+    });
+  }
+
   QueryBuilder<SaleTaxRecord, SaleTaxRecord, QAfterFilterCondition> strnEqualTo(
     String value, {
     bool caseSensitive = true,
@@ -4300,6 +4446,18 @@ extension SaleTaxRecordQuerySortBy
     });
   }
 
+  QueryBuilder<SaleTaxRecord, SaleTaxRecord, QAfterSortBy> sortBySaleUid() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'saleUid', Sort.asc);
+    });
+  }
+
+  QueryBuilder<SaleTaxRecord, SaleTaxRecord, QAfterSortBy> sortBySaleUidDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'saleUid', Sort.desc);
+    });
+  }
+
   QueryBuilder<SaleTaxRecord, SaleTaxRecord, QAfterSortBy> sortByStrn() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'strn', Sort.asc);
@@ -4563,6 +4721,18 @@ extension SaleTaxRecordQuerySortThenBy
     });
   }
 
+  QueryBuilder<SaleTaxRecord, SaleTaxRecord, QAfterSortBy> thenBySaleUid() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'saleUid', Sort.asc);
+    });
+  }
+
+  QueryBuilder<SaleTaxRecord, SaleTaxRecord, QAfterSortBy> thenBySaleUidDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'saleUid', Sort.desc);
+    });
+  }
+
   QueryBuilder<SaleTaxRecord, SaleTaxRecord, QAfterSortBy> thenByStrn() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'strn', Sort.asc);
@@ -4719,6 +4889,13 @@ extension SaleTaxRecordQueryWhereDistinct
     });
   }
 
+  QueryBuilder<SaleTaxRecord, SaleTaxRecord, QDistinct> distinctBySaleUid(
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'saleUid', caseSensitive: caseSensitive);
+    });
+  }
+
   QueryBuilder<SaleTaxRecord, SaleTaxRecord, QDistinct> distinctByStrn(
       {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
@@ -4854,6 +5031,12 @@ extension SaleTaxRecordQueryProperty
   QueryBuilder<SaleTaxRecord, int, QQueryOperations> saleIdProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'saleId');
+    });
+  }
+
+  QueryBuilder<SaleTaxRecord, String, QQueryOperations> saleUidProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'saleUid');
     });
   }
 

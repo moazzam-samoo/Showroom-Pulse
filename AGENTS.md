@@ -124,6 +124,7 @@ The root is `Documents/ShowroomPulse/`. On first launch after the rebrand, the l
 ShowroomPulse/
   Database/default.isar            Isar DB (name: 'default')
   Checkpoints/checkpoint_*.isar    weekly auto snapshots (max 2)
+  cloud_publish_hold               written by a restore or factory reset: the cloud publisher waits for the owner
   RestoreStaging/database/         checkpoint to roll back to; applied by FileService on next start
   Media/
     Bikes/bike_<engine>.jpg, purchaser_cnic_<front|back>_<engine>.jpg
@@ -153,12 +154,12 @@ Images are compressed to max 1200 px wide, JPEG q75 (`_compressImage`).
 | `User` | unique `username` (lower-cased), `passwordHash` (`v3$iterations$salt$pbkdf2-sha256`; `v2` and legacy unsalted hashes upgrade on login). Failed attempts/lockout live in SharedPreferences (`auth_failed_attempts`, `auth_locked_until_ms`) | none |
 | `NotificationAlert` | plain class, not persisted | none |
 | `TaxConfig` (`sales_tax.dart`) | singleton id 1: `enabled`, `mode` (addOn/included), `strn`, receipt `series` + `nextNumber`, embedded `TaxRule`s (`value` = basis points or fixed paisa, scope new/used and cash/installment, `federal`, `verified`) | none |
-| `SaleTaxRecord` | `saleId`, unique `receiptNumber`, net/tax/gross/upfront in **paisa**, line snapshot (`SaleTaxLine`), `cancelledAt/By/Reason` (kept after the sale is undone) | id ref |
+| `SaleTaxRecord` | `saleId`, `saleUid` (the sale's uid, kept after the sale is undone: a local sale id can be reused, so the cloud links receipts by `saleUid`), unique `receiptNumber`, net/tax/gross/upfront in **paisa**, line snapshot (`SaleTaxLine`), `cancelledAt/By/Reason` (kept after the sale is undone) | id ref |
 | `TaxRemittance` | tax paid to the authority: `date`, `federal`, `amountPaisa`, `reference` | none |
 | `PublishState`, `PublishedRecord` (`publish_state.dart`) | **local to the PC, not synced, not in backups**: the workspace and `lastSeq` of the last publish, and the key + content hash of every record sent. A restored database starts without them and the publisher compares with the cloud | none |
 
 ### Sync keys (R0.2)
-Every collection except `User` mixes in **`SyncKeyed`** (`data/models/sync_key.dart`): `uid` (UUID v4, hash index; the same id on every device, the Isar `id` stays local) and `branchId` (the main branch, `AppSettings.mainBranchUid`). A new object gets both from its field initializers; never build a replacement object for an existing row, load it and change it, or its `uid` changes. Rows saved before R0.2 have the fields missing (null in the file, read back as `''`, and **not found by a query for `''`**); `SyncKeyRepair` does one full pass per database (`AppSettings.syncKeysVersion`) and then only looks for `''`. Backups carry `uid`/`branchId` (`syncKeyJson` / `readSyncKey`); an old backup restores them empty and the repair fills them on the next start.
+Every collection except `User` mixes in **`SyncKeyed`** (`data/models/sync_key.dart`): `uid` (UUID v4, hash index; the same id on every device, the Isar `id` stays local) and `branchId` (the main branch, `AppSettings.mainBranchUid`). A new object gets both from its field initializers; never build a replacement object for an existing row, load it and change it, or its `uid` changes. Rows saved before R0.2 have the fields missing (null in the file, read back as `''`, and **not found by a query for `''`**); `SyncKeyRepair` does one full pass per database (`AppSettings.syncKeysVersion`) and then only looks for `''`. Version 2 (once): two rows of one table with the same uid → the newer row gets a new uid; live tax receipts get their `saleUid`. A backup with duplicate uids in one table is refused (`BackupService.checkUniqueUids`). Backups carry `uid`/`branchId` (`syncKeyJson` / `readSyncKey`); an old backup restores them empty and the repair fills them on the next start.
 
 ### ⚠️ Naming inversion: Bike.model vs Bike.brand
 In the UI and controllers, **`Bike.model` holds the MAKER** (Honda, Suzuki…) and **`Bike.brand` holds the HORSE POWER / variant** (CG125, CD70…).
@@ -256,7 +257,7 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 
 ### sync (R1, PC side)
 - `CloudRecords.snapshot(isar)` (`features/sync/domain/cloud_records.dart`): one `SyncRecord` per synced row for the cloud. Money in paisa (`…Paisa`), references by uid (`bikeUid`, cash-sale witness → `saleUid`), local ISO dates, no file names, paths, users or passwords. `Bike.model`/`brand` go out as `maker`/`variant`.
-- `Publisher` (`features/sync/domain/publisher.dart`): sends only what changed since the last publish (`SyncStore.publish`, guarded by `changeSeq`), tombstones rows that are gone (own branches only), chunks of 400, resumes after a cut, and re-reads the cloud when its `changeSeq` is not the remembered one (restore, checkpoint, lost reply, new PC). Not wired to Firestore or the UI yet (Go Online).
+- `Publisher` (`features/sync/domain/publisher.dart`): one run at a time per database and workspace (a second run waits). `PublishRun.status`: `synced`, `offline`, `retryLater` (the cloud kept moving: not synced), `duplicateIds` (nothing sent), `heldAfterRestore` (the file `FileService.cloudPublishHoldMarker` exists after a backup restore, checkpoint restore or factory reset; nothing is sent until the owner releases it with `Publisher.releaseHold`). Sends only what changed since the last publish (`SyncStore.publish`, guarded by `changeSeq`), tombstones rows that are gone (own branches only), chunks of 400, resumes after a cut, and re-reads the cloud when its `changeSeq` is not the remembered one (restore, checkpoint, lost reply, new PC). Not wired to Firestore or the UI yet (Go Online).
 
 ### walkthrough
 - `WalkthroughService` uses prefs `walkthrough_completed` and `walkthrough_completed_<tab>`. `WalkthroughController` has `currentPage`.

@@ -131,6 +131,10 @@ class SaleTaxRecord with SyncKeyed {
   Id id = Isar.autoIncrement;
   @Index()
   late int saleId;
+
+  /// The sale's sync uid, kept after the sale is undone: a local sale id
+  /// can be given again to a later sale, the uid never is.
+  String saleUid = '';
   @Index(unique: true)
   late String receiptNumber;
   DateTime issuedAt = DateTime.now();
@@ -154,6 +158,7 @@ class SaleTaxRecord with SyncKeyed {
   Map<String, dynamic> toJson() => {
         ...syncKeyJson,
         'saleId': saleId,
+        'saleUid': saleUid,
         'receiptNumber': receiptNumber,
         'issuedAt': issuedAt.toIso8601String(),
         'cancelledAt': cancelledAt?.toIso8601String(),
@@ -176,6 +181,7 @@ class SaleTaxRecord with SyncKeyed {
   static SaleTaxRecord fromJson(Map<String, dynamic> json) => SaleTaxRecord()
     ..readSyncKey(json)
     ..saleId = json['saleId'] as int
+    ..saleUid = json['saleUid'] as String? ?? ''
     ..receiptNumber = json['receiptNumber'] as String
     ..issuedAt = DateTime.parse(json['issuedAt'] as String)
     ..cancelledAt = DateTime.tryParse(json['cancelledAt'] as String? ?? '')

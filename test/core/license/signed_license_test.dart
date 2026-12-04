@@ -11,6 +11,8 @@ String token({
   DateTime? until,
   String id = 'LIC-1',
   List<String> features = const [],
+  DateTime? issued,
+  bool suspended = false,
 }) =>
     LicenseToken.sign(
       LicenseData(
@@ -20,8 +22,9 @@ String token({
         plan: LicensePlan.offline,
         branches: 1,
         features: features,
-        issuedAt: DateTime.utc(2026, 12, 1),
+        issuedAt: issued ?? DateTime.utc(2026, 12, 1),
         validUntil: until ?? DateTime.utc(2027, 12, 31),
+        suspended: suspended,
       ),
       keys.privateKey,
     );
@@ -91,6 +94,29 @@ void main() {
     expect(check.data!.licenseId, 'LIC-2');
     expect((await SharedPreferences.getInstance()).getString(SignedLicense.tokenKey),
         remote);
+  });
+
+  test('an older online copy does not replace a newer renewal typed in by hand',
+      () async {
+    now = DateTime(2027, 12, 25);
+    remote = token(until: DateTime.utc(2027, 12, 31), issued: DateTime.utc(2026, 12, 1));
+    await SignedLicense.load(pc);
+    final renewal = token(until: DateTime.utc(2028, 12, 31), id: 'LIC-2', issued: DateTime.utc(2027, 12, 20));
+    await SignedLicense.install(renewal);
+
+    final check = await SignedLicense.load(pc); // the 6-hourly recheck
+    expect(check.data!.licenseId, 'LIC-2');
+    expect(check.state, LicenseState.active);
+    expect((await SharedPreferences.getInstance()).getString(SignedLicense.tokenKey), renewal);
+  });
+
+  test('a suspension published on the same day still replaces the stored license',
+      () async {
+    await SignedLicense.load(pc, online: false);
+    await SignedLicense.install(token(issued: DateTime.utc(2026, 12, 20)));
+    remote = token(issued: DateTime.utc(2026, 12, 20), suspended: true);
+    final check = await SignedLicense.load(pc);
+    expect(check.data!.suspended, isTrue);
   });
 
   test('offline or a bad online copy keeps the stored license', () async {

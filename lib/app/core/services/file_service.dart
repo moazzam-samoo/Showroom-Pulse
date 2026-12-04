@@ -26,6 +26,10 @@ class FileService extends GetxService {
   String get checkpointPath => p.join(_rootPath, 'Checkpoints');
   String get stagingPath => p.join(_rootPath, 'RestoreStaging');
   File get receiptSeriesResetMarker => File(p.join(_rootPath, 'reset_tax_receipt_series'));
+
+  /// Present after a backup restore, checkpoint restore or factory reset:
+  /// the cloud publisher sends nothing until the owner releases it.
+  File get cloudPublishHoldMarker => File(p.join(_rootPath, 'cloud_publish_hold'));
   String get mediaPath => p.join(_rootPath, 'Media');
   String get bikesMediaPath => p.join(mediaPath, 'Bikes');
   String get customersMediaPath => p.join(mediaPath, 'Customers');
@@ -102,6 +106,7 @@ class FileService extends GetxService {
       final lock = File(p.join(databasePath, 'default.isar.lock'));
       if (await lock.exists()) await lock.delete();
       await receiptSeriesResetMarker.writeAsString('checkpoint restore', flush: true);
+      await cloudPublishHoldMarker.writeAsString('checkpoint restore', flush: true);
       await staged.copy(live.path);
       await Directory(stagingPath).delete(recursive: true);
       debugPrint('FileService: applied staged checkpoint restore');

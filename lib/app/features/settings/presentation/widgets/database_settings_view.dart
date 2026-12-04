@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/license/license_notice.dart';
 import '../../../../core/services/isar_service.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/app_notification_dialog.dart';
@@ -289,6 +290,7 @@ class DatabaseSettingsView extends GetView<SettingsController> {
             ),
             onPressed: () {
               Get.back();
+              if (!licenseAllowsWrite()) return;
               _handleClearData(context);
             },
             child: const Text('Complete Factory Reset'),

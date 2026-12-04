@@ -9,6 +9,7 @@ import 'package:tahir_showroom/app/data/models/investment.dart';
 import 'package:tahir_showroom/app/data/models/payment.dart';
 import 'package:tahir_showroom/app/data/models/purchase_batch.dart';
 import 'package:tahir_showroom/app/data/models/sale.dart';
+import 'package:tahir_showroom/app/data/models/sales_tax.dart';
 import 'package:tahir_showroom/app/data/models/supplier.dart';
 import 'package:tahir_showroom/app/data/models/user.dart';
 import 'package:tahir_showroom/app/data/models/witness.dart';
@@ -226,6 +227,37 @@ void main() {
       ..amount = 0.1 + 0.2
       ..date = DateTime(2026, 12, 1)));
     expect((await one('expense')).data['amountPaisa'], 30);
+  });
+
+  test('a cancelled tax receipt keeps its own sale when the local sale id is used again', () async {
+    final bike = await env.addBike();
+    final customer = await env.addCustomer();
+    Sale sale() => Sale()
+      ..saleType = SaleType.cash
+      ..bikeId = bike.id
+      ..customerId = customer.id
+      ..totalAmount = 1
+      ..receivedAmount = 1;
+    SaleTaxRecord receipt(Sale s, String number, {String saleUid = ''}) => SaleTaxRecord()
+      ..saleId = s.id
+      ..saleUid = saleUid
+      ..receiptNumber = number
+      ..cancelledAt = DateTime(2026, 12, 2);
+    final first = sale();
+    await env.isar.writeTxn(() => env.isar.sales.put(first));
+    final firstUid = first.uid;
+    await env.isar.writeTxn(() async {
+      await env.isar.saleTaxRecords.put(receipt(first, 'S-1', saleUid: firstUid));
+      await env.isar.saleTaxRecords.put(receipt(first, 'OLD-1')); // written before saleUid existed
+      await env.isar.sales.delete(first.id);
+    });
+    final reused = sale()..id = first.id; // Isar may give the same id again
+    await env.isar.writeTxn(() => env.isar.sales.put(reused));
+
+    final taxes = {for (final r in (await snapshot()).where((r) => r.type == 'taxRecord')) r.data['receiptNumber']: r};
+    expect(taxes['S-1']!.data['saleUid'], firstUid);
+    expect(taxes['OLD-1']!.data['saleUid'], isNull, reason: 'a cancelled legacy receipt cannot know its sale');
+    expect(taxes.values.every((r) => !r.data.containsKey('saleId')), isTrue);
   });
 }
 // Authored by: Moazzam Samoo

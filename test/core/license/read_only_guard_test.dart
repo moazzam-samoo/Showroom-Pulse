@@ -152,6 +152,7 @@ void main() {
         refused());
     final saleId = (await env.isar.sales.where().findFirst())!.id;
     await expectLater(SalesService().deleteSaleWithCascade(saleId), refused());
+    await expectLater(Get.find<IsarService>().clearAllData(), refused()); // factory reset
 
     expect([
       await env.isar.bikes.count(),

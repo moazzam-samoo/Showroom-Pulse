@@ -131,6 +131,7 @@ void main() {
           confirmedTax: quote));
       expect(saved.sale.totalAmount, 100000);
       expect(saved.tax!.grossPaisa, 11800000);
+      expect(saved.tax!.saleUid, saved.sale.uid, reason: 'the receipt keeps its sale even if the local id is reused');
       expect(
           (await env.isar.investments.where().findAll()).single.amount, 100000);
       settings.rules.single.value = 2000;
