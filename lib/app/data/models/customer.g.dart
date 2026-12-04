@@ -27,49 +27,59 @@ const CustomerSchema = CollectionSchema(
       name: r'alternativePhone',
       type: IsarType.string,
     ),
-    r'cnicBackFilename': PropertySchema(
+    r'branchId': PropertySchema(
       id: 2,
+      name: r'branchId',
+      type: IsarType.string,
+    ),
+    r'cnicBackFilename': PropertySchema(
+      id: 3,
       name: r'cnicBackFilename',
       type: IsarType.string,
     ),
     r'cnicFrontFilename': PropertySchema(
-      id: 3,
+      id: 4,
       name: r'cnicFrontFilename',
       type: IsarType.string,
     ),
     r'cnicNumber': PropertySchema(
-      id: 4,
+      id: 5,
       name: r'cnicNumber',
       type: IsarType.string,
     ),
     r'dateRegistered': PropertySchema(
-      id: 5,
+      id: 6,
       name: r'dateRegistered',
       type: IsarType.dateTime,
     ),
     r'fatherName': PropertySchema(
-      id: 6,
+      id: 7,
       name: r'fatherName',
       type: IsarType.string,
     ),
     r'fullName': PropertySchema(
-      id: 7,
+      id: 8,
       name: r'fullName',
       type: IsarType.string,
     ),
     r'notes': PropertySchema(
-      id: 8,
+      id: 9,
       name: r'notes',
       type: IsarType.string,
     ),
     r'phoneNumber': PropertySchema(
-      id: 9,
+      id: 10,
       name: r'phoneNumber',
       type: IsarType.string,
     ),
     r'profileImageFilename': PropertySchema(
-      id: 10,
+      id: 11,
       name: r'profileImageFilename',
+      type: IsarType.string,
+    ),
+    r'uid': PropertySchema(
+      id: 12,
+      name: r'uid',
       type: IsarType.string,
     )
   },
@@ -87,6 +97,19 @@ const CustomerSchema = CollectionSchema(
       properties: [
         IndexPropertySchema(
           name: r'cnicNumber',
+          type: IndexType.hash,
+          caseSensitive: true,
+        )
+      ],
+    ),
+    r'uid': IndexSchema(
+      id: 8193695471701937315,
+      name: r'uid',
+      unique: false,
+      replace: false,
+      properties: [
+        IndexPropertySchema(
+          name: r'uid',
           type: IndexType.hash,
           caseSensitive: true,
         )
@@ -119,6 +142,7 @@ int _customerEstimateSize(
       bytesCount += 3 + value.length * 3;
     }
   }
+  bytesCount += 3 + object.branchId.length * 3;
   {
     final value = object.cnicBackFilename;
     if (value != null) {
@@ -152,6 +176,7 @@ int _customerEstimateSize(
       bytesCount += 3 + value.length * 3;
     }
   }
+  bytesCount += 3 + object.uid.length * 3;
   return bytesCount;
 }
 
@@ -163,15 +188,17 @@ void _customerSerialize(
 ) {
   writer.writeString(offsets[0], object.address);
   writer.writeString(offsets[1], object.alternativePhone);
-  writer.writeString(offsets[2], object.cnicBackFilename);
-  writer.writeString(offsets[3], object.cnicFrontFilename);
-  writer.writeString(offsets[4], object.cnicNumber);
-  writer.writeDateTime(offsets[5], object.dateRegistered);
-  writer.writeString(offsets[6], object.fatherName);
-  writer.writeString(offsets[7], object.fullName);
-  writer.writeString(offsets[8], object.notes);
-  writer.writeString(offsets[9], object.phoneNumber);
-  writer.writeString(offsets[10], object.profileImageFilename);
+  writer.writeString(offsets[2], object.branchId);
+  writer.writeString(offsets[3], object.cnicBackFilename);
+  writer.writeString(offsets[4], object.cnicFrontFilename);
+  writer.writeString(offsets[5], object.cnicNumber);
+  writer.writeDateTime(offsets[6], object.dateRegistered);
+  writer.writeString(offsets[7], object.fatherName);
+  writer.writeString(offsets[8], object.fullName);
+  writer.writeString(offsets[9], object.notes);
+  writer.writeString(offsets[10], object.phoneNumber);
+  writer.writeString(offsets[11], object.profileImageFilename);
+  writer.writeString(offsets[12], object.uid);
 }
 
 Customer _customerDeserialize(
@@ -183,16 +210,18 @@ Customer _customerDeserialize(
   final object = Customer();
   object.address = reader.readStringOrNull(offsets[0]);
   object.alternativePhone = reader.readStringOrNull(offsets[1]);
-  object.cnicBackFilename = reader.readStringOrNull(offsets[2]);
-  object.cnicFrontFilename = reader.readStringOrNull(offsets[3]);
-  object.cnicNumber = reader.readString(offsets[4]);
-  object.dateRegistered = reader.readDateTime(offsets[5]);
-  object.fatherName = reader.readStringOrNull(offsets[6]);
-  object.fullName = reader.readString(offsets[7]);
+  object.branchId = reader.readString(offsets[2]);
+  object.cnicBackFilename = reader.readStringOrNull(offsets[3]);
+  object.cnicFrontFilename = reader.readStringOrNull(offsets[4]);
+  object.cnicNumber = reader.readString(offsets[5]);
+  object.dateRegistered = reader.readDateTime(offsets[6]);
+  object.fatherName = reader.readStringOrNull(offsets[7]);
+  object.fullName = reader.readString(offsets[8]);
   object.id = id;
-  object.notes = reader.readStringOrNull(offsets[8]);
-  object.phoneNumber = reader.readString(offsets[9]);
-  object.profileImageFilename = reader.readStringOrNull(offsets[10]);
+  object.notes = reader.readStringOrNull(offsets[9]);
+  object.phoneNumber = reader.readString(offsets[10]);
+  object.profileImageFilename = reader.readStringOrNull(offsets[11]);
+  object.uid = reader.readString(offsets[12]);
   return object;
 }
 
@@ -208,23 +237,27 @@ P _customerDeserializeProp<P>(
     case 1:
       return (reader.readStringOrNull(offset)) as P;
     case 2:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 3:
       return (reader.readStringOrNull(offset)) as P;
     case 4:
-      return (reader.readString(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 5:
-      return (reader.readDateTime(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 6:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readDateTime(offset)) as P;
     case 7:
-      return (reader.readString(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 8:
-      return (reader.readStringOrNull(offset)) as P;
-    case 9:
       return (reader.readString(offset)) as P;
-    case 10:
+    case 9:
       return (reader.readStringOrNull(offset)) as P;
+    case 10:
+      return (reader.readString(offset)) as P;
+    case 11:
+      return (reader.readStringOrNull(offset)) as P;
+    case 12:
+      return (reader.readString(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
   }
@@ -410,6 +443,50 @@ extension CustomerQueryWhere on QueryBuilder<Customer, Customer, QWhereClause> {
               indexName: r'cnicNumber',
               lower: [],
               upper: [cnicNumber],
+              includeUpper: false,
+            ));
+      }
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterWhereClause> uidEqualTo(String uid) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(IndexWhereClause.equalTo(
+        indexName: r'uid',
+        value: [uid],
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterWhereClause> uidNotEqualTo(
+      String uid) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [],
+              upper: [uid],
+              includeUpper: false,
+            ))
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [uid],
+              includeLower: false,
+              upper: [],
+            ));
+      } else {
+        return query
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [uid],
+              includeLower: false,
+              upper: [],
+            ))
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [],
+              upper: [uid],
               includeUpper: false,
             ));
       }
@@ -714,6 +791,136 @@ extension CustomerQueryFilter
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(FilterCondition.greaterThan(
         property: r'alternativePhone',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> branchIdEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> branchIdGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> branchIdLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> branchIdBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'branchId',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> branchIdStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> branchIdEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> branchIdContains(
+      String value,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> branchIdMatches(
+      String pattern,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'branchId',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> branchIdIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'branchId',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> branchIdIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'branchId',
         value: '',
       ));
     });
@@ -1974,6 +2181,136 @@ extension CustomerQueryFilter
       ));
     });
   }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> uidEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> uidGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> uidLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> uidBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'uid',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> uidStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> uidEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> uidContains(
+      String value,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> uidMatches(
+      String pattern,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'uid',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> uidIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'uid',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterFilterCondition> uidIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'uid',
+        value: '',
+      ));
+    });
+  }
 }
 
 extension CustomerQueryObject
@@ -2004,6 +2341,18 @@ extension CustomerQuerySortBy on QueryBuilder<Customer, Customer, QSortBy> {
   QueryBuilder<Customer, Customer, QAfterSortBy> sortByAlternativePhoneDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'alternativePhone', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterSortBy> sortByBranchId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterSortBy> sortByBranchIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.desc);
     });
   }
 
@@ -2115,6 +2464,18 @@ extension CustomerQuerySortBy on QueryBuilder<Customer, Customer, QSortBy> {
       return query.addSortBy(r'profileImageFilename', Sort.desc);
     });
   }
+
+  QueryBuilder<Customer, Customer, QAfterSortBy> sortByUid() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterSortBy> sortByUidDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.desc);
+    });
+  }
 }
 
 extension CustomerQuerySortThenBy
@@ -2140,6 +2501,18 @@ extension CustomerQuerySortThenBy
   QueryBuilder<Customer, Customer, QAfterSortBy> thenByAlternativePhoneDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'alternativePhone', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterSortBy> thenByBranchId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterSortBy> thenByBranchIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.desc);
     });
   }
 
@@ -2263,6 +2636,18 @@ extension CustomerQuerySortThenBy
       return query.addSortBy(r'profileImageFilename', Sort.desc);
     });
   }
+
+  QueryBuilder<Customer, Customer, QAfterSortBy> thenByUid() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QAfterSortBy> thenByUidDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.desc);
+    });
+  }
 }
 
 extension CustomerQueryWhereDistinct
@@ -2279,6 +2664,13 @@ extension CustomerQueryWhereDistinct
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'alternativePhone',
           caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<Customer, Customer, QDistinct> distinctByBranchId(
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'branchId', caseSensitive: caseSensitive);
     });
   }
 
@@ -2346,6 +2738,13 @@ extension CustomerQueryWhereDistinct
           caseSensitive: caseSensitive);
     });
   }
+
+  QueryBuilder<Customer, Customer, QDistinct> distinctByUid(
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'uid', caseSensitive: caseSensitive);
+    });
+  }
 }
 
 extension CustomerQueryProperty
@@ -2365,6 +2764,12 @@ extension CustomerQueryProperty
   QueryBuilder<Customer, String?, QQueryOperations> alternativePhoneProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'alternativePhone');
+    });
+  }
+
+  QueryBuilder<Customer, String, QQueryOperations> branchIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'branchId');
     });
   }
 
@@ -2421,6 +2826,12 @@ extension CustomerQueryProperty
       profileImageFilenameProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'profileImageFilename');
+    });
+  }
+
+  QueryBuilder<Customer, String, QQueryOperations> uidProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'uid');
     });
   }
 }

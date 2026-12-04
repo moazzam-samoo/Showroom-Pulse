@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:isar_community/isar.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tahir_showroom/app/data/models/sync_key.dart';
 import 'package:tahir_showroom/app/core/services/file_service.dart';
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
@@ -51,6 +52,7 @@ class TestEnv {
     SharedPreferences.setMockInitialValues({});
     Get.testMode = true;
     Get.reset();
+    SyncKeys.branchId = ''; // no main branch leaks between tests
 
     final root = await Directory.systemTemp.createTemp('showroom_test_');
     final fs = await FileService().initWithRoot(root.path);

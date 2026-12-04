@@ -22,20 +22,30 @@ const PurchaseBatchSchema = CollectionSchema(
       name: r'billImageFilename',
       type: IsarType.string,
     ),
-    r'purchaseDate': PropertySchema(
+    r'branchId': PropertySchema(
       id: 1,
+      name: r'branchId',
+      type: IsarType.string,
+    ),
+    r'purchaseDate': PropertySchema(
+      id: 2,
       name: r'purchaseDate',
       type: IsarType.dateTime,
     ),
     r'totalAmount': PropertySchema(
-      id: 2,
+      id: 3,
       name: r'totalAmount',
       type: IsarType.double,
     ),
     r'totalUnits': PropertySchema(
-      id: 3,
+      id: 4,
       name: r'totalUnits',
       type: IsarType.long,
+    ),
+    r'uid': PropertySchema(
+      id: 5,
+      name: r'uid',
+      type: IsarType.string,
     )
   },
   estimateSize: _purchaseBatchEstimateSize,
@@ -43,7 +53,21 @@ const PurchaseBatchSchema = CollectionSchema(
   deserialize: _purchaseBatchDeserialize,
   deserializeProp: _purchaseBatchDeserializeProp,
   idName: r'id',
-  indexes: {},
+  indexes: {
+    r'uid': IndexSchema(
+      id: 8193695471701937315,
+      name: r'uid',
+      unique: false,
+      replace: false,
+      properties: [
+        IndexPropertySchema(
+          name: r'uid',
+          type: IndexType.hash,
+          caseSensitive: true,
+        )
+      ],
+    )
+  },
   links: {
     r'supplier': LinkSchema(
       id: -8748962558048758775,
@@ -78,6 +102,8 @@ int _purchaseBatchEstimateSize(
       bytesCount += 3 + value.length * 3;
     }
   }
+  bytesCount += 3 + object.branchId.length * 3;
+  bytesCount += 3 + object.uid.length * 3;
   return bytesCount;
 }
 
@@ -88,9 +114,11 @@ void _purchaseBatchSerialize(
   Map<Type, List<int>> allOffsets,
 ) {
   writer.writeString(offsets[0], object.billImageFilename);
-  writer.writeDateTime(offsets[1], object.purchaseDate);
-  writer.writeDouble(offsets[2], object.totalAmount);
-  writer.writeLong(offsets[3], object.totalUnits);
+  writer.writeString(offsets[1], object.branchId);
+  writer.writeDateTime(offsets[2], object.purchaseDate);
+  writer.writeDouble(offsets[3], object.totalAmount);
+  writer.writeLong(offsets[4], object.totalUnits);
+  writer.writeString(offsets[5], object.uid);
 }
 
 PurchaseBatch _purchaseBatchDeserialize(
@@ -101,10 +129,12 @@ PurchaseBatch _purchaseBatchDeserialize(
 ) {
   final object = PurchaseBatch();
   object.billImageFilename = reader.readStringOrNull(offsets[0]);
+  object.branchId = reader.readString(offsets[1]);
   object.id = id;
-  object.purchaseDate = reader.readDateTime(offsets[1]);
-  object.totalAmount = reader.readDouble(offsets[2]);
-  object.totalUnits = reader.readLong(offsets[3]);
+  object.purchaseDate = reader.readDateTime(offsets[2]);
+  object.totalAmount = reader.readDouble(offsets[3]);
+  object.totalUnits = reader.readLong(offsets[4]);
+  object.uid = reader.readString(offsets[5]);
   return object;
 }
 
@@ -118,11 +148,15 @@ P _purchaseBatchDeserializeProp<P>(
     case 0:
       return (reader.readStringOrNull(offset)) as P;
     case 1:
-      return (reader.readDateTime(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 2:
-      return (reader.readDouble(offset)) as P;
+      return (reader.readDateTime(offset)) as P;
     case 3:
+      return (reader.readDouble(offset)) as P;
+    case 4:
       return (reader.readLong(offset)) as P;
+    case 5:
+      return (reader.readString(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
   }
@@ -220,6 +254,51 @@ extension PurchaseBatchQueryWhere
         upper: upperId,
         includeUpper: includeUpper,
       ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterWhereClause> uidEqualTo(
+      String uid) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(IndexWhereClause.equalTo(
+        indexName: r'uid',
+        value: [uid],
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterWhereClause> uidNotEqualTo(
+      String uid) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [],
+              upper: [uid],
+              includeUpper: false,
+            ))
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [uid],
+              includeLower: false,
+              upper: [],
+            ));
+      } else {
+        return query
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [uid],
+              includeLower: false,
+              upper: [],
+            ))
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [],
+              upper: [uid],
+              includeUpper: false,
+            ));
+      }
     });
   }
 }
@@ -375,6 +454,142 @@ extension PurchaseBatchQueryFilter
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(FilterCondition.greaterThan(
         property: r'billImageFilename',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition>
+      branchIdEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition>
+      branchIdGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition>
+      branchIdLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition>
+      branchIdBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'branchId',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition>
+      branchIdStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition>
+      branchIdEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition>
+      branchIdContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition>
+      branchIdMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'branchId',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition>
+      branchIdIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'branchId',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition>
+      branchIdIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'branchId',
         value: '',
       ));
     });
@@ -611,6 +826,140 @@ extension PurchaseBatchQueryFilter
       ));
     });
   }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition> uidEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition>
+      uidGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition> uidLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition> uidBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'uid',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition>
+      uidStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition> uidEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition> uidContains(
+      String value,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition> uidMatches(
+      String pattern,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'uid',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition>
+      uidIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'uid',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterFilterCondition>
+      uidIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'uid',
+        value: '',
+      ));
+    });
+  }
 }
 
 extension PurchaseBatchQueryObject
@@ -710,6 +1059,19 @@ extension PurchaseBatchQuerySortBy
     });
   }
 
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterSortBy> sortByBranchId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterSortBy>
+      sortByBranchIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.desc);
+    });
+  }
+
   QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterSortBy>
       sortByPurchaseDate() {
     return QueryBuilder.apply(this, (query) {
@@ -749,6 +1111,18 @@ extension PurchaseBatchQuerySortBy
       return query.addSortBy(r'totalUnits', Sort.desc);
     });
   }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterSortBy> sortByUid() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.asc);
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterSortBy> sortByUidDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.desc);
+    });
+  }
 }
 
 extension PurchaseBatchQuerySortThenBy
@@ -764,6 +1138,19 @@ extension PurchaseBatchQuerySortThenBy
       thenByBillImageFilenameDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'billImageFilename', Sort.desc);
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterSortBy> thenByBranchId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterSortBy>
+      thenByBranchIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.desc);
     });
   }
 
@@ -818,6 +1205,18 @@ extension PurchaseBatchQuerySortThenBy
       return query.addSortBy(r'totalUnits', Sort.desc);
     });
   }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterSortBy> thenByUid() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.asc);
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QAfterSortBy> thenByUidDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.desc);
+    });
+  }
 }
 
 extension PurchaseBatchQueryWhereDistinct
@@ -827,6 +1226,13 @@ extension PurchaseBatchQueryWhereDistinct
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'billImageFilename',
           caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QDistinct> distinctByBranchId(
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'branchId', caseSensitive: caseSensitive);
     });
   }
 
@@ -849,6 +1255,13 @@ extension PurchaseBatchQueryWhereDistinct
       return query.addDistinctBy(r'totalUnits');
     });
   }
+
+  QueryBuilder<PurchaseBatch, PurchaseBatch, QDistinct> distinctByUid(
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'uid', caseSensitive: caseSensitive);
+    });
+  }
 }
 
 extension PurchaseBatchQueryProperty
@@ -863,6 +1276,12 @@ extension PurchaseBatchQueryProperty
       billImageFilenameProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'billImageFilename');
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, String, QQueryOperations> branchIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'branchId');
     });
   }
 
@@ -882,6 +1301,12 @@ extension PurchaseBatchQueryProperty
   QueryBuilder<PurchaseBatch, int, QQueryOperations> totalUnitsProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'totalUnits');
+    });
+  }
+
+  QueryBuilder<PurchaseBatch, String, QQueryOperations> uidProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'uid');
     });
   }
 }

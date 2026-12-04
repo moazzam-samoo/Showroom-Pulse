@@ -1,4 +1,5 @@
 import 'package:isar_community/isar.dart';
+import 'package:tahir_showroom/app/data/models/sync_key.dart';
 import 'package:tahir_showroom/app/data/models/purchase_batch.dart';
 
 part 'bike.g.dart';
@@ -20,7 +21,7 @@ enum BikeConditionEnum {
 /// 
 /// Unique identifiers: engineNumber, chassisNumber
 @collection
-class Bike {
+class Bike with SyncKeyed {
   Id id = Isar.autoIncrement;
 
   /// Engine number (unique identifier)

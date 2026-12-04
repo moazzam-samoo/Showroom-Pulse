@@ -1,4 +1,5 @@
 import 'package:isar_community/isar.dart';
+import 'package:tahir_showroom/app/data/models/sync_key.dart';
 
 part 'customer.g.dart';
 
@@ -6,7 +7,7 @@ part 'customer.g.dart';
 /// 
 /// Unique identifier: cnicNumber (also used for media folder)
 @collection
-class Customer {
+class Customer with SyncKeyed {
   Id id = Isar.autoIncrement;
 
   /// Customer's full name

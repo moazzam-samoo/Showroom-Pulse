@@ -23,142 +23,152 @@ const InstallmentContractSchema = CollectionSchema(
       name: r'bikeId',
       type: IsarType.long,
     ),
-    r'cashPrice': PropertySchema(
+    r'branchId': PropertySchema(
       id: 1,
+      name: r'branchId',
+      type: IsarType.string,
+    ),
+    r'cashPrice': PropertySchema(
+      id: 2,
       name: r'cashPrice',
       type: IsarType.double,
     ),
     r'contractDate': PropertySchema(
-      id: 2,
+      id: 3,
       name: r'contractDate',
       type: IsarType.dateTime,
     ),
     r'customerId': PropertySchema(
-      id: 3,
+      id: 4,
       name: r'customerId',
       type: IsarType.long,
     ),
     r'dayOfMonth': PropertySchema(
-      id: 4,
+      id: 5,
       name: r'dayOfMonth',
       type: IsarType.long,
     ),
     r'discountAmount': PropertySchema(
-      id: 5,
+      id: 6,
       name: r'discountAmount',
       type: IsarType.double,
     ),
     r'discountPercentage': PropertySchema(
-      id: 6,
+      id: 7,
       name: r'discountPercentage',
       type: IsarType.double,
     ),
     r'downPayment': PropertySchema(
-      id: 7,
+      id: 8,
       name: r'downPayment',
       type: IsarType.double,
     ),
     r'firstDueDate': PropertySchema(
-      id: 8,
+      id: 9,
       name: r'firstDueDate',
       type: IsarType.dateTime,
     ),
     r'isOverdue': PropertySchema(
-      id: 9,
+      id: 10,
       name: r'isOverdue',
       type: IsarType.bool,
     ),
     r'isWaived': PropertySchema(
-      id: 10,
+      id: 11,
       name: r'isWaived',
       type: IsarType.bool,
     ),
     r'lastPaymentDate': PropertySchema(
-      id: 11,
+      id: 12,
       name: r'lastPaymentDate',
       type: IsarType.dateTime,
     ),
     r'lateFeeEnabled': PropertySchema(
-      id: 12,
+      id: 13,
       name: r'lateFeeEnabled',
       type: IsarType.bool,
     ),
     r'lateFeePercentage': PropertySchema(
-      id: 13,
+      id: 14,
       name: r'lateFeePercentage',
       type: IsarType.double,
     ),
     r'markupType': PropertySchema(
-      id: 14,
+      id: 15,
       name: r'markupType',
       type: IsarType.byte,
       enumMap: _InstallmentContractmarkupTypeEnumValueMap,
     ),
     r'markupValue': PropertySchema(
-      id: 15,
+      id: 16,
       name: r'markupValue',
       type: IsarType.double,
     ),
     r'monthlyEMI': PropertySchema(
-      id: 16,
+      id: 17,
       name: r'monthlyEMI',
       type: IsarType.double,
     ),
     r'months': PropertySchema(
-      id: 17,
+      id: 18,
       name: r'months',
       type: IsarType.long,
     ),
     r'nextDueDate': PropertySchema(
-      id: 18,
+      id: 19,
       name: r'nextDueDate',
       type: IsarType.dateTime,
     ),
     r'notes': PropertySchema(
-      id: 19,
+      id: 20,
       name: r'notes',
       type: IsarType.string,
     ),
     r'paymentProgress': PropertySchema(
-      id: 20,
+      id: 21,
       name: r'paymentProgress',
       type: IsarType.double,
     ),
     r'paymentsMade': PropertySchema(
-      id: 21,
+      id: 22,
       name: r'paymentsMade',
       type: IsarType.long,
     ),
     r'paymentsRemaining': PropertySchema(
-      id: 22,
+      id: 23,
       name: r'paymentsRemaining',
       type: IsarType.long,
     ),
     r'remainingBalance': PropertySchema(
-      id: 23,
+      id: 24,
       name: r'remainingBalance',
       type: IsarType.double,
     ),
     r'status': PropertySchema(
-      id: 24,
+      id: 25,
       name: r'status',
       type: IsarType.byte,
       enumMap: _InstallmentContractstatusEnumValueMap,
     ),
     r'totalAmount': PropertySchema(
-      id: 25,
+      id: 26,
       name: r'totalAmount',
       type: IsarType.double,
     ),
     r'totalMarkupAmount': PropertySchema(
-      id: 26,
+      id: 27,
       name: r'totalMarkupAmount',
       type: IsarType.double,
     ),
     r'totalPaid': PropertySchema(
-      id: 27,
+      id: 28,
       name: r'totalPaid',
       type: IsarType.double,
+    ),
+    r'uid': PropertySchema(
+      id: 29,
+      name: r'uid',
+      type: IsarType.string,
     )
   },
   estimateSize: _installmentContractEstimateSize,
@@ -166,7 +176,21 @@ const InstallmentContractSchema = CollectionSchema(
   deserialize: _installmentContractDeserialize,
   deserializeProp: _installmentContractDeserializeProp,
   idName: r'id',
-  indexes: {},
+  indexes: {
+    r'uid': IndexSchema(
+      id: 8193695471701937315,
+      name: r'uid',
+      unique: false,
+      replace: false,
+      properties: [
+        IndexPropertySchema(
+          name: r'uid',
+          type: IndexType.hash,
+          caseSensitive: true,
+        )
+      ],
+    )
+  },
   links: {},
   embeddedSchemas: {},
   getId: _installmentContractGetId,
@@ -181,12 +205,14 @@ int _installmentContractEstimateSize(
   Map<Type, List<int>> allOffsets,
 ) {
   var bytesCount = offsets.last;
+  bytesCount += 3 + object.branchId.length * 3;
   {
     final value = object.notes;
     if (value != null) {
       bytesCount += 3 + value.length * 3;
     }
   }
+  bytesCount += 3 + object.uid.length * 3;
   return bytesCount;
 }
 
@@ -197,33 +223,35 @@ void _installmentContractSerialize(
   Map<Type, List<int>> allOffsets,
 ) {
   writer.writeLong(offsets[0], object.bikeId);
-  writer.writeDouble(offsets[1], object.cashPrice);
-  writer.writeDateTime(offsets[2], object.contractDate);
-  writer.writeLong(offsets[3], object.customerId);
-  writer.writeLong(offsets[4], object.dayOfMonth);
-  writer.writeDouble(offsets[5], object.discountAmount);
-  writer.writeDouble(offsets[6], object.discountPercentage);
-  writer.writeDouble(offsets[7], object.downPayment);
-  writer.writeDateTime(offsets[8], object.firstDueDate);
-  writer.writeBool(offsets[9], object.isOverdue);
-  writer.writeBool(offsets[10], object.isWaived);
-  writer.writeDateTime(offsets[11], object.lastPaymentDate);
-  writer.writeBool(offsets[12], object.lateFeeEnabled);
-  writer.writeDouble(offsets[13], object.lateFeePercentage);
-  writer.writeByte(offsets[14], object.markupType.index);
-  writer.writeDouble(offsets[15], object.markupValue);
-  writer.writeDouble(offsets[16], object.monthlyEMI);
-  writer.writeLong(offsets[17], object.months);
-  writer.writeDateTime(offsets[18], object.nextDueDate);
-  writer.writeString(offsets[19], object.notes);
-  writer.writeDouble(offsets[20], object.paymentProgress);
-  writer.writeLong(offsets[21], object.paymentsMade);
-  writer.writeLong(offsets[22], object.paymentsRemaining);
-  writer.writeDouble(offsets[23], object.remainingBalance);
-  writer.writeByte(offsets[24], object.status.index);
-  writer.writeDouble(offsets[25], object.totalAmount);
-  writer.writeDouble(offsets[26], object.totalMarkupAmount);
-  writer.writeDouble(offsets[27], object.totalPaid);
+  writer.writeString(offsets[1], object.branchId);
+  writer.writeDouble(offsets[2], object.cashPrice);
+  writer.writeDateTime(offsets[3], object.contractDate);
+  writer.writeLong(offsets[4], object.customerId);
+  writer.writeLong(offsets[5], object.dayOfMonth);
+  writer.writeDouble(offsets[6], object.discountAmount);
+  writer.writeDouble(offsets[7], object.discountPercentage);
+  writer.writeDouble(offsets[8], object.downPayment);
+  writer.writeDateTime(offsets[9], object.firstDueDate);
+  writer.writeBool(offsets[10], object.isOverdue);
+  writer.writeBool(offsets[11], object.isWaived);
+  writer.writeDateTime(offsets[12], object.lastPaymentDate);
+  writer.writeBool(offsets[13], object.lateFeeEnabled);
+  writer.writeDouble(offsets[14], object.lateFeePercentage);
+  writer.writeByte(offsets[15], object.markupType.index);
+  writer.writeDouble(offsets[16], object.markupValue);
+  writer.writeDouble(offsets[17], object.monthlyEMI);
+  writer.writeLong(offsets[18], object.months);
+  writer.writeDateTime(offsets[19], object.nextDueDate);
+  writer.writeString(offsets[20], object.notes);
+  writer.writeDouble(offsets[21], object.paymentProgress);
+  writer.writeLong(offsets[22], object.paymentsMade);
+  writer.writeLong(offsets[23], object.paymentsRemaining);
+  writer.writeDouble(offsets[24], object.remainingBalance);
+  writer.writeByte(offsets[25], object.status.index);
+  writer.writeDouble(offsets[26], object.totalAmount);
+  writer.writeDouble(offsets[27], object.totalMarkupAmount);
+  writer.writeDouble(offsets[28], object.totalPaid);
+  writer.writeString(offsets[29], object.uid);
 }
 
 InstallmentContract _installmentContractDeserialize(
@@ -234,34 +262,36 @@ InstallmentContract _installmentContractDeserialize(
 ) {
   final object = InstallmentContract();
   object.bikeId = reader.readLong(offsets[0]);
-  object.cashPrice = reader.readDouble(offsets[1]);
-  object.contractDate = reader.readDateTime(offsets[2]);
-  object.customerId = reader.readLong(offsets[3]);
-  object.dayOfMonth = reader.readLong(offsets[4]);
-  object.discountAmount = reader.readDouble(offsets[5]);
-  object.discountPercentage = reader.readDouble(offsets[6]);
-  object.downPayment = reader.readDouble(offsets[7]);
-  object.firstDueDate = reader.readDateTime(offsets[8]);
+  object.branchId = reader.readString(offsets[1]);
+  object.cashPrice = reader.readDouble(offsets[2]);
+  object.contractDate = reader.readDateTime(offsets[3]);
+  object.customerId = reader.readLong(offsets[4]);
+  object.dayOfMonth = reader.readLong(offsets[5]);
+  object.discountAmount = reader.readDouble(offsets[6]);
+  object.discountPercentage = reader.readDouble(offsets[7]);
+  object.downPayment = reader.readDouble(offsets[8]);
+  object.firstDueDate = reader.readDateTime(offsets[9]);
   object.id = id;
-  object.isWaived = reader.readBool(offsets[10]);
-  object.lastPaymentDate = reader.readDateTimeOrNull(offsets[11]);
-  object.lateFeeEnabled = reader.readBool(offsets[12]);
-  object.lateFeePercentage = reader.readDouble(offsets[13]);
+  object.isWaived = reader.readBool(offsets[11]);
+  object.lastPaymentDate = reader.readDateTimeOrNull(offsets[12]);
+  object.lateFeeEnabled = reader.readBool(offsets[13]);
+  object.lateFeePercentage = reader.readDouble(offsets[14]);
   object.markupType = _InstallmentContractmarkupTypeValueEnumMap[
-          reader.readByteOrNull(offsets[14])] ??
+          reader.readByteOrNull(offsets[15])] ??
       MarkupType.percentage;
-  object.markupValue = reader.readDouble(offsets[15]);
-  object.monthlyEMI = reader.readDouble(offsets[16]);
-  object.months = reader.readLong(offsets[17]);
-  object.nextDueDate = reader.readDateTimeOrNull(offsets[18]);
-  object.notes = reader.readStringOrNull(offsets[19]);
-  object.paymentsMade = reader.readLong(offsets[21]);
+  object.markupValue = reader.readDouble(offsets[16]);
+  object.monthlyEMI = reader.readDouble(offsets[17]);
+  object.months = reader.readLong(offsets[18]);
+  object.nextDueDate = reader.readDateTimeOrNull(offsets[19]);
+  object.notes = reader.readStringOrNull(offsets[20]);
+  object.paymentsMade = reader.readLong(offsets[22]);
   object.status = _InstallmentContractstatusValueEnumMap[
-          reader.readByteOrNull(offsets[24])] ??
+          reader.readByteOrNull(offsets[25])] ??
       ContractStatusEnum.active;
-  object.totalAmount = reader.readDouble(offsets[25]);
-  object.totalMarkupAmount = reader.readDouble(offsets[26]);
-  object.totalPaid = reader.readDouble(offsets[27]);
+  object.totalAmount = reader.readDouble(offsets[26]);
+  object.totalMarkupAmount = reader.readDouble(offsets[27]);
+  object.totalPaid = reader.readDouble(offsets[28]);
+  object.uid = reader.readString(offsets[29]);
   return object;
 }
 
@@ -275,63 +305,67 @@ P _installmentContractDeserializeProp<P>(
     case 0:
       return (reader.readLong(offset)) as P;
     case 1:
-      return (reader.readDouble(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 2:
-      return (reader.readDateTime(offset)) as P;
+      return (reader.readDouble(offset)) as P;
     case 3:
-      return (reader.readLong(offset)) as P;
+      return (reader.readDateTime(offset)) as P;
     case 4:
       return (reader.readLong(offset)) as P;
     case 5:
-      return (reader.readDouble(offset)) as P;
+      return (reader.readLong(offset)) as P;
     case 6:
       return (reader.readDouble(offset)) as P;
     case 7:
       return (reader.readDouble(offset)) as P;
     case 8:
-      return (reader.readDateTime(offset)) as P;
+      return (reader.readDouble(offset)) as P;
     case 9:
-      return (reader.readBool(offset)) as P;
+      return (reader.readDateTime(offset)) as P;
     case 10:
       return (reader.readBool(offset)) as P;
     case 11:
-      return (reader.readDateTimeOrNull(offset)) as P;
-    case 12:
       return (reader.readBool(offset)) as P;
+    case 12:
+      return (reader.readDateTimeOrNull(offset)) as P;
     case 13:
-      return (reader.readDouble(offset)) as P;
+      return (reader.readBool(offset)) as P;
     case 14:
+      return (reader.readDouble(offset)) as P;
+    case 15:
       return (_InstallmentContractmarkupTypeValueEnumMap[
               reader.readByteOrNull(offset)] ??
           MarkupType.percentage) as P;
-    case 15:
-      return (reader.readDouble(offset)) as P;
     case 16:
       return (reader.readDouble(offset)) as P;
     case 17:
-      return (reader.readLong(offset)) as P;
-    case 18:
-      return (reader.readDateTimeOrNull(offset)) as P;
-    case 19:
-      return (reader.readStringOrNull(offset)) as P;
-    case 20:
       return (reader.readDouble(offset)) as P;
-    case 21:
+    case 18:
       return (reader.readLong(offset)) as P;
+    case 19:
+      return (reader.readDateTimeOrNull(offset)) as P;
+    case 20:
+      return (reader.readStringOrNull(offset)) as P;
+    case 21:
+      return (reader.readDouble(offset)) as P;
     case 22:
       return (reader.readLong(offset)) as P;
     case 23:
-      return (reader.readDouble(offset)) as P;
+      return (reader.readLong(offset)) as P;
     case 24:
+      return (reader.readDouble(offset)) as P;
+    case 25:
       return (_InstallmentContractstatusValueEnumMap[
               reader.readByteOrNull(offset)] ??
           ContractStatusEnum.active) as P;
-    case 25:
-      return (reader.readDouble(offset)) as P;
     case 26:
       return (reader.readDouble(offset)) as P;
     case 27:
       return (reader.readDouble(offset)) as P;
+    case 28:
+      return (reader.readDouble(offset)) as P;
+    case 29:
+      return (reader.readString(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
   }
@@ -452,6 +486,51 @@ extension InstallmentContractQueryWhere
       ));
     });
   }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterWhereClause>
+      uidEqualTo(String uid) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(IndexWhereClause.equalTo(
+        indexName: r'uid',
+        value: [uid],
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterWhereClause>
+      uidNotEqualTo(String uid) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [],
+              upper: [uid],
+              includeUpper: false,
+            ))
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [uid],
+              includeLower: false,
+              upper: [],
+            ));
+      } else {
+        return query
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [uid],
+              includeLower: false,
+              upper: [],
+            ))
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [],
+              upper: [uid],
+              includeUpper: false,
+            ));
+      }
+    });
+  }
 }
 
 extension InstallmentContractQueryFilter on QueryBuilder<InstallmentContract,
@@ -508,6 +587,142 @@ extension InstallmentContractQueryFilter on QueryBuilder<InstallmentContract,
         includeLower: includeLower,
         upper: upper,
         includeUpper: includeUpper,
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      branchIdEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      branchIdGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      branchIdLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      branchIdBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'branchId',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      branchIdStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      branchIdEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      branchIdContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      branchIdMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'branchId',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      branchIdIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'branchId',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      branchIdIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'branchId',
+        value: '',
       ));
     });
   }
@@ -2195,6 +2410,142 @@ extension InstallmentContractQueryFilter on QueryBuilder<InstallmentContract,
       ));
     });
   }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      uidEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      uidGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      uidLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      uidBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'uid',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      uidStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      uidEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      uidContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      uidMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'uid',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      uidIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'uid',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterFilterCondition>
+      uidIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'uid',
+        value: '',
+      ));
+    });
+  }
 }
 
 extension InstallmentContractQueryObject on QueryBuilder<InstallmentContract,
@@ -2216,6 +2567,20 @@ extension InstallmentContractQuerySortBy
       sortByBikeIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'bikeId', Sort.desc);
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterSortBy>
+      sortByBranchId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterSortBy>
+      sortByBranchIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.desc);
     });
   }
 
@@ -2596,6 +2961,20 @@ extension InstallmentContractQuerySortBy
       return query.addSortBy(r'totalPaid', Sort.desc);
     });
   }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterSortBy>
+      sortByUid() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.asc);
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterSortBy>
+      sortByUidDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.desc);
+    });
+  }
 }
 
 extension InstallmentContractQuerySortThenBy
@@ -2611,6 +2990,20 @@ extension InstallmentContractQuerySortThenBy
       thenByBikeIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'bikeId', Sort.desc);
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterSortBy>
+      thenByBranchId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterSortBy>
+      thenByBranchIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.desc);
     });
   }
 
@@ -3005,6 +3398,20 @@ extension InstallmentContractQuerySortThenBy
       return query.addSortBy(r'totalPaid', Sort.desc);
     });
   }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterSortBy>
+      thenByUid() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.asc);
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QAfterSortBy>
+      thenByUidDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.desc);
+    });
+  }
 }
 
 extension InstallmentContractQueryWhereDistinct
@@ -3013,6 +3420,13 @@ extension InstallmentContractQueryWhereDistinct
       distinctByBikeId() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'bikeId');
+    });
+  }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QDistinct>
+      distinctByBranchId({bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'branchId', caseSensitive: caseSensitive);
     });
   }
 
@@ -3204,6 +3618,13 @@ extension InstallmentContractQueryWhereDistinct
       return query.addDistinctBy(r'totalPaid');
     });
   }
+
+  QueryBuilder<InstallmentContract, InstallmentContract, QDistinct>
+      distinctByUid({bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'uid', caseSensitive: caseSensitive);
+    });
+  }
 }
 
 extension InstallmentContractQueryProperty
@@ -3217,6 +3638,13 @@ extension InstallmentContractQueryProperty
   QueryBuilder<InstallmentContract, int, QQueryOperations> bikeIdProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'bikeId');
+    });
+  }
+
+  QueryBuilder<InstallmentContract, String, QQueryOperations>
+      branchIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'branchId');
     });
   }
 
@@ -3403,6 +3831,12 @@ extension InstallmentContractQueryProperty
       totalPaidProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'totalPaid');
+    });
+  }
+
+  QueryBuilder<InstallmentContract, String, QQueryOperations> uidProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'uid');
     });
   }
 }

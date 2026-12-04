@@ -17,152 +17,162 @@ const BikeSchema = CollectionSchema(
   name: r'Bike',
   id: -6193120535060146724,
   properties: {
-    r'brand': PropertySchema(
+    r'branchId': PropertySchema(
       id: 0,
+      name: r'branchId',
+      type: IsarType.string,
+    ),
+    r'brand': PropertySchema(
+      id: 1,
       name: r'brand',
       type: IsarType.string,
     ),
     r'cashSalePrice': PropertySchema(
-      id: 1,
+      id: 2,
       name: r'cashSalePrice',
       type: IsarType.double,
     ),
     r'chassisNumber': PropertySchema(
-      id: 2,
+      id: 3,
       name: r'chassisNumber',
       type: IsarType.string,
     ),
     r'color': PropertySchema(
-      id: 3,
+      id: 4,
       name: r'color',
       type: IsarType.string,
     ),
     r'condition': PropertySchema(
-      id: 4,
+      id: 5,
       name: r'condition',
       type: IsarType.byte,
       enumMap: _BikeconditionEnumValueMap,
     ),
     r'customerPapersPromisedDate': PropertySchema(
-      id: 5,
+      id: 6,
       name: r'customerPapersPromisedDate',
       type: IsarType.dateTime,
     ),
     r'dateAdded': PropertySchema(
-      id: 6,
+      id: 7,
       name: r'dateAdded',
       type: IsarType.dateTime,
     ),
     r'dateSold': PropertySchema(
-      id: 7,
+      id: 8,
       name: r'dateSold',
       type: IsarType.dateTime,
     ),
     r'dealerPapersPromisedDate': PropertySchema(
-      id: 8,
+      id: 9,
       name: r'dealerPapersPromisedDate',
       type: IsarType.dateTime,
     ),
     r'engineNumber': PropertySchema(
-      id: 9,
+      id: 10,
       name: r'engineNumber',
       type: IsarType.string,
     ),
     r'fundedByLoan': PropertySchema(
-      id: 10,
+      id: 11,
       name: r'fundedByLoan',
       type: IsarType.double,
     ),
     r'fundedByOther': PropertySchema(
-      id: 11,
+      id: 12,
       name: r'fundedByOther',
       type: IsarType.double,
     ),
     r'fundedByPartnership': PropertySchema(
-      id: 12,
+      id: 13,
       name: r'fundedByPartnership',
       type: IsarType.double,
     ),
     r'fundedByPersonal': PropertySchema(
-      id: 13,
+      id: 14,
       name: r'fundedByPersonal',
       type: IsarType.double,
     ),
     r'imageFilename': PropertySchema(
-      id: 14,
+      id: 15,
       name: r'imageFilename',
       type: IsarType.string,
     ),
     r'investmentAmount': PropertySchema(
-      id: 15,
+      id: 16,
       name: r'investmentAmount',
       type: IsarType.double,
     ),
     r'isCustomerPapersDelivered': PropertySchema(
-      id: 16,
+      id: 17,
       name: r'isCustomerPapersDelivered',
       type: IsarType.bool,
     ),
     r'isDealerPapersCollected': PropertySchema(
-      id: 17,
+      id: 18,
       name: r'isDealerPapersCollected',
       type: IsarType.bool,
     ),
     r'model': PropertySchema(
-      id: 18,
+      id: 19,
       name: r'model',
       type: IsarType.string,
     ),
     r'modelYear': PropertySchema(
-      id: 19,
+      id: 20,
       name: r'modelYear',
       type: IsarType.long,
     ),
     r'notes': PropertySchema(
-      id: 20,
+      id: 21,
       name: r'notes',
       type: IsarType.string,
     ),
     r'purchasePrice': PropertySchema(
-      id: 21,
+      id: 22,
       name: r'purchasePrice',
       type: IsarType.double,
     ),
     r'purchaserCnic': PropertySchema(
-      id: 22,
+      id: 23,
       name: r'purchaserCnic',
       type: IsarType.string,
     ),
     r'purchaserCnicBackFilename': PropertySchema(
-      id: 23,
+      id: 24,
       name: r'purchaserCnicBackFilename',
       type: IsarType.string,
     ),
     r'purchaserCnicFrontFilename': PropertySchema(
-      id: 24,
+      id: 25,
       name: r'purchaserCnicFrontFilename',
       type: IsarType.string,
     ),
     r'purchaserName': PropertySchema(
-      id: 25,
+      id: 26,
       name: r'purchaserName',
       type: IsarType.string,
     ),
     r'purchaserPhone': PropertySchema(
-      id: 26,
+      id: 27,
       name: r'purchaserPhone',
       type: IsarType.string,
     ),
     r'registrationNumber': PropertySchema(
-      id: 27,
+      id: 28,
       name: r'registrationNumber',
       type: IsarType.string,
     ),
     r'status': PropertySchema(
-      id: 28,
+      id: 29,
       name: r'status',
       type: IsarType.byte,
       enumMap: _BikestatusEnumValueMap,
+    ),
+    r'uid': PropertySchema(
+      id: 30,
+      name: r'uid',
+      type: IsarType.string,
     )
   },
   estimateSize: _bikeEstimateSize,
@@ -209,6 +219,19 @@ const BikeSchema = CollectionSchema(
           caseSensitive: false,
         )
       ],
+    ),
+    r'uid': IndexSchema(
+      id: 8193695471701937315,
+      name: r'uid',
+      unique: false,
+      replace: false,
+      properties: [
+        IndexPropertySchema(
+          name: r'uid',
+          type: IndexType.hash,
+          caseSensitive: true,
+        )
+      ],
     )
   },
   links: {
@@ -232,6 +255,7 @@ int _bikeEstimateSize(
   Map<Type, List<int>> allOffsets,
 ) {
   var bytesCount = offsets.last;
+  bytesCount += 3 + object.branchId.length * 3;
   bytesCount += 3 + object.brand.length * 3;
   bytesCount += 3 + object.chassisNumber.length * 3;
   bytesCount += 3 + object.color.length * 3;
@@ -285,6 +309,7 @@ int _bikeEstimateSize(
       bytesCount += 3 + value.length * 3;
     }
   }
+  bytesCount += 3 + object.uid.length * 3;
   return bytesCount;
 }
 
@@ -294,35 +319,37 @@ void _bikeSerialize(
   List<int> offsets,
   Map<Type, List<int>> allOffsets,
 ) {
-  writer.writeString(offsets[0], object.brand);
-  writer.writeDouble(offsets[1], object.cashSalePrice);
-  writer.writeString(offsets[2], object.chassisNumber);
-  writer.writeString(offsets[3], object.color);
-  writer.writeByte(offsets[4], object.condition.index);
-  writer.writeDateTime(offsets[5], object.customerPapersPromisedDate);
-  writer.writeDateTime(offsets[6], object.dateAdded);
-  writer.writeDateTime(offsets[7], object.dateSold);
-  writer.writeDateTime(offsets[8], object.dealerPapersPromisedDate);
-  writer.writeString(offsets[9], object.engineNumber);
-  writer.writeDouble(offsets[10], object.fundedByLoan);
-  writer.writeDouble(offsets[11], object.fundedByOther);
-  writer.writeDouble(offsets[12], object.fundedByPartnership);
-  writer.writeDouble(offsets[13], object.fundedByPersonal);
-  writer.writeString(offsets[14], object.imageFilename);
-  writer.writeDouble(offsets[15], object.investmentAmount);
-  writer.writeBool(offsets[16], object.isCustomerPapersDelivered);
-  writer.writeBool(offsets[17], object.isDealerPapersCollected);
-  writer.writeString(offsets[18], object.model);
-  writer.writeLong(offsets[19], object.modelYear);
-  writer.writeString(offsets[20], object.notes);
-  writer.writeDouble(offsets[21], object.purchasePrice);
-  writer.writeString(offsets[22], object.purchaserCnic);
-  writer.writeString(offsets[23], object.purchaserCnicBackFilename);
-  writer.writeString(offsets[24], object.purchaserCnicFrontFilename);
-  writer.writeString(offsets[25], object.purchaserName);
-  writer.writeString(offsets[26], object.purchaserPhone);
-  writer.writeString(offsets[27], object.registrationNumber);
-  writer.writeByte(offsets[28], object.status.index);
+  writer.writeString(offsets[0], object.branchId);
+  writer.writeString(offsets[1], object.brand);
+  writer.writeDouble(offsets[2], object.cashSalePrice);
+  writer.writeString(offsets[3], object.chassisNumber);
+  writer.writeString(offsets[4], object.color);
+  writer.writeByte(offsets[5], object.condition.index);
+  writer.writeDateTime(offsets[6], object.customerPapersPromisedDate);
+  writer.writeDateTime(offsets[7], object.dateAdded);
+  writer.writeDateTime(offsets[8], object.dateSold);
+  writer.writeDateTime(offsets[9], object.dealerPapersPromisedDate);
+  writer.writeString(offsets[10], object.engineNumber);
+  writer.writeDouble(offsets[11], object.fundedByLoan);
+  writer.writeDouble(offsets[12], object.fundedByOther);
+  writer.writeDouble(offsets[13], object.fundedByPartnership);
+  writer.writeDouble(offsets[14], object.fundedByPersonal);
+  writer.writeString(offsets[15], object.imageFilename);
+  writer.writeDouble(offsets[16], object.investmentAmount);
+  writer.writeBool(offsets[17], object.isCustomerPapersDelivered);
+  writer.writeBool(offsets[18], object.isDealerPapersCollected);
+  writer.writeString(offsets[19], object.model);
+  writer.writeLong(offsets[20], object.modelYear);
+  writer.writeString(offsets[21], object.notes);
+  writer.writeDouble(offsets[22], object.purchasePrice);
+  writer.writeString(offsets[23], object.purchaserCnic);
+  writer.writeString(offsets[24], object.purchaserCnicBackFilename);
+  writer.writeString(offsets[25], object.purchaserCnicFrontFilename);
+  writer.writeString(offsets[26], object.purchaserName);
+  writer.writeString(offsets[27], object.purchaserPhone);
+  writer.writeString(offsets[28], object.registrationNumber);
+  writer.writeByte(offsets[29], object.status.index);
+  writer.writeString(offsets[30], object.uid);
 }
 
 Bike _bikeDeserialize(
@@ -332,39 +359,41 @@ Bike _bikeDeserialize(
   Map<Type, List<int>> allOffsets,
 ) {
   final object = Bike();
-  object.brand = reader.readString(offsets[0]);
-  object.cashSalePrice = reader.readDouble(offsets[1]);
-  object.chassisNumber = reader.readString(offsets[2]);
-  object.color = reader.readString(offsets[3]);
+  object.branchId = reader.readString(offsets[0]);
+  object.brand = reader.readString(offsets[1]);
+  object.cashSalePrice = reader.readDouble(offsets[2]);
+  object.chassisNumber = reader.readString(offsets[3]);
+  object.color = reader.readString(offsets[4]);
   object.condition =
-      _BikeconditionValueEnumMap[reader.readByteOrNull(offsets[4])] ??
+      _BikeconditionValueEnumMap[reader.readByteOrNull(offsets[5])] ??
           BikeConditionEnum.newBike;
-  object.customerPapersPromisedDate = reader.readDateTimeOrNull(offsets[5]);
-  object.dateAdded = reader.readDateTime(offsets[6]);
-  object.dateSold = reader.readDateTimeOrNull(offsets[7]);
-  object.dealerPapersPromisedDate = reader.readDateTimeOrNull(offsets[8]);
-  object.engineNumber = reader.readString(offsets[9]);
-  object.fundedByLoan = reader.readDouble(offsets[10]);
-  object.fundedByOther = reader.readDouble(offsets[11]);
-  object.fundedByPartnership = reader.readDouble(offsets[12]);
-  object.fundedByPersonal = reader.readDouble(offsets[13]);
+  object.customerPapersPromisedDate = reader.readDateTimeOrNull(offsets[6]);
+  object.dateAdded = reader.readDateTime(offsets[7]);
+  object.dateSold = reader.readDateTimeOrNull(offsets[8]);
+  object.dealerPapersPromisedDate = reader.readDateTimeOrNull(offsets[9]);
+  object.engineNumber = reader.readString(offsets[10]);
+  object.fundedByLoan = reader.readDouble(offsets[11]);
+  object.fundedByOther = reader.readDouble(offsets[12]);
+  object.fundedByPartnership = reader.readDouble(offsets[13]);
+  object.fundedByPersonal = reader.readDouble(offsets[14]);
   object.id = id;
-  object.imageFilename = reader.readStringOrNull(offsets[14]);
-  object.investmentAmount = reader.readDouble(offsets[15]);
-  object.isCustomerPapersDelivered = reader.readBool(offsets[16]);
-  object.isDealerPapersCollected = reader.readBool(offsets[17]);
-  object.model = reader.readString(offsets[18]);
-  object.modelYear = reader.readLong(offsets[19]);
-  object.notes = reader.readStringOrNull(offsets[20]);
-  object.purchasePrice = reader.readDouble(offsets[21]);
-  object.purchaserCnic = reader.readStringOrNull(offsets[22]);
-  object.purchaserCnicBackFilename = reader.readStringOrNull(offsets[23]);
-  object.purchaserCnicFrontFilename = reader.readStringOrNull(offsets[24]);
-  object.purchaserName = reader.readStringOrNull(offsets[25]);
-  object.purchaserPhone = reader.readStringOrNull(offsets[26]);
-  object.registrationNumber = reader.readStringOrNull(offsets[27]);
-  object.status = _BikestatusValueEnumMap[reader.readByteOrNull(offsets[28])] ??
+  object.imageFilename = reader.readStringOrNull(offsets[15]);
+  object.investmentAmount = reader.readDouble(offsets[16]);
+  object.isCustomerPapersDelivered = reader.readBool(offsets[17]);
+  object.isDealerPapersCollected = reader.readBool(offsets[18]);
+  object.model = reader.readString(offsets[19]);
+  object.modelYear = reader.readLong(offsets[20]);
+  object.notes = reader.readStringOrNull(offsets[21]);
+  object.purchasePrice = reader.readDouble(offsets[22]);
+  object.purchaserCnic = reader.readStringOrNull(offsets[23]);
+  object.purchaserCnicBackFilename = reader.readStringOrNull(offsets[24]);
+  object.purchaserCnicFrontFilename = reader.readStringOrNull(offsets[25]);
+  object.purchaserName = reader.readStringOrNull(offsets[26]);
+  object.purchaserPhone = reader.readStringOrNull(offsets[27]);
+  object.registrationNumber = reader.readStringOrNull(offsets[28]);
+  object.status = _BikestatusValueEnumMap[reader.readByteOrNull(offsets[29])] ??
       BikeStatusEnum.available;
+  object.uid = reader.readString(offsets[30]);
   return object;
 }
 
@@ -378,26 +407,26 @@ P _bikeDeserializeProp<P>(
     case 0:
       return (reader.readString(offset)) as P;
     case 1:
-      return (reader.readDouble(offset)) as P;
-    case 2:
       return (reader.readString(offset)) as P;
+    case 2:
+      return (reader.readDouble(offset)) as P;
     case 3:
       return (reader.readString(offset)) as P;
     case 4:
+      return (reader.readString(offset)) as P;
+    case 5:
       return (_BikeconditionValueEnumMap[reader.readByteOrNull(offset)] ??
           BikeConditionEnum.newBike) as P;
-    case 5:
-      return (reader.readDateTimeOrNull(offset)) as P;
     case 6:
-      return (reader.readDateTime(offset)) as P;
-    case 7:
       return (reader.readDateTimeOrNull(offset)) as P;
+    case 7:
+      return (reader.readDateTime(offset)) as P;
     case 8:
       return (reader.readDateTimeOrNull(offset)) as P;
     case 9:
-      return (reader.readString(offset)) as P;
+      return (reader.readDateTimeOrNull(offset)) as P;
     case 10:
-      return (reader.readDouble(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 11:
       return (reader.readDouble(offset)) as P;
     case 12:
@@ -405,23 +434,23 @@ P _bikeDeserializeProp<P>(
     case 13:
       return (reader.readDouble(offset)) as P;
     case 14:
-      return (reader.readStringOrNull(offset)) as P;
-    case 15:
       return (reader.readDouble(offset)) as P;
+    case 15:
+      return (reader.readStringOrNull(offset)) as P;
     case 16:
-      return (reader.readBool(offset)) as P;
+      return (reader.readDouble(offset)) as P;
     case 17:
       return (reader.readBool(offset)) as P;
     case 18:
-      return (reader.readString(offset)) as P;
+      return (reader.readBool(offset)) as P;
     case 19:
-      return (reader.readLong(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 20:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readLong(offset)) as P;
     case 21:
-      return (reader.readDouble(offset)) as P;
-    case 22:
       return (reader.readStringOrNull(offset)) as P;
+    case 22:
+      return (reader.readDouble(offset)) as P;
     case 23:
       return (reader.readStringOrNull(offset)) as P;
     case 24:
@@ -433,8 +462,12 @@ P _bikeDeserializeProp<P>(
     case 27:
       return (reader.readStringOrNull(offset)) as P;
     case 28:
+      return (reader.readStringOrNull(offset)) as P;
+    case 29:
       return (_BikestatusValueEnumMap[reader.readByteOrNull(offset)] ??
           BikeStatusEnum.available) as P;
+    case 30:
+      return (reader.readString(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
   }
@@ -841,9 +874,181 @@ extension BikeQueryWhere on QueryBuilder<Bike, Bike, QWhereClause> {
       ));
     });
   }
+
+  QueryBuilder<Bike, Bike, QAfterWhereClause> uidEqualTo(String uid) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(IndexWhereClause.equalTo(
+        indexName: r'uid',
+        value: [uid],
+      ));
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterWhereClause> uidNotEqualTo(String uid) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [],
+              upper: [uid],
+              includeUpper: false,
+            ))
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [uid],
+              includeLower: false,
+              upper: [],
+            ));
+      } else {
+        return query
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [uid],
+              includeLower: false,
+              upper: [],
+            ))
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [],
+              upper: [uid],
+              includeUpper: false,
+            ));
+      }
+    });
+  }
 }
 
 extension BikeQueryFilter on QueryBuilder<Bike, Bike, QFilterCondition> {
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> branchIdEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> branchIdGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> branchIdLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> branchIdBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'branchId',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> branchIdStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> branchIdEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> branchIdContains(String value,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> branchIdMatches(
+      String pattern,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'branchId',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> branchIdIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'branchId',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> branchIdIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'branchId',
+        value: '',
+      ));
+    });
+  }
+
   QueryBuilder<Bike, Bike, QAfterFilterCondition> brandEqualTo(
     String value, {
     bool caseSensitive = true,
@@ -3610,6 +3815,134 @@ extension BikeQueryFilter on QueryBuilder<Bike, Bike, QFilterCondition> {
       ));
     });
   }
+
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> uidEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> uidGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> uidLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> uidBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'uid',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> uidStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> uidEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> uidContains(String value,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> uidMatches(String pattern,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'uid',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> uidIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'uid',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterFilterCondition> uidIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'uid',
+        value: '',
+      ));
+    });
+  }
 }
 
 extension BikeQueryObject on QueryBuilder<Bike, Bike, QFilterCondition> {}
@@ -3630,6 +3963,18 @@ extension BikeQueryLinks on QueryBuilder<Bike, Bike, QFilterCondition> {
 }
 
 extension BikeQuerySortBy on QueryBuilder<Bike, Bike, QSortBy> {
+  QueryBuilder<Bike, Bike, QAfterSortBy> sortByBranchId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterSortBy> sortByBranchIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.desc);
+    });
+  }
+
   QueryBuilder<Bike, Bike, QAfterSortBy> sortByBrand() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'brand', Sort.asc);
@@ -3979,9 +4324,33 @@ extension BikeQuerySortBy on QueryBuilder<Bike, Bike, QSortBy> {
       return query.addSortBy(r'status', Sort.desc);
     });
   }
+
+  QueryBuilder<Bike, Bike, QAfterSortBy> sortByUid() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterSortBy> sortByUidDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.desc);
+    });
+  }
 }
 
 extension BikeQuerySortThenBy on QueryBuilder<Bike, Bike, QSortThenBy> {
+  QueryBuilder<Bike, Bike, QAfterSortBy> thenByBranchId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterSortBy> thenByBranchIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.desc);
+    });
+  }
+
   QueryBuilder<Bike, Bike, QAfterSortBy> thenByBrand() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'brand', Sort.asc);
@@ -4343,9 +4712,28 @@ extension BikeQuerySortThenBy on QueryBuilder<Bike, Bike, QSortThenBy> {
       return query.addSortBy(r'status', Sort.desc);
     });
   }
+
+  QueryBuilder<Bike, Bike, QAfterSortBy> thenByUid() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Bike, Bike, QAfterSortBy> thenByUidDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.desc);
+    });
+  }
 }
 
 extension BikeQueryWhereDistinct on QueryBuilder<Bike, Bike, QDistinct> {
+  QueryBuilder<Bike, Bike, QDistinct> distinctByBranchId(
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'branchId', caseSensitive: caseSensitive);
+    });
+  }
+
   QueryBuilder<Bike, Bike, QDistinct> distinctByBrand(
       {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
@@ -4540,12 +4928,25 @@ extension BikeQueryWhereDistinct on QueryBuilder<Bike, Bike, QDistinct> {
       return query.addDistinctBy(r'status');
     });
   }
+
+  QueryBuilder<Bike, Bike, QDistinct> distinctByUid(
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'uid', caseSensitive: caseSensitive);
+    });
+  }
 }
 
 extension BikeQueryProperty on QueryBuilder<Bike, Bike, QQueryProperty> {
   QueryBuilder<Bike, int, QQueryOperations> idProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'id');
+    });
+  }
+
+  QueryBuilder<Bike, String, QQueryOperations> branchIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'branchId');
     });
   }
 
@@ -4725,6 +5126,12 @@ extension BikeQueryProperty on QueryBuilder<Bike, Bike, QQueryProperty> {
   QueryBuilder<Bike, BikeStatusEnum, QQueryOperations> statusProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'status');
+    });
+  }
+
+  QueryBuilder<Bike, String, QQueryOperations> uidProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'uid');
     });
   }
 }

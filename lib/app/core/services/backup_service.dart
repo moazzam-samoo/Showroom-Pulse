@@ -24,6 +24,7 @@ import '../../data/models/expense.dart';
 import '../../data/models/investment.dart';
 import '../../data/models/isar_schemas.dart';
 import '../../data/models/sales_tax.dart';
+import '../../data/models/sync_key.dart';
 import '../../features/sales/domain/sales_tax_service.dart';
 
 /// BackupService — Handles database export and import operations
@@ -400,17 +401,17 @@ class BackupService {
     }
 
     return {
-      'bikes': bikes.map(_bikeToMap).toList(),
-      'customers': customers.map(_customerToMap).toList(),
-      'installmentContracts': contracts.map(_contractToMap).toList(),
-      'payments': payments.map(_paymentToMap).toList(),
-      'witnesses': witnesses.map(_witnessToMap).toList(),
-      'sales': sales.map(_saleToMap).toList(),
-      'suppliers': suppliers.map(_supplierToMap).toList(),
-      'purchaseBatches': batches.map(_batchToMap).toList(),
-      'expenses': expenses.map(_expenseToMap).toList(),
-      'investments': investments.map(_investmentToMap).toList(),
-      'appSettings': settingsList.map(_settingsToMap).toList(),
+      'bikes': bikes.map((x) => {..._bikeToMap(x), ...x.syncKeyJson}).toList(),
+      'customers': customers.map((x) => {..._customerToMap(x), ...x.syncKeyJson}).toList(),
+      'installmentContracts': contracts.map((x) => {..._contractToMap(x), ...x.syncKeyJson}).toList(),
+      'payments': payments.map((x) => {..._paymentToMap(x), ...x.syncKeyJson}).toList(),
+      'witnesses': witnesses.map((x) => {..._witnessToMap(x), ...x.syncKeyJson}).toList(),
+      'sales': sales.map((x) => {..._saleToMap(x), ...x.syncKeyJson}).toList(),
+      'suppliers': suppliers.map((x) => {..._supplierToMap(x), ...x.syncKeyJson}).toList(),
+      'purchaseBatches': batches.map((x) => {..._batchToMap(x), ...x.syncKeyJson}).toList(),
+      'expenses': expenses.map((x) => {..._expenseToMap(x), ...x.syncKeyJson}).toList(),
+      'investments': investments.map((x) => {..._investmentToMap(x), ...x.syncKeyJson}).toList(),
+      'appSettings': settingsList.map((x) => {..._settingsToMap(x), ...x.syncKeyJson}).toList(),
       'users': users.map(_userToMap).toList(),
       'taxConfig': taxConfig?.toJson(),
       'saleTaxRecords': taxRecords.map((record) => record.toJson()).toList(),
@@ -584,6 +585,7 @@ class BackupService {
       };
 
   Map<String, dynamic> _settingsToMap(AppSettings s) => {
+        'mainBranchUid': s.mainBranchUid,
         'id': s.id,
         'defaultMarkupPercentage': s.defaultMarkupPercentage,
         'automaticLateFeeEnabled': s.automaticLateFeeEnabled,
@@ -733,6 +735,7 @@ class BackupService {
   Bike _mapToBike(Map<String, dynamic> m) {
     final b = Bike()
       ..id = m['id'] as int
+      ..readSyncKey(m)
       ..engineNumber = m['engineNumber'] as String
       ..chassisNumber = m['chassisNumber'] as String
       ..model = m['model'] as String
@@ -774,6 +777,7 @@ class BackupService {
     return list.map((m) {
       return Customer()
         ..id = m['id'] as int
+        ..readSyncKey(m)
         ..fullName = m['fullName'] as String
         ..fatherName = m['fatherName'] as String?
         ..cnicNumber = m['cnicNumber'] as String
@@ -793,6 +797,7 @@ class BackupService {
     return list.map((m) {
       return Supplier()
         ..id = m['id'] as int
+        ..readSyncKey(m)
         ..name = m['name'] as String
         ..cnic = m['cnic'] as String
         ..phone = m['phone'] as String
@@ -804,6 +809,7 @@ class BackupService {
   PurchaseBatch _mapToPurchaseBatch(Map<String, dynamic> m) {
     return PurchaseBatch()
       ..id = m['id'] as int
+      ..readSyncKey(m)
       ..purchaseDate = DateTime.parse(m['purchaseDate'] as String)
       ..totalAmount = (m['totalAmount'] as num).toDouble()
       ..totalUnits = m['totalUnits'] as int
@@ -815,6 +821,7 @@ class BackupService {
     return list.map((m) {
       return InstallmentContract()
         ..id = m['id'] as int
+        ..readSyncKey(m)
         ..bikeId = m['bikeId'] as int
         ..customerId = m['customerId'] as int
         ..cashPrice = (m['cashPrice'] as num).toDouble()
@@ -851,6 +858,7 @@ class BackupService {
     return list.map((m) {
       return Payment()
         ..id = m['id'] as int
+        ..readSyncKey(m)
         ..contractId = m['contractId'] as int
         ..amount = (m['amount'] as num).toDouble()
         ..paymentDate = DateTime.parse(m['paymentDate'] as String)
@@ -871,6 +879,7 @@ class BackupService {
     return list.map((m) {
       return Witness()
         ..id = m['id'] as int
+        ..readSyncKey(m)
         ..fullName = m['fullName'] as String
         ..cnicNumber = m['cnicNumber'] as String
         ..phoneNumber = m['phoneNumber'] as String
@@ -888,6 +897,7 @@ class BackupService {
     return list.map((m) {
       return Sale()
         ..id = m['id'] as int
+        ..readSyncKey(m)
         ..saleDate = DateTime.parse(m['saleDate'] as String)
         ..saleType = SaleType.values[m['saleType'] as int]
         ..bikeId = m['bikeId'] as int
@@ -906,6 +916,7 @@ class BackupService {
     return list.map((m) {
       return Expense()
         ..id = m['id'] as int
+        ..readSyncKey(m)
         ..category = m['category'] as String
         ..amount = (m['amount'] as num).toDouble()
         ..date = DateTime.parse(m['date'] as String)
@@ -918,6 +929,7 @@ class BackupService {
     return list.map((m) {
       return Investment()
         ..id = m['id'] as int
+        ..readSyncKey(m)
         ..amount = (m['amount'] as num).toDouble()
         ..date = DateTime.parse(m['date'] as String)
         ..type = InvestmentTypeEnum.values[m['type'] as int]
@@ -941,6 +953,8 @@ class BackupService {
     return list.map((m) {
       return AppSettings()
         ..id = m['id'] as int
+        ..readSyncKey(m)
+        ..mainBranchUid = m['mainBranchUid'] as String? ?? ''
         ..defaultMarkupPercentage = (m['defaultMarkupPercentage'] as num?)?.toDouble() ?? 40.0
         ..automaticLateFeeEnabled = m['automaticLateFeeEnabled'] as bool? ?? true
         ..lateFeePercentage = (m['lateFeePercentage'] as num?)?.toDouble() ?? 5.0

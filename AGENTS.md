@@ -36,7 +36,7 @@ The brand was renamed from "Tahir Showroom" to **"Showroom Pulse"**. The package
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs   # after editing any @collection model
 flutter analyze            # 0 errors/warnings in app code; ~360 infos (withOpacity deprecations, generated files)
-flutter test               # ~401 tests, see §11
+flutter test               # ~412 tests, see §11
 flutter run -d windows
 ```
 The installer is `installer/setup.iss` (Inno Setup) with `installer/vc_redist.x64.exe`.
@@ -52,7 +52,7 @@ The installer is `installer/setup.iss` (Inno Setup) with `installer/vc_redist.x6
    - Re-checks on `AppLifecycleState.resumed`, at most every 6 hours (`DeviceLicense.recheckInterval`). An unreadable device id is never authorized.
 3. `TahirShowroomApp` uses a manual `MaterialApp` with `navigatorKey: Get.key` instead of `GetMaterialApp`, so it can set `themeAnimationDuration: Duration.zero`. It registers GetX config, bindings and all `GetPage`s once in `initState`, and sets up the tray menu (Show App / Exit). Every exit (window close, tray, dashboard Exit, restart) goes through `AppShutdown`, which closes Isar first.
 4. `SplashScreen` → `initializeAsyncServices()` (`core/bindings/initial_binding.dart`), in this order:
-   `FileService` (applies a staged checkpoint restore) → `IsarService` → `MediaPathRepair` + `BikeDataRepair` → `SettingsRepository` + `SettingsController (permanent)` + saved theme applied → `CheckpointService.autoCheckpoint()` → `AuthService` → `WalkthroughService` → `ensureDefaultUser()` (creates **admin / admin123** on an empty DB) → `NotificationService (permanent)` + first `checkAndNotify()` + 6h timer → `ReportPdfService` → `CustomerExportService`.
+   `FileService` (applies a staged checkpoint restore) → `IsarService` → `SyncKeyRepair` (R0.2 uids) → `MediaPathRepair` + `BikeDataRepair` → `SettingsRepository` + `SettingsController (permanent)` + saved theme applied → `CheckpointService.autoCheckpoint()` → `AuthService` → `WalkthroughService` → `ensureDefaultUser()` (creates **admin / admin123** on an empty DB) → `NotificationService (permanent)` + first `checkAndNotify()` + 6h timer → `ReportPdfService` → `CustomerExportService`.
 5. Routing: a fresh DB goes to `/walkthrough`. If the walkthrough is not done it also goes to `/walkthrough`. A saved session goes to `/dashboard`, otherwise `/login`.
 
 ## 4. Routes (`main.dart`)
@@ -154,6 +154,9 @@ Images are compressed to max 1200 px wide, JPEG q75 (`_compressImage`).
 | `TaxConfig` (`sales_tax.dart`) | singleton id 1: `enabled`, `mode` (addOn/included), `strn`, receipt `series` + `nextNumber`, embedded `TaxRule`s (`value` = basis points or fixed paisa, scope new/used and cash/installment, `federal`, `verified`) | none |
 | `SaleTaxRecord` | `saleId`, unique `receiptNumber`, net/tax/gross/upfront in **paisa**, line snapshot (`SaleTaxLine`), `cancelledAt/By/Reason` (kept after the sale is undone) | id ref |
 | `TaxRemittance` | tax paid to the authority: `date`, `federal`, `amountPaisa`, `reference` | none |
+
+### Sync keys (R0.2)
+Every collection except `User` mixes in **`SyncKeyed`** (`data/models/sync_key.dart`): `uid` (UUID v4, hash index; the same id on every device, the Isar `id` stays local) and `branchId` (the main branch, `AppSettings.mainBranchUid`). A new object gets both from its field initializers; never build a replacement object for an existing row, load it and change it, or its `uid` changes. Rows saved before R0.2 have the fields missing (null in the file, read back as `''`, and **not found by a query for `''`**); `SyncKeyRepair` does one full pass per database (`AppSettings.syncKeysVersion`) and then only looks for `''`. Backups carry `uid`/`branchId` (`syncKeyJson` / `readSyncKey`); an old backup restores them empty and the repair fills them on the next start.
 
 ### ⚠️ Naming inversion: Bike.model vs Bike.brand
 In the UI and controllers, **`Bike.model` holds the MAKER** (Honda, Suzuki…) and **`Bike.brand` holds the HORSE POWER / variant** (CG125, CD70…).
@@ -285,7 +288,7 @@ cd tools/license_manager && flutter test   # License Manager UI (~13)
 | `features/sales/domain/sale_service.dart` → `SaleService.commit` | Saving a sale (customer, bike, contract, witnesses, revenue, tax receipt) in one transaction. |
 | `data/models/isar_schemas.dart` → `allSchemas` | The one schema list used by `IsarService` and `BackupService`. |
 | `core/services/pdf_output.dart` | Folder and unique file name for every generated PDF/ZIP. |
-| `core/services/media_path_repair.dart`, `features/inventory/domain/bike_data_repair.dart` | Idempotent startup repairs for data written by older versions. |
+| `core/services/media_path_repair.dart`, `features/inventory/domain/bike_data_repair.dart`, `core/services/sync_key_repair.dart` | Idempotent startup repairs for data written by older versions. |
 | `FileService.bikeMedia(stored)` / `resolveMediaIn` | Turning a stored media filename (or legacy absolute path) into a path for widgets. |
 | `core/utils/app_restarter.dart` | Restarting the app (works with the single-instance guard). |
 | `core/utils/app_shutdown.dart` | Exiting the app (closes Isar, then exits). Never call `exit(0)` directly. |
@@ -293,7 +296,7 @@ cd tools/license_manager && flutter test   # License Manager UI (~13)
 
 ## 13. Conventions & gotchas for agents
 
-1. **Run `build_runner`** after any change to an `@collection` model. A new collection goes in `allSchemas`. Then also update `BackupService` (`_xToMap` + deserializer). Export and import are hand-written per field, so new fields are silently dropped.
+1. **Run `build_runner`** after any change to an `@collection` model, **without `--build-filter`** (a filtered run with `--delete-conflicting-outputs` deletes the other models' `*.g.dart`). A new collection goes in `allSchemas`, mixes in `SyncKeyed` (unless it is local only, like `User`) and is added to `SyncKeyRepair`. Then also update `BackupService` (`_xToMap` + deserializer). Export and import are hand-written per field, so new fields are silently dropped.
 2. **Isar transactions**: keep file I/O and network calls out of `writeTxn`. Do not fire un-awaited reads (`loadInvestmentData()`) from inside a txn.
 3. **Do not persist absolute paths.** Store the filename and resolve it with `FileService`. Never `put()` an object whose image fields were rewritten for display.
 4. **Isar filter precedence**: wrap `or()` chains in `.group(...)` when they are combined with other conditions.

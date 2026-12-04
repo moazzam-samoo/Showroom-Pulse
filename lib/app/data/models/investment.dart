@@ -1,4 +1,5 @@
 import 'package:isar_community/isar.dart';
+import 'package:tahir_showroom/app/data/models/sync_key.dart';
 import 'package:showroom_domain/showroom_domain.dart';
 
 export 'package:showroom_domain/showroom_domain.dart' show InvestmentCategoryEnum;
@@ -16,7 +17,7 @@ enum InvestmentTypeEnum {
 
 /// Investment Collection - Tracks all capital flowing into and out of the business
 @collection
-class Investment {
+class Investment with SyncKeyed {
   Id id = Isar.autoIncrement;
 
   /// Amount of the investment

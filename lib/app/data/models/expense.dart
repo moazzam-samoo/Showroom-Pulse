@@ -1,10 +1,11 @@
 import 'package:isar_community/isar.dart';
+import 'package:tahir_showroom/app/data/models/sync_key.dart';
 
 part 'expense.g.dart';
 
 /// Expense Collection — Tracks business expenses (salaries, bills, rent, etc.)
 @collection
-class Expense {
+class Expense with SyncKeyed {
   Id id = Isar.autoIncrement;
 
   /// Custom category name (e.g. "Salaries", "Electricity Bill", "Rent")

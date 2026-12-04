@@ -1,3 +1,4 @@
+import 'package:tahir_showroom/app/core/services/sync_key_repair.dart';
 import '../../features/sales/domain/sales_tax_service.dart';
 import 'package:get/get.dart';
 import '../services/file_service.dart';
@@ -38,6 +39,10 @@ Future<bool> initializeAsyncServices() async {
     await receiptResetMarker.delete();
   }
   Get.put(isarService);
+
+  // R0.2: every synced row gets a uid and the main branch (fills only empty
+  // fields, so it is safe on every start and after a restore).
+  await SyncKeyRepair(isarService.isar).run();
 
   // Fix media paths saved by older versions (absolute paths, witness photos
   // that were never copied into the app folder).

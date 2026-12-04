@@ -1,4 +1,5 @@
 import 'package:isar_community/isar.dart';
+import 'package:tahir_showroom/app/data/models/sync_key.dart';
 import 'package:showroom_domain/showroom_domain.dart';
 
 export 'package:showroom_domain/showroom_domain.dart' show TaxPriceMode, TaxScope;
@@ -53,7 +54,7 @@ class TaxRule implements TaxRuleSpec {
 }
 
 @collection
-class TaxConfig implements TaxSetup {
+class TaxConfig with SyncKeyed implements TaxSetup {
   Id id = 1;
   @override
   bool enabled = false;
@@ -68,6 +69,7 @@ class TaxConfig implements TaxSetup {
   List<TaxRule> rules = [];
 
   Map<String, dynamic> toJson() => {
+        ...syncKeyJson,
         'enabled': enabled,
         'mode': mode?.name,
         'strn': strn,
@@ -77,6 +79,7 @@ class TaxConfig implements TaxSetup {
       };
 
   static TaxConfig fromJson(Map<String, dynamic> json) => TaxConfig()
+    ..readSyncKey(json)
     ..enabled = json['enabled'] as bool
     ..mode = json['mode'] == null
         ? null
@@ -124,7 +127,7 @@ class SaleTaxLine {
 }
 
 @collection
-class SaleTaxRecord {
+class SaleTaxRecord with SyncKeyed {
   Id id = Isar.autoIncrement;
   @Index()
   late int saleId;
@@ -149,6 +152,7 @@ class SaleTaxRecord {
   List<SaleTaxLine> lines = [];
 
   Map<String, dynamic> toJson() => {
+        ...syncKeyJson,
         'saleId': saleId,
         'receiptNumber': receiptNumber,
         'issuedAt': issuedAt.toIso8601String(),
@@ -170,6 +174,7 @@ class SaleTaxRecord {
       };
 
   static SaleTaxRecord fromJson(Map<String, dynamic> json) => SaleTaxRecord()
+    ..readSyncKey(json)
     ..saleId = json['saleId'] as int
     ..receiptNumber = json['receiptNumber'] as String
     ..issuedAt = DateTime.parse(json['issuedAt'] as String)
@@ -194,7 +199,7 @@ class SaleTaxRecord {
 }
 
 @collection
-class TaxRemittance {
+class TaxRemittance with SyncKeyed {
   Id id = Isar.autoIncrement;
   DateTime date = DateTime.now();
   bool federal = true;
@@ -202,6 +207,7 @@ class TaxRemittance {
   String reference = '';
 
   Map<String, dynamic> toJson() => {
+        ...syncKeyJson,
         'date': date.toIso8601String(),
         'federal': federal,
         'amountPaisa': amountPaisa,
@@ -209,6 +215,7 @@ class TaxRemittance {
       };
 
   static TaxRemittance fromJson(Map<String, dynamic> json) => TaxRemittance()
+    ..readSyncKey(json)
     ..date = DateTime.parse(json['date'] as String)
     ..federal = json['federal'] as bool
     ..amountPaisa = json['amountPaisa'] as int

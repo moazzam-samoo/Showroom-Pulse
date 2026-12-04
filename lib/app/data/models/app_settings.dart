@@ -1,4 +1,5 @@
 import 'package:isar_community/isar.dart';
+import 'package:tahir_showroom/app/data/models/sync_key.dart';
 
 part 'app_settings.g.dart';
 
@@ -6,8 +7,16 @@ part 'app_settings.g.dart';
 /// 
 /// Only one record should exist (singleton pattern)
 @collection
-class AppSettings {
+class AppSettings with SyncKeyed {
   Id id = Isar.autoIncrement;
+
+  /// Uid of the main branch (R0.2). Records made on this PC belong to it.
+  /// Made once by `SyncKeyRepair`; kept in backups.
+  String mainBranchUid = '';
+
+  /// 1 once `SyncKeyRepair` has checked every row of this database. Not in
+  /// backups: a restored database gets its own full check.
+  int syncKeysVersion = 0;
 
   /// Default installment markup percentage
   double defaultMarkupPercentage = 40.0;

@@ -1,4 +1,5 @@
 import 'package:isar_community/isar.dart';
+import 'package:tahir_showroom/app/data/models/sync_key.dart';
 import 'package:showroom_domain/showroom_domain.dart';
 
 export 'package:showroom_domain/showroom_domain.dart'
@@ -8,7 +9,7 @@ part 'installment_contract.g.dart';
 
 /// Installment Contract Collection - Represents an installment sale agreement
 @collection
-class InstallmentContract implements ContractTerms {
+class InstallmentContract with SyncKeyed implements ContractTerms {
   Id id = Isar.autoIncrement;
 
   /// ID of the bike being sold

@@ -22,50 +22,60 @@ const PaymentSchema = CollectionSchema(
       name: r'amount',
       type: IsarType.double,
     ),
-    r'collectorName': PropertySchema(
+    r'branchId': PropertySchema(
       id: 1,
+      name: r'branchId',
+      type: IsarType.string,
+    ),
+    r'collectorName': PropertySchema(
+      id: 2,
       name: r'collectorName',
       type: IsarType.string,
     ),
     r'contractId': PropertySchema(
-      id: 2,
+      id: 3,
       name: r'contractId',
       type: IsarType.long,
     ),
     r'dueDate': PropertySchema(
-      id: 3,
+      id: 4,
       name: r'dueDate',
       type: IsarType.dateTime,
     ),
     r'isDownPayment': PropertySchema(
-      id: 4,
+      id: 5,
       name: r'isDownPayment',
       type: IsarType.bool,
     ),
     r'isLateFee': PropertySchema(
-      id: 5,
+      id: 6,
       name: r'isLateFee',
       type: IsarType.bool,
     ),
     r'method': PropertySchema(
-      id: 6,
+      id: 7,
       name: r'method',
       type: IsarType.byte,
       enumMap: _PaymentmethodEnumValueMap,
     ),
     r'notes': PropertySchema(
-      id: 7,
+      id: 8,
       name: r'notes',
       type: IsarType.string,
     ),
     r'paymentDate': PropertySchema(
-      id: 8,
+      id: 9,
       name: r'paymentDate',
       type: IsarType.dateTime,
     ),
     r'receiptNumber': PropertySchema(
-      id: 9,
+      id: 10,
       name: r'receiptNumber',
+      type: IsarType.string,
+    ),
+    r'uid': PropertySchema(
+      id: 11,
+      name: r'uid',
       type: IsarType.string,
     )
   },
@@ -74,7 +84,21 @@ const PaymentSchema = CollectionSchema(
   deserialize: _paymentDeserialize,
   deserializeProp: _paymentDeserializeProp,
   idName: r'id',
-  indexes: {},
+  indexes: {
+    r'uid': IndexSchema(
+      id: 8193695471701937315,
+      name: r'uid',
+      unique: false,
+      replace: false,
+      properties: [
+        IndexPropertySchema(
+          name: r'uid',
+          type: IndexType.hash,
+          caseSensitive: true,
+        )
+      ],
+    )
+  },
   links: {},
   embeddedSchemas: {},
   getId: _paymentGetId,
@@ -89,6 +113,7 @@ int _paymentEstimateSize(
   Map<Type, List<int>> allOffsets,
 ) {
   var bytesCount = offsets.last;
+  bytesCount += 3 + object.branchId.length * 3;
   {
     final value = object.collectorName;
     if (value != null) {
@@ -107,6 +132,7 @@ int _paymentEstimateSize(
       bytesCount += 3 + value.length * 3;
     }
   }
+  bytesCount += 3 + object.uid.length * 3;
   return bytesCount;
 }
 
@@ -117,15 +143,17 @@ void _paymentSerialize(
   Map<Type, List<int>> allOffsets,
 ) {
   writer.writeDouble(offsets[0], object.amount);
-  writer.writeString(offsets[1], object.collectorName);
-  writer.writeLong(offsets[2], object.contractId);
-  writer.writeDateTime(offsets[3], object.dueDate);
-  writer.writeBool(offsets[4], object.isDownPayment);
-  writer.writeBool(offsets[5], object.isLateFee);
-  writer.writeByte(offsets[6], object.method.index);
-  writer.writeString(offsets[7], object.notes);
-  writer.writeDateTime(offsets[8], object.paymentDate);
-  writer.writeString(offsets[9], object.receiptNumber);
+  writer.writeString(offsets[1], object.branchId);
+  writer.writeString(offsets[2], object.collectorName);
+  writer.writeLong(offsets[3], object.contractId);
+  writer.writeDateTime(offsets[4], object.dueDate);
+  writer.writeBool(offsets[5], object.isDownPayment);
+  writer.writeBool(offsets[6], object.isLateFee);
+  writer.writeByte(offsets[7], object.method.index);
+  writer.writeString(offsets[8], object.notes);
+  writer.writeDateTime(offsets[9], object.paymentDate);
+  writer.writeString(offsets[10], object.receiptNumber);
+  writer.writeString(offsets[11], object.uid);
 }
 
 Payment _paymentDeserialize(
@@ -136,18 +164,20 @@ Payment _paymentDeserialize(
 ) {
   final object = Payment();
   object.amount = reader.readDouble(offsets[0]);
-  object.collectorName = reader.readStringOrNull(offsets[1]);
-  object.contractId = reader.readLong(offsets[2]);
-  object.dueDate = reader.readDateTimeOrNull(offsets[3]);
+  object.branchId = reader.readString(offsets[1]);
+  object.collectorName = reader.readStringOrNull(offsets[2]);
+  object.contractId = reader.readLong(offsets[3]);
+  object.dueDate = reader.readDateTimeOrNull(offsets[4]);
   object.id = id;
-  object.isDownPayment = reader.readBool(offsets[4]);
-  object.isLateFee = reader.readBool(offsets[5]);
+  object.isDownPayment = reader.readBool(offsets[5]);
+  object.isLateFee = reader.readBool(offsets[6]);
   object.method =
-      _PaymentmethodValueEnumMap[reader.readByteOrNull(offsets[6])] ??
+      _PaymentmethodValueEnumMap[reader.readByteOrNull(offsets[7])] ??
           PaymentMethod.cash;
-  object.notes = reader.readStringOrNull(offsets[7]);
-  object.paymentDate = reader.readDateTime(offsets[8]);
-  object.receiptNumber = reader.readStringOrNull(offsets[9]);
+  object.notes = reader.readStringOrNull(offsets[8]);
+  object.paymentDate = reader.readDateTime(offsets[9]);
+  object.receiptNumber = reader.readStringOrNull(offsets[10]);
+  object.uid = reader.readString(offsets[11]);
   return object;
 }
 
@@ -161,24 +191,28 @@ P _paymentDeserializeProp<P>(
     case 0:
       return (reader.readDouble(offset)) as P;
     case 1:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 2:
-      return (reader.readLong(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 3:
-      return (reader.readDateTimeOrNull(offset)) as P;
+      return (reader.readLong(offset)) as P;
     case 4:
-      return (reader.readBool(offset)) as P;
+      return (reader.readDateTimeOrNull(offset)) as P;
     case 5:
       return (reader.readBool(offset)) as P;
     case 6:
+      return (reader.readBool(offset)) as P;
+    case 7:
       return (_PaymentmethodValueEnumMap[reader.readByteOrNull(offset)] ??
           PaymentMethod.cash) as P;
-    case 7:
-      return (reader.readStringOrNull(offset)) as P;
     case 8:
-      return (reader.readDateTime(offset)) as P;
-    case 9:
       return (reader.readStringOrNull(offset)) as P;
+    case 9:
+      return (reader.readDateTime(offset)) as P;
+    case 10:
+      return (reader.readStringOrNull(offset)) as P;
+    case 11:
+      return (reader.readString(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
   }
@@ -284,6 +318,49 @@ extension PaymentQueryWhere on QueryBuilder<Payment, Payment, QWhereClause> {
       ));
     });
   }
+
+  QueryBuilder<Payment, Payment, QAfterWhereClause> uidEqualTo(String uid) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(IndexWhereClause.equalTo(
+        indexName: r'uid',
+        value: [uid],
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterWhereClause> uidNotEqualTo(String uid) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [],
+              upper: [uid],
+              includeUpper: false,
+            ))
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [uid],
+              includeLower: false,
+              upper: [],
+            ));
+      } else {
+        return query
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [uid],
+              includeLower: false,
+              upper: [],
+            ))
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [],
+              upper: [uid],
+              includeUpper: false,
+            ));
+      }
+    });
+  }
 }
 
 extension PaymentQueryFilter
@@ -346,6 +423,136 @@ extension PaymentQueryFilter
         upper: upper,
         includeUpper: includeUpper,
         epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> branchIdEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> branchIdGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> branchIdLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> branchIdBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'branchId',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> branchIdStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> branchIdEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> branchIdContains(
+      String value,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> branchIdMatches(
+      String pattern,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'branchId',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> branchIdIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'branchId',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> branchIdIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'branchId',
+        value: '',
       ));
     });
   }
@@ -1093,6 +1300,136 @@ extension PaymentQueryFilter
       ));
     });
   }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> uidEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> uidGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> uidLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> uidBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'uid',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> uidStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> uidEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> uidContains(
+      String value,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> uidMatches(
+      String pattern,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'uid',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> uidIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'uid',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterFilterCondition> uidIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'uid',
+        value: '',
+      ));
+    });
+  }
 }
 
 extension PaymentQueryObject
@@ -1111,6 +1448,18 @@ extension PaymentQuerySortBy on QueryBuilder<Payment, Payment, QSortBy> {
   QueryBuilder<Payment, Payment, QAfterSortBy> sortByAmountDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'amount', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterSortBy> sortByBranchId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterSortBy> sortByBranchIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.desc);
     });
   }
 
@@ -1221,6 +1570,18 @@ extension PaymentQuerySortBy on QueryBuilder<Payment, Payment, QSortBy> {
       return query.addSortBy(r'receiptNumber', Sort.desc);
     });
   }
+
+  QueryBuilder<Payment, Payment, QAfterSortBy> sortByUid() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterSortBy> sortByUidDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.desc);
+    });
+  }
 }
 
 extension PaymentQuerySortThenBy
@@ -1234,6 +1595,18 @@ extension PaymentQuerySortThenBy
   QueryBuilder<Payment, Payment, QAfterSortBy> thenByAmountDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'amount', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterSortBy> thenByBranchId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterSortBy> thenByBranchIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.desc);
     });
   }
 
@@ -1356,6 +1729,18 @@ extension PaymentQuerySortThenBy
       return query.addSortBy(r'receiptNumber', Sort.desc);
     });
   }
+
+  QueryBuilder<Payment, Payment, QAfterSortBy> thenByUid() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QAfterSortBy> thenByUidDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.desc);
+    });
+  }
 }
 
 extension PaymentQueryWhereDistinct
@@ -1363,6 +1748,13 @@ extension PaymentQueryWhereDistinct
   QueryBuilder<Payment, Payment, QDistinct> distinctByAmount() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'amount');
+    });
+  }
+
+  QueryBuilder<Payment, Payment, QDistinct> distinctByBranchId(
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'branchId', caseSensitive: caseSensitive);
     });
   }
 
@@ -1424,6 +1816,13 @@ extension PaymentQueryWhereDistinct
           caseSensitive: caseSensitive);
     });
   }
+
+  QueryBuilder<Payment, Payment, QDistinct> distinctByUid(
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'uid', caseSensitive: caseSensitive);
+    });
+  }
 }
 
 extension PaymentQueryProperty
@@ -1437,6 +1836,12 @@ extension PaymentQueryProperty
   QueryBuilder<Payment, double, QQueryOperations> amountProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'amount');
+    });
+  }
+
+  QueryBuilder<Payment, String, QQueryOperations> branchIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'branchId');
     });
   }
 
@@ -1491,6 +1896,12 @@ extension PaymentQueryProperty
   QueryBuilder<Payment, String?, QQueryOperations> receiptNumberProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'receiptNumber');
+    });
+  }
+
+  QueryBuilder<Payment, String, QQueryOperations> uidProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'uid');
     });
   }
 }
