@@ -280,13 +280,17 @@ class SubscriptionRepository {
     return paid;
   }
 
-  /// The text the nightly cleanup prints (GitHub Actions log).
-  static String report(List<({String showroom, int documents})> done) => done.isEmpty
-      ? 'Nothing to delete.'
-      : [
-          'Deleted the online copy of ${done.length} showroom${done.length == 1 ? '' : 's'}:',
-          for (final d in done) '- ${d.showroom} (${d.documents} documents)',
-        ].join('\n');
+  /// The text the cleanup prints. Without [names] (GitHub Actions, whose
+  /// logs may be public) it gives only counts, never customer names.
+  static String report(List<({String showroom, int documents})> done, {bool names = true}) {
+    if (done.isEmpty) return 'Nothing to delete.';
+    final head = 'Deleted the online copy of ${done.length} showroom${done.length == 1 ? '' : 's'}';
+    if (!names) return '$head (${done.fold(0, (n, d) => n + d.documents)} documents).';
+    return [
+      '$head:',
+      for (final d in done) '- ${d.showroom} (${d.documents} documents)',
+    ].join('\n');
+  }
 
   /// Unpaid trials past their delete date (none with a payment waiting).
   Future<List<Subscription>> dueForDelete() async =>

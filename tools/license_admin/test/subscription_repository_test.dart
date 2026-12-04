@@ -224,6 +224,13 @@ void main() {
           SubscriptionRepository.report(const [(showroom: 'Late Autos', documents: 7), (showroom: 'Old Bikes', documents: 0)]),
           'Deleted the online copy of 2 showrooms:\n- Late Autos (7 documents)\n- Old Bikes (0 documents)');
     });
+
+    test('without names for GitHub, whose logs may be public', () {
+      expect(
+          SubscriptionRepository.report(const [(showroom: 'Late Autos', documents: 7), (showroom: 'Old Bikes', documents: 0)],
+              names: false),
+          'Deleted the online copy of 2 showrooms (7 documents).');
+    });
   });
 }
 // Authored by: Moazzam Samoo

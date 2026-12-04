@@ -48,4 +48,4 @@ jobs:
           sa="$RUNNER_TEMP/firebase-admin.json"
           printf '%s' "$FIREBASE_ADMIN_JSON" > "$sa"
           trap 'rm -f "$sa"' EXIT
-          dart run bin/license_admin.dart cleanup --service-account "$sa"
+          dart run bin/license_admin.dart cleanup --service-account "$sa" --no-names

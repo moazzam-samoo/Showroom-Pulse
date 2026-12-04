@@ -79,7 +79,7 @@ Navigation between modules goes through `core/widgets/sidebar_navigation.dart` u
 
 ```
 README.md, AGENTS.md            the only Markdown files at the root
-.github/workflows/cloud-cleanup.yml   nightly delete of unpaid trials' cloud copy (license_admin cleanup; secret FIREBASE_ADMIN_JSON)
+.github/workflows/cloud-cleanup.yml   nightly delete of unpaid trials' cloud copy (license_admin cleanup --no-names; secret FIREBASE_ADMIN_JSON)
 pubspec.yaml, analysis_options.yaml, firebase.json
 lib/                            app code (below)
 packages/showroom_domain/       pure-Dart business rules shared with mobile/server (installments, schedule, pools, tax)
@@ -274,7 +274,7 @@ cd packages/showroom_domain && dart test   # domain package (~48 tests, not run 
 cd packages/showroom_license && dart test  # license format and policy (~20)
 cd packages/showroom_sync && dart test     # sync client, authority, publish, in-memory store (~32)
 cd tools/sync_spike && dart test           # Firestore sync store and Auth admin offline (~11); SYNC_SPIKE_LIVE=1 adds live tests on a scratch area
-cd tools/license_admin && dart test        # license admin tool, showroom, plan and subscription repositories (~76)
+cd tools/license_admin && dart test        # license admin tool, showroom, plan and subscription repositories (~77)
 cd tools/license_manager && flutter test   # License Manager UI, including the Plans and Online tabs (~25)
 ```
 

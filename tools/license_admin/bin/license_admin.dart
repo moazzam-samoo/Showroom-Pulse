@@ -44,7 +44,9 @@ Future<void> main(List<String> argv) async {
   parser.addCommand('inspect');
   parser.addCommand('workspace-seed', ArgParser()..addOption('records', defaultsTo: '5'));
   parser.addCommand('workspace-count');
-  parser.addCommand('cleanup', ArgParser()..addOption('service-account'));
+  parser.addCommand('cleanup', ArgParser()
+    ..addOption('service-account')
+    ..addFlag('names', defaultsTo: true, help: 'Print showroom names (off on GitHub)'));
   parser.addCommand('doctor', ArgParser()
     ..addOption('service-account')
     ..addOption('api-key', help: 'Web API key from lib/firebase_options.dart')
@@ -168,7 +170,7 @@ Future<void> _cleanup(ArgResults a) async {
   final fs = await connectFirestore(File(saPath));
   try {
     final done = await SubscriptionRepository(fs.store, PlanRepository(fs.store)).cleanup();
-    stdout.writeln(SubscriptionRepository.report(done));
+    stdout.writeln(SubscriptionRepository.report(done, names: a['names'] as bool));
   } finally {
     fs.client.close();
   }
