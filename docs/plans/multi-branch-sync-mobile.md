@@ -114,7 +114,7 @@ Three architecture choices shape everything else:
 | Discount above limit, waiver, admin complete | ✅ | Up to limit | Request | — | — |
 | Cancel sale (with tax cancellation) | ✅ | Request | — | — | — |
 | Purchases and suppliers | ✅ | ✅ | — | — | — |
-| Dispatch and receive transfers | ✅ | ✅ | Receive scan | — | — |
+| Dispatch and receive transfers | ✅ | ✅ | Receive (typed engine/chassis) | — | — |
 | Capital in/out, cash transfers, settle dues | ✅ | — | — | — | — |
 | Expenses | ✅ | ✅ | Request | — | — |
 | Staff, devices, branches, subscription | ✅ | — | — | — | — |
@@ -188,7 +188,7 @@ apps/ (later) or lib/          Flutter app: one project, three platforms
   lib/app/data/                local storage (Isar), repositories
   lib/app/sync/                outbox, push/pull client, rebase, lock client, attachment queue
   lib/app/platform/            adapters: window/tray/single-instance/device id (Windows),
-                              camera/biometric/push (mobile)
+                              biometric/push (mobile)
   lib/app/features/<x>/presentation/desktop|mobile/
 server/                        Dart backend (shelf) on Cloud Run, using showroom_domain
 ```
@@ -274,9 +274,8 @@ Rules that apply on every screen:
 - Statuses look different from each other: Synced, Offline, Draft, Waiting for branch PC, Cash received · Pending sync, Posted, Needs attention, Read-only, Demo.
 - Amounts use the numeric keypad and lakh grouping, with 48 dp touch targets.
 - **Store-safe copy:** no prices or purchase actions anywhere. Use "installment", "contract", "EMI" and "collection", never "loan", "credit" or "finance".
-- Permissions: camera only when scanning, after an explainer. Dialer and share intents instead of SMS or call-log permissions. No background location.
+- **No camera (owner decision, 2026-12-04):** everything is typed by hand. Devices join by signing in, or with a 6-digit pairing code shown on the PC, instead of a QR. No photos from the phone. Dialer and share intents instead of SMS or call-log permissions. No background location.
 - **Demo mode** uses local synthetic data and saves nothing. It is the entry for the Play reviewer and for sales demos.
-- On-device OCR (ML Kit) for CNIC and engine numbers. A recognised value is always confirmed by the user.
 
 ## 8. Windows app changes
 
@@ -409,8 +408,8 @@ Tests:
 | R3.2 | Mobile sale wizard with lock or draft, receipt share (PDF, WhatsApp) |
 | R3.3 | Offline collection with device receipt series, offline cash limit, overpayment flow |
 | R3.4 | Recovery agent flow: assigned contracts, call and WhatsApp reminders, today's totals |
-| R3.5 | Camera capture, CNIC and engine-number OCR with confirmation |
-| R3.6 | Stock receive by scan, expense with receipt photo, approvals on phone |
+| R3.5 | ~~Camera capture and OCR~~ dropped for now (owner, 2026-12-04): CNIC and engine numbers are typed, with format checks |
+| R3.6 | Stock receive by typed engine/chassis number, expense without photo, approvals on phone |
 | R3.7 | Document security on phones (cache expiry, `FLAG_SECURE`, wipe on revoke) |
 | R3.8 | Optional Bluetooth thermal receipt printing |
 
@@ -521,7 +520,7 @@ Tests:
 - [ ] Financial features declaration: business record keeping for showroom staff; the app does not offer personal loans. Re-check Google Play requirements specific to Pakistan.
 - [ ] Data safety form: customer names, phones, CNIC numbers and photos, encrypted in transit and at rest, shared with no third parties, deletion on request.
 - [ ] Privacy policy URL and an account deletion web page; in-app deletion request (screen 16).
-- [ ] Permissions: camera only; no SMS, call log, contacts or background location.
+- [ ] Permissions: none beyond internet, biometric and notifications; no camera, SMS, call log, contacts or background location.
 - [ ] Re-check every store rule above on the day of submission, because store policies change.
 
 ## 15. Risks

@@ -93,7 +93,7 @@ Is ke paas pehle se offline app nahi hai. Safar wahi hai, bas data khaali hai:
 2. Aap License Manager me showroom banate hain (trial ya plan). App khul jati hai.
 3. Walkthrough, `admin` login, password badlein, Settings bharein.
 4. **Settings → Upgrade to Cloud → Go Online:** email/password, plan, payment. Upload me data khaali hai, is liye milan report foran barabar aati hai. **Approve**.
-5. Phone ka QR (Marhala 4).
+5. Phone par sign in (Marhala 4).
 
 **License aur cloud account do alag cheezein hain:**
 - **License** = is PC par app chalane ki ijazat. PC ID se bandha hai.
@@ -103,9 +103,9 @@ Naye PC par dono chahiye. **Proposal:** Unauthorized screen par "Cloud account h
 
 ## Marhala 4: Mobile app (R1: owner sirf dekhe, R3: kaam)
 
-1. Wizard ki aakhri screen (W3) par **QR** aata hai.
-2. Phone ke camera se scan karein (QR me showroom aur email hota hai, password nahi):
-   - App install nahi hai to Play Store khulta hai. Install karein, app kholein, **Welcome** (02) par "Scan QR code" (03) dabayein aur dobara scan karein.
+1. Wizard ki aakhri screen (W3) batati hai ke phone kaise jodna hai.
+2. Phone par Play Store se app install karein, kholein aur **Sign in** dabayein (camera ya QR nahi, sab haath se):
+   - Apna cloud **email aur password** likhein.
    - App pehle se hai to seedha jud jati hai.
 3. Phone par owner apna **password ek dafa** daalta hai.
 4. **App lock** (10): PIN ya fingerprint.
@@ -120,8 +120,8 @@ Naye PC par dono chahiye. **Proposal:** Unauthorized screen par "Cloud account h
 Windows → **Settings → Staff → Add staff:**
 1. Naam, **role** aur **branch** chunein. Role: Manager, Salesman, Recovery Agent ya Accountant.
 2. **PC ke liye:** staff ka 4–6 digit PIN. Shared PC par har banda apne PIN se kaam karta hai, aur audit log me naam usi ka aata hai.
-3. **Phone ke liye:** staff ko QR (W3) dikhayein.
-   1. Wo scan karta hai.
+3. **Phone ke liye:** PC par staff ka **6 digit code** (10 minute ke liye) dikhayein.
+   1. Wo apne phone par app kholta hai aur PC par dikhne wala **6 digit code** likhta hai.
    2. Owner ke phone par **"Approve device?"** aata hai.
    3. Owner approve karta hai.
    4. Staff ke phone par sirf uske role ki screens khulti hain. Misal: recovery agent ko sirf uske assigned customers dikhte hain, bike ki cost nahi.
@@ -134,7 +134,7 @@ Owner Latifabad me nayi branch kholta hai.
 2. **Subscription me branch ki ginti barhayein** (Cloud & Subscription, W4).
 3. **Latifabad ka PC:**
    1. Windows app install karein.
-   2. Owner account se login karein, ya Saddar wale PC se QR scan karein.
+   2. Owner account se login karein, ya Saddar wale PC par dikhne wala 6 digit code likhein.
    3. Chunein: **"Is PC ko Latifabad ka primary PC banayein"**.
 4. **Data:** nayi branch khali shuru hoti hai. Agar Latifabad pehle se alag offline app chala rahi thi, to us ka database **usi branch me import** hota hai. Import ke review me duplicate engine numbers aur ek jaisi CNICs ka faisla hota hai.
 5. **Paisa:** Latifabad ka cash box alag hai. Owner wahan capital daale, ya Saddar se **cash transfer** kare.
@@ -171,7 +171,7 @@ Ab phone aur PC par upar **branch ka dropdown** hai: Saddar, Latifabad ya **All 
 ## Marhala 8: Stock transfer, Saddar se Latifabad (R2)
 
 1. **Saddar → Transfer:** bike chunein, Latifabad chunein, **Dispatch**. Bike "In transit" ho jati hai aur kahin nahi bik sakti.
-2. Bike pohnchti hai. **Latifabad → Receive** dabata hai aur engine/chassis **scan** karta hai. Match ho to bike ab Latifabad ki.
+2. Bike pohnchti hai. **Latifabad → Receive** dabata hai aur engine/chassis number **likh** kar daalta hai. Match ho to bike ab Latifabad ki.
 3. Hisaab me sirf likha jata hai: *Latifabad ne Saddar ko Rs 1,00,000 (cost) dene hain*. Koi cash nahi hilta, aur **company ka profit zero badalta hai**. Profit tab banta hai jab bike customer ko bikti hai.
 4. Mahine ke aakhir me owner **"Settle dues"** karta hai: ya asal cash bhejta hai, ya doosre dues ke saath barabar karta hai.
 5. **Cancel aur return:** dispatch se pehle cancel karne se kuch nahi banta. Dispatch ke baad sirf "Return", aur bike tab available hoti hai jab Saddar wapas receive kare.
@@ -199,4 +199,4 @@ Ab phone aur PC par upar **branch ka dropdown** hai: Saddar, Latifabad ya **All 
 
 ## Ek line me safar
 
-**Offline Windows (aaj)** → Settings se **Go Online** (account, plan, payment, upload aur milan) → **QR se owner ka phone** → **staff ko QR aur PIN** → **doosri branch aur uska PC** → roz ka kaam: PC aur phone, offline bhi, transfers, Day Close → mahine ke aakhir me reports, dues aur tax.
+**Offline Windows (aaj)** → Settings se **Go Online** (account, plan, payment, upload aur milan) → **owner ke phone par sign in** → **staff ko 6 digit code aur PIN** → **doosri branch aur uska PC** → roz ka kaam: PC aur phone, offline bhi, transfers, Day Close → mahine ke aakhir me reports, dues aur tax.
