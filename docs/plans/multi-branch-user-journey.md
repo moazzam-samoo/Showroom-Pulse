@@ -24,8 +24,9 @@ Misal: aap **"Ali Motors, Saddar"** ke owner hain.
 **1. Khareedna**
 - Owner aap se **Desktop Lifetime** khareedta hai: ek dafa ki payment, ek PC, ek branch.
 - Aap installer dete hain aur PC activate karte hain.
-  - **Aaj:** PC ka motherboard ID Firestore `allowed_devices` me jata hai. Pehli launch par internet chahiye.
-  - **R0 ke baad:** ek signed license file milti hai, jo offline verify hoti hai. Isi file me custom features bhi on hote hain.
+  - Pehli launch par app **Unauthorized** screen par **PC ID** dikhati hai. Owner ye ID aap ko bhejta hai.
+  - Aap **License Manager** me showroom banate hain (15 din ka trial ya plan). App internet se signed license utha kar khul jati hai; is ke baad license offline verify hota hai.
+  - Purane PCs jo `allowed_devices` par chal rahe the, wo signed license milne tak usi par chalte hain.
 
 **2. Install aur pehli launch**
 1. Installer chalayein, app khulti hai, license check hota hai.
@@ -64,9 +65,13 @@ Owner sochta hai: "Main ghar par hoon, mujhe phone par showroom ka haal dekhna h
 
 **Windows app → Settings → "Upgrade to Cloud" → Go Online** (screens W1, W2):
 
-1. **Account:** phone number, phir OTP.
+1. **Account:** naam, **email aur password**. Isi se cloud ka account (Firebase Auth) banta hai, yaani showroom ke cloud "locker" ki chaabi.
+   - Phone number + OTP **nahi**, kyunke Firebase ka phone OTP Windows app me nahi chalta (sirf Android, iOS aur web par). Email/password Windows par test ho chuka hai (spike S3, Q7).
+   - Email par verification link jata hai. "Forgot password" bhi email se hota hai.
 2. **Plan:** mahana, 6 mahine ya saalana, aur kitni branches. Qeemat **sirf Windows app** par dikhti hai.
-3. **Payment:** JazzCash, EasyPaisa ya bank transfer, raseed ki photo ke saath. "Verification ka intezar". Company verify karke activate karti hai.
+3. **Payment:** JazzCash, EasyPaisa ya bank transfer, raseed ki photo ke saath. "Verification ka intezar".
+   - Company (License Manager) payment verify karti hai, cloud par showroom ka **workspace** banati hai, aur owner ke account par likh deti hai: kaunsa showroom, kaunsi branch, role owner, aur ye PC branch PC hai.
+   - Cloud ke rules isi likhai se tay karte hain ke ye account sirf apne showroom ka data dekh sake. Is ke liye koi alag server nahi chahiye.
 4. **Upload:**
    1. App pehle backup banati hai.
    2. Phir saara data cloud par jata hai.
@@ -76,17 +81,35 @@ Owner sochta hai: "Main ghar par hoon, mujhe phone par showroom ka haal dekhna h
 
 **PC par kya badla (screen W5):**
 - Upar **sync ka icon** (✓ Synced) aur branch ka naam. Baaki screens wahi.
-- Login ek dafa owner ke account se. Roz ka login staff ke **PIN** se (W6).
+- Cloud account ka login (email/password) **ek hi dafa**. PC session yaad rakhta hai, restart ke baad bhi.
+- Roz ka login wahi app ka login, ya staff ka **PIN** (W6).
 - Internet chala jaye to PC **offline chalta rehta hai**. Entries jama hoti hain aur internet aate hi sync ho jati hain.
+
+### Naya customer jo shuru se online leta hai
+
+Is ke paas pehle se offline app nahi hai. Safar wahi hai, bas data khaali hai:
+
+1. Aap installer dete hain. Pehli launch par **Unauthorized** screen aur **PC ID** aati hai. Ye jaan boojh kar hai: har naya PC pehle license leta hai.
+2. Aap License Manager me showroom banate hain (trial ya plan). App khul jati hai.
+3. Walkthrough, `admin` login, password badlein, Settings bharein.
+4. **Settings → Upgrade to Cloud → Go Online:** email/password, plan, payment. Upload me data khaali hai, is liye milan report foran barabar aati hai. **Approve**.
+5. Phone ka QR (Marhala 4).
+
+**License aur cloud account do alag cheezein hain:**
+- **License** = is PC par app chalane ki ijazat. PC ID se bandha hai.
+- **Cloud account** (email/password) = showroom ke cloud data ki chaabi. Owner se bandha hai.
+
+Naye PC par dono chahiye. **Proposal:** Unauthorized screen par "Cloud account hai? Sign in" ka button. Sign in karne par License Manager me "naye PC ki darkhwast" aa jaye, aur aap ek click me approve karein. Tab PC ID copy karke bhejna nahi padega.
 
 ## Marhala 4: Mobile app (R1: owner sirf dekhe, R3: kaam)
 
 1. Wizard ki aakhri screen (W3) par **QR** aata hai.
-2. Phone ke camera se scan karein:
+2. Phone ke camera se scan karein (QR me showroom aur email hota hai, password nahi):
    - App install nahi hai to Play Store khulta hai. Install karein, app kholein, **Welcome** (02) par "Scan QR code" (03) dabayein aur dobara scan karein.
    - App pehle se hai to seedha jud jati hai.
-3. **App lock** (10): PIN ya fingerprint.
-4. **Home** (11): aaj ki sales, cash, aaj due qisten aur alerts.
+3. Phone par owner apna **password ek dafa** daalta hai.
+4. **App lock** (10): PIN ya fingerprint.
+5. **Home** (11): aaj ki sales, cash, aaj due qisten aur alerts.
 
 **R1 me** owner ki app sirf dekhne ke liye hai: Home, Reports, Alerts, More. **R3 me** phone se sale, EMI wasooli aur stock ka kaam.
 

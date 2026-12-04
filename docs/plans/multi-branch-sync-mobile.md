@@ -202,7 +202,7 @@ server/                        Dart backend (shelf) on Cloud Run, using showroom
 
 | Part | Recommendation | Alternative |
 |---|---|---|
-| Identity | Firebase Auth (phone OTP, email) | — |
+| Identity | Firebase Auth, **email and password** (phone OTP does not work in the Windows build; tested in spike S3 Q7). Workspace, branch and role are custom claims set by the company's License Manager | — |
 | API | Dart `shelf` on Google Cloud Run, HTTPS + JSON, App Check required | Cloud Functions (TypeScript), which needs domain logic twice |
 | Database | **PostgreSQL** (Cloud SQL or Supabase): `UNIQUE` engine numbers, ACID transfers, SQL reports | Firestore: cheaper at small scale, but needs document-id tricks and pre-aggregated reports |
 | Files | Firebase Cloud Storage, private, short-lived signed URLs | — |
@@ -354,7 +354,7 @@ Tests:
 | R1.2 | Server command handlers from `showroom_domain`, invariant checks I1–I7, idempotency table |
 | R1.3 | Sync client: push worker with backoff, pull with paging, rebase, Needs Attention list, Sync Center (Windows) |
 | R1.4 | Attachments queue and signed URLs |
-| R1.5 | Go Online wizard (W1–W4): account and OTP, plan, manual payment verification through an **admin console** (internal web tool for the company), backup, upload, before/after reconciliation, approve, connected |
+| R1.5 | Go Online wizard (W1–W4): account (email and password, email verification), plan, manual payment verification through an **admin console** (internal web tool for the company), backup, upload, before/after reconciliation, approve, connected |
 | R1.6 | Owner device pairing by QR (one-time code, 10 min) and staff PIN on the PC (single owner in R1) |
 | R1.7 | Mobile app R1: screens 01–16, owner read-only Home, Reports, Alerts, Demo mode, app lock, push notifications for due EMIs and alerts |
 | R1.8 | Subscription states (active, grace, expired), banners, local-only posting after expiry, export |
@@ -484,7 +484,7 @@ Tests:
 - Authorization matrix: every endpoint × every role × own/other branch, generated and asserted in CI.
 - A revoked device is rejected on its next request; its cached data is wiped on the next app start.
 - Signed URLs expire; documents cannot be listed.
-- App Check rejects requests from tools outside the app; OTP rate limits work.
+- App Check rejects requests from tools outside the app; sign-in rate limits work.
 
 ### 11.7 Rules for every pull request
 - Write the failing test first (TDD), as in AGENTS.md.
