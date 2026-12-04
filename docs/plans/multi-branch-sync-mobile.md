@@ -303,7 +303,7 @@ Each phase lists its scope, tasks, tests and exit criteria. Work inside a phase 
 
 | # | Task | Output |
 |---|---|---|
-| A1 | Finish the manual test pass (steps 4–12 in [MANUAL_TEST_2026-12-03.md](../audit/MANUAL_TEST_2026-12-03.md)). Fix every bug test-first, including M1–M3 | Clean offline release; bug report updated |
+| A1 | Finish the manual test pass (steps 4–12 in [MANUAL_TEST_2026-12-03.md](../audit/MANUAL_TEST_2026-12-03.md)). Fix every bug test-first, including M1–M3 | Clean offline release; bug report updated. **2026-12-04: postponed by the owner** until the multi-branch work is done; the whole app is tested once at the end. The license test is done ([MANUAL_TEST_2026-12-04_LICENSE.md](../audit/MANUAL_TEST_2026-12-04_LICENSE.md)) |
 | A2 | Owner decisions D1–D8 (§16) | Recorded in this file |
 | A3 | **Spike S1:** Android build of the current app with Isar 3.1 and with the `isar_community` fork; check 16 KB page alignment (`zipalign -c -P 16 -v 4`, APK Analyzer) on an Android 15+ emulator | **Done 2026-12-04: go with `isar_community` 3.4.1.** See [spike-s1-android-16kb.md](spike-s1-android-16kb.md) |
 | A4 | **Spike S2:** extract `InstallmentCalculator`, `InstallmentSchedule`, `SalesTaxService.quote`, pool split into `packages/showroom_domain` without Flutter/GetX/Isar imports; existing tests stay green | **Done 2026-12-04:** package created on `feature/multi-branch-sync`, schema unchanged, all tests green; R0 estimate 5–8 days. See [spike-s2-domain-package.md](spike-s2-domain-package.md) |
