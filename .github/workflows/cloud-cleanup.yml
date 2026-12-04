@@ -1,0 +1,51 @@
+# Every night: deletes the online copy of every unpaid trial past its delete
+# date (plan §4.6). The data on the showroom PCs is never touched.
+#
+# Needs the repository secret FIREBASE_ADMIN_JSON: the contents of the
+# Firebase service account file (%USERPROFILE%\.showroom_pulse\firebase-admin.json).
+# GitHub runs scheduled workflows only from the default branch (main).
+name: Cloud cleanup
+
+on:
+  schedule:
+    - cron: '0 21 * * *' # 21:00 UTC = 02:00 Pakistan time
+  workflow_dispatch: # "Run workflow" button for a manual run
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The cleanup code lives on this branch until it is merged to main.
+          ref: feature/multi-branch-sync
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+
+      - name: Get packages
+        working-directory: tools/license_admin
+        run: dart pub get
+
+      - name: Delete unpaid trials past their date
+        working-directory: tools/license_admin
+        env:
+          FIREBASE_ADMIN_JSON: ${{ secrets.FIREBASE_ADMIN_JSON }}
+        run: |
+          if [ -z "$FIREBASE_ADMIN_JSON" ]; then
+            echo "The secret FIREBASE_ADMIN_JSON is missing." >&2
+            exit 1
+          fi
+          sa="$RUNNER_TEMP/firebase-admin.json"
+          printf '%s' "$FIREBASE_ADMIN_JSON" > "$sa"
+          trap 'rm -f "$sa"' EXIT
+          dart run bin/license_admin.dart cleanup --service-account "$sa" --no-names
