@@ -58,6 +58,8 @@ App suite: 386 tests pass. `flutter analyze`: no errors or warnings, with the sa
 
 ## Owner workflow
 
+Day to day, use the **License Manager** app ([license-manager.md](license-manager.md)). The commands below still work for scripts.
+
 ```text
 # once
 cd tools/license_admin

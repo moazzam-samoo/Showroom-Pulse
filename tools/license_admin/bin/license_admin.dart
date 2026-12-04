@@ -1,8 +1,7 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/args.dart';
-import 'package:googleapis_auth/auth_io.dart';
+import 'package:http/http.dart' as http;
 import 'package:license_admin/license_admin.dart';
 import 'package:showroom_license/showroom_license.dart';
 
@@ -38,6 +37,10 @@ Future<void> main(List<String> argv) async {
     ..addFlag('publish', help: 'Upload to Firestore licenses/<PC id>')
     ..addOption('service-account', help: 'Firebase service account JSON'));
   parser.addCommand('inspect');
+  parser.addCommand('doctor', ArgParser()
+    ..addOption('service-account')
+    ..addOption('api-key', help: 'Web API key from lib/firebase_options.dart')
+    ..addFlag('write-test', help: 'Write, read and delete a scratch document'));
 
   final ArgResults args;
   try {
@@ -49,7 +52,7 @@ Future<void> main(List<String> argv) async {
   }
   final command = args.command;
   if (args['help'] == true || command == null) {
-    stdout.writeln('Commands: keygen | public-key | issue | inspect\n${parser.usage}');
+    stdout.writeln('Commands: keygen | public-key | issue | inspect | doctor\n${parser.usage}');
     stdout.writeln('issue options:\n${parser.commands['issue']!.usage}');
     return;
   }
@@ -68,6 +71,8 @@ Future<void> main(List<String> argv) async {
         await _issue(command, keyFile);
       case 'inspect':
         _inspect(command, keyFile);
+      case 'doctor':
+        await _doctor(command);
     }
   } on Object catch (e) {
     stderr.writeln('Error: $e');
@@ -97,21 +102,50 @@ Future<void> _issue(ArgResults a, File keyFile) async {
   stdout.writeln('Renewal code (send by WhatsApp; paste in Settings → License):\n$token\n');
 
   if (a['publish'] == true) {
-    final saPath = a['service-account'] as String?;
-    if (saPath == null) throw ArgumentError('--publish needs --service-account <file.json>.');
-    final saJson = jsonDecode(File(saPath).readAsStringSync()) as Map<String, dynamic>;
-    final client = await clientViaServiceAccount(
-      ServiceAccountCredentials.fromJson(saJson),
-      ['https://www.googleapis.com/auth/datastore'],
-    );
+    final saPath = (a['service-account'] as String?) ?? defaultServiceAccountPath;
+    final fs = await connectFirestore(File(saPath));
     try {
-      await publishLicense(client,
-          projectId: saJson['project_id'] as String, token: token, data: data);
+      await publishLicense(fs.store, token: token, data: data);
     } finally {
-      client.close();
+      fs.client.close();
     }
     stdout.writeln('Published. The app picks it up on its next online check '
         '(start, or every 6 hours), or at once with "Check online".');
+  }
+}
+
+String get defaultServiceAccountPath =>
+    File(defaultKeyPath).parent.uri.resolve('firebase-admin.json').toFilePath();
+
+/// Read-only health check of the Firebase connection.
+Future<void> _doctor(ArgResults a) async {
+  final saPath = (a['service-account'] as String?) ?? defaultServiceAccountPath;
+  final fs = await connectFirestore(File(saPath));
+  try {
+    stdout.writeln('Project            ${fs.projectId}');
+    stdout.writeln('allowed_devices    ${(await fs.store.list('allowed_devices')).length} (old PCs)');
+    stdout.writeln('licenses           ${(await fs.store.list('licenses')).length}');
+    stdout.writeln('showrooms          ${(await fs.store.list('showrooms')).length}');
+    if (a['write-test'] == true) {
+      final id = 'probe-${DateTime.now().millisecondsSinceEpoch}';
+      await fs.store.set('license_manager_selftest/$id', {'ok': true, 'at': DateTime.now().toUtc()});
+      final read = await fs.store.get('license_manager_selftest/$id');
+      final added = await fs.store.add('license_manager_selftest/$id/history', {'n': 1});
+      final sub = await fs.store.list('license_manager_selftest/$id/history');
+      await fs.store.delete('license_manager_selftest/$id/history/$added');
+      await fs.store.delete('license_manager_selftest/$id');
+      final gone = await fs.store.get('license_manager_selftest/$id');
+      stdout.writeln('Write test         ${read?['ok'] == true && sub.length == 1 && gone == null ? 'OK (set, get, add, list, delete)' : 'FAILED'}');
+    }
+    final apiKey = a['api-key'] as String?;
+    if (apiKey != null) {
+      final plain = http.Client();
+      final ok = await clientCanReadLicenses(plain, projectId: fs.projectId, apiKey: apiKey);
+      plain.close();
+      stdout.writeln('App can read licenses: ${ok == null ? 'unknown' : ok ? 'yes' : 'NO - add the Firestore rule'}');
+    }
+  } finally {
+    fs.client.close();
   }
 }
 

@@ -92,25 +92,35 @@ class LicensePolicy {
         lastSeen != null && lastSeen.difference(now) > const Duration(days: 1);
     final effective =
         lastSeen != null && lastSeen.isAfter(now) ? lastSeen : now;
-    final today = DateTime.utc(effective.year, effective.month, effective.day);
-    final daysLeft = data.validUntil.difference(today).inDays;
-    final LicenseState state;
-    var graceLeft = 0;
-    if (daysLeft > warnDays) {
-      state = LicenseState.active;
-    } else if (daysLeft >= 0) {
-      state = LicenseState.expiringSoon;
-    } else if (-daysLeft <= graceDays) {
-      state = LicenseState.grace;
-      graceLeft = graceDays + 1 + daysLeft;
-    } else {
-      state = LicenseState.readOnly;
-    }
-    return LicenseCheck(state,
+    final dates = stateOn(data.validUntil, effective);
+    return LicenseCheck(dates.state,
         data: data,
-        daysLeft: daysLeft,
-        graceDaysLeft: graceLeft,
+        daysLeft: dates.daysLeft,
+        graceDaysLeft: dates.graceDaysLeft,
         clockMovedBack: moved);
+  }
+
+  /// State of a license whose last valid day is [validUntil], on the
+  /// calendar day of [now]. Used where only the date is known (admin tools).
+  static ({LicenseState state, int daysLeft, int graceDaysLeft}) stateOn(
+      DateTime validUntil, DateTime now) {
+    final today = DateTime.utc(now.year, now.month, now.day);
+    final until = DateTime.utc(validUntil.year, validUntil.month, validUntil.day);
+    final daysLeft = until.difference(today).inDays;
+    if (daysLeft > warnDays) {
+      return (state: LicenseState.active, daysLeft: daysLeft, graceDaysLeft: 0);
+    }
+    if (daysLeft >= 0) {
+      return (state: LicenseState.expiringSoon, daysLeft: daysLeft, graceDaysLeft: 0);
+    }
+    if (-daysLeft <= graceDays) {
+      return (
+        state: LicenseState.grace,
+        daysLeft: daysLeft,
+        graceDaysLeft: graceDays + 1 + daysLeft,
+      );
+    }
+    return (state: LicenseState.readOnly, daysLeft: daysLeft, graceDaysLeft: 0);
   }
 }
 // Authored by: Moazzam Samoo

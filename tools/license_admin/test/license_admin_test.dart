@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
@@ -78,34 +77,38 @@ void main() {
         showroom: 'Demo', devices: ['PC-1', 'PC-2'], until: '+30d',
         today: DateTime(2026, 12, 4));
     final token = LicenseToken.sign(data, keys.privateKey);
-    final requests = <http.Request>[];
-    final client = MockClient((request) async {
-      requests.add(request);
-      return http.Response('{}', 200);
-    });
+    final store = MemoryDocStore();
 
-    await publishLicense(client, projectId: 'demo-project', token: token, data: data);
+    await publishLicense(store, token: token, data: data);
 
-    expect(requests.map((r) => r.method), ['PATCH', 'PATCH']);
-    expect(requests.map((r) => r.url.path), [
-      '/v1/projects/demo-project/databases/(default)/documents/licenses/PC-1',
-      '/v1/projects/demo-project/databases/(default)/documents/licenses/PC-2',
-    ]);
-    final body = jsonDecode(requests.first.body) as Map<String, dynamic>;
-    expect(body['fields']['token']['stringValue'], token);
-    expect(body['fields']['until']['stringValue'], '2027-01-03');
+    expect(store.docs.keys, ['licenses/PC-1', 'licenses/PC-2']);
+    expect(store.docs['licenses/PC-1']!['token'], token);
+    expect(store.docs['licenses/PC-1']!['until'], '2027-01-03');
   });
 
-  test('publish reports a Firestore error', () async {
-    final keys = LicenseKeys.generate();
-    final data = buildLicense(
-        showroom: 'Demo', devices: ['PC-1'], until: '+30d', today: DateTime(2026));
-    final client = MockClient((_) async => http.Response('denied', 403));
-    expect(
-      publishLicense(client,
-          projectId: 'p', token: LicenseToken.sign(data, keys.privateKey), data: data),
-      throwsA(isA<StateError>()),
-    );
+  group('client rules probe', () {
+    Future<bool?> probe(int status) => clientCanReadLicenses(
+          MockClient((r) async {
+            expect(r.url.queryParameters['key'], 'API');
+            expect(r.headers.containsKey('authorization'), isFalse);
+            return http.Response('{}', status);
+          }),
+          projectId: 'p',
+          apiKey: 'API',
+        );
+
+    test('404 or 200 means the app can read licenses', () async {
+      expect(await probe(404), isTrue);
+      expect(await probe(200), isTrue);
+    });
+
+    test('403 means the Firestore rule is missing', () async {
+      expect(await probe(403), isFalse);
+    });
+
+    test('anything else is unknown', () async {
+      expect(await probe(500), isNull);
+    });
   });
 }
 // Authored by: Moazzam Samoo

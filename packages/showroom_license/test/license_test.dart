@@ -169,5 +169,15 @@ void main() {
       expect(c.clockMovedBack, isTrue);
     });
   });
+  group('stateOn', () {
+    final until = DateTime.utc(2027, 6, 30);
+    test('gives the same states as a full check, from the date alone', () {
+      expect(LicensePolicy.stateOn(until, DateTime(2027, 6, 14)).state, LicenseState.active);
+      expect(LicensePolicy.stateOn(until, DateTime(2027, 6, 15)).state, LicenseState.expiringSoon);
+      final grace = LicensePolicy.stateOn(until, DateTime(2027, 7, 1));
+      expect((grace.state, grace.daysLeft, grace.graceDaysLeft), (LicenseState.grace, -1, 15));
+      expect(LicensePolicy.stateOn(until, DateTime(2027, 7, 16)).state, LicenseState.readOnly);
+    });
+  });
 }
 // Authored by: Moazzam Samoo

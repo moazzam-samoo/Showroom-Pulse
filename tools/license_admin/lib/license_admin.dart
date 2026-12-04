@@ -2,8 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:googleapis_auth/auth_io.dart';
 import 'package:http/http.dart' as http;
 import 'package:showroom_license/showroom_license.dart';
+
+import 'firestore_rest.dart';
+
+export 'firestore_rest.dart';
 
 /// Creates a new signing key in [file]. Refuses to overwrite: a lost or
 /// replaced key cannot renew the licenses already issued.
@@ -84,33 +89,46 @@ LicenseData buildLicense({
 /// Writes the license to `licenses/<device id>` for each PC. The app reads
 /// that document on start and every 6 hours, so a renewal arrives by itself.
 Future<void> publishLicense(
-  http.Client client, {
-  required String projectId,
+  DocStore store, {
   required String token,
   required LicenseData data,
 }) async {
   final json = data.toJson();
   for (final device in data.devices) {
-    final url = Uri.https(
-      'firestore.googleapis.com',
-      '/v1/projects/$projectId/databases/(default)/documents/licenses/$device',
-    );
-    final body = jsonEncode({
-      'fields': {
-        'token': {'stringValue': token},
-        'licenseId': {'stringValue': data.licenseId},
-        'showroom': {'stringValue': data.showroom},
-        'until': {'stringValue': json['until']},
-        'updatedAt': {'timestampValue': DateTime.now().toUtc().toIso8601String()},
-      },
+    await store.set('licenses/$device', {
+      'token': token,
+      'licenseId': data.licenseId,
+      'showroom': data.showroom,
+      'until': json['until'],
+      'updatedAt': DateTime.now().toUtc(),
     });
-    final response = await client.patch(url,
-        headers: {'content-type': 'application/json'}, body: body);
-    if (response.statusCode != 200) {
-      throw StateError('Firestore refused licenses/$device '
-          '(${response.statusCode}): ${response.body}');
-    }
   }
+}
+
+/// Connects to Firestore with a service account key file.
+Future<({FirestoreRest store, http.Client client, String projectId})>
+    connectFirestore(File serviceAccount) async {
+  final json = jsonDecode(await serviceAccount.readAsString()) as Map<String, dynamic>;
+  final projectId = json['project_id'] as String;
+  final client = await clientViaServiceAccount(
+    ServiceAccountCredentials.fromJson(json),
+    const ['https://www.googleapis.com/auth/datastore'],
+  );
+  return (store: FirestoreRest(client, projectId: projectId), client: client, projectId: projectId);
+}
+
+/// Can a client app (no login, only the web API key) read `licenses/...`?
+/// true: yes; false: the Firestore rule is missing; null: could not tell.
+Future<bool?> clientCanReadLicenses(http.Client plainClient,
+    {required String projectId, required String apiKey}) async {
+  final r = await plainClient.get(Uri.https(
+    'firestore.googleapis.com',
+    '/v1/projects/$projectId/databases/(default)/documents/licenses/rules-probe',
+    {'key': apiKey},
+  ));
+  if (r.statusCode == 200 || r.statusCode == 404) return true;
+  if (r.statusCode == 403) return false;
+  return null;
 }
 
 /// A human summary of a license for the terminal.

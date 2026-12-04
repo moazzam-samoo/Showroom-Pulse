@@ -82,7 +82,8 @@ pubspec.yaml, analysis_options.yaml, firebase.json
 lib/                            app code (below)
 packages/showroom_domain/       pure-Dart business rules shared with mobile/server (installments, schedule, pools, tax)
 packages/showroom_license/      signed license format, verification and expiry policy
-tools/license_admin/            developer CLI: keygen, issue, publish licenses (never shipped)
+tools/license_admin/            developer CLI + shared logic: keygen, issue, publish, doctor; Firestore REST, ShowroomRepository (never shipped)
+tools/license_manager/          developer Windows app to list, create, renew, edit, disable client licenses (never shipped)
 test/                           core/, features/<feature>/, widgets/, helpers/
 assets/                         logo, icon
 installer/                      setup.iss (Inno Setup) + vc_redist
@@ -258,7 +259,8 @@ flutter test test/core            # services, utils, PDFs
 flutter test test/features/<x>    # one feature
 cd packages/showroom_domain && dart test   # domain package (~48 tests, not run by flutter test)
 cd packages/showroom_license && dart test  # license format and policy (~16)
-cd tools/license_admin && dart test        # license admin tool (~7)
+cd tools/license_admin && dart test        # license admin tool and repository (~37)
+cd tools/license_manager && flutter test   # License Manager UI (~9)
 ```
 
 - `test/helpers/test_env.dart` → `TestEnv.create()` gives each test a temp root folder, a **real Isar DB** (it loads `libisar.dll` from the `isar_community_flutter_libs` package), `FileService` and `IsarService` registered in GetX, and mocked SharedPreferences. Fixtures: `addBike`, `addCustomer`, `addContract`. Always `tearDown(() => env.dispose())`.

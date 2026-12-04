@@ -1,0 +1,165 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:license_admin/license_admin.dart';
+import 'package:license_admin/showroom_repository.dart';
+import 'package:showroom_license/showroom_license.dart';
+
+import 'config.dart';
+
+enum ShowroomFilter { all, renewalDue, expired, active, disabled }
+
+/// State and actions of the License Manager.
+class ManagerController extends ChangeNotifier {
+  ManagerController({ShowroomRepository? repository, this.publicKey = ''})
+      : _repo = repository;
+
+  ShowroomRepository? _repo;
+  http.Client? _client;
+  String publicKey;
+  String projectId = '';
+
+  bool get connected => _repo != null;
+  ShowroomRepository get repo => _repo!;
+
+  bool busy = false;
+  String? error;
+  List<Showroom> showrooms = [];
+  List<LegacyDevice> legacy = [];
+  String? selectedId;
+  List<HistoryEntry> history = [];
+  String search = '';
+  ShowroomFilter filter = ShowroomFilter.all;
+
+  /// true: client apps can read `licenses/`; false: rule missing; null: unknown.
+  bool? rulesOk;
+
+  Showroom? get selected =>
+      showrooms.where((s) => s.id == selectedId).firstOrNull;
+
+  Map<ShowroomStatus, int> get counts => repo.counts(showrooms);
+
+  List<Showroom> get visible {
+    final q = search.trim().toLowerCase();
+    return showrooms.where((s) {
+      final st = repo.statusOf(s);
+      final okFilter = switch (filter) {
+        ShowroomFilter.all => true,
+        ShowroomFilter.renewalDue => st == ShowroomStatus.expiringSoon,
+        ShowroomFilter.expired => st == ShowroomStatus.grace || st == ShowroomStatus.readOnly,
+        ShowroomFilter.active => st == ShowroomStatus.active,
+        ShowroomFilter.disabled => st == ShowroomStatus.disabled,
+      };
+      if (!okFilter) return false;
+      if (q.isEmpty) return true;
+      return [s.name, s.owner, s.phone, s.city, ...s.devices]
+          .any((f) => f.toLowerCase().contains(q));
+    }).toList();
+  }
+
+  /// Opens the signing key and the service account from [config].
+  Future<void> connect(ManagerConfig config) async {
+    await _run(() async {
+      final keyFile = File(config.keyPath);
+      if (!keyFile.existsSync()) {
+        throw StateError('Signing key not found at ${config.keyPath}.');
+      }
+      final saFile = File(config.serviceAccountPath);
+      if (!saFile.existsSync()) {
+        throw StateError('Service account file not found at ${config.serviceAccountPath}.');
+      }
+      final privateKey = keyFile.readAsStringSync().trim();
+      publicKey = LicenseKeys.fromPrivateKey(privateKey).publicKey;
+      final fs = await connectFirestore(saFile);
+      _client?.close();
+      _client = fs.client;
+      projectId = fs.projectId;
+      _repo = ShowroomRepository(fs.store, privateKey: privateKey);
+      final plain = http.Client();
+      try {
+        rulesOk = await clientCanReadLicenses(plain, projectId: projectId, apiKey: config.apiKey);
+      } catch (_) {
+        rulesOk = null;
+      } finally {
+        plain.close();
+      }
+      await _reload();
+    }, rethrowError: false);
+  }
+
+  Future<void> refresh() => _run(_reload);
+
+  Future<void> _reload() async {
+    showrooms = await repo.list();
+    legacy = await repo.legacyDevices();
+    if (selectedId != null && selected == null) selectedId = null;
+    history = selectedId == null ? [] : await repo.history(selectedId!);
+  }
+
+  Future<void> select(String? id) => _run(() async {
+        selectedId = id;
+        history = id == null ? [] : await repo.history(id);
+      });
+
+  void setSearch(String v) {
+    search = v;
+    notifyListeners();
+  }
+
+  void setFilter(ShowroomFilter f) {
+    filter = f;
+    notifyListeners();
+  }
+
+  Future<Showroom> create(ShowroomInput input,
+          {required String period, int amount = 0, String note = ''}) =>
+      _mutate(() => repo.create(input, period: period, amount: amount, note: note));
+
+  Future<Showroom> renew(String id, {required String period, int amount = 0, String note = ''}) =>
+      _mutate(() => repo.renew(id, period: period, amount: amount, note: note));
+
+  Future<Showroom> update(String id, ShowroomInput input) =>
+      _mutate(() => repo.update(id, input));
+
+  Future<Showroom> disable(String id, {String note = ''}) =>
+      _mutate(() => repo.disable(id, note: note));
+
+  /// Runs a change; errors go to the caller (the dialog shows them), not to
+  /// the screen-wide [error].
+  Future<Showroom> _mutate(Future<Showroom> Function() action) async {
+    busy = true;
+    notifyListeners();
+    try {
+      final result = await action();
+      selectedId = result.id;
+      await _reload();
+      return result;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _run(Future<void> Function() body, {bool rethrowError = true}) async {
+    busy = true;
+    error = null;
+    notifyListeners();
+    try {
+      await body();
+    } catch (e) {
+      error = e is ArgumentError ? '${e.message}' : '$e';
+      if (rethrowError) rethrow;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _client?.close();
+    super.dispose();
+  }
+}
+// Authored by: Moazzam Samoo

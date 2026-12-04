@@ -1,0 +1,478 @@
+import 'package:showroom_license/showroom_license.dart';
+
+import 'license_admin.dart';
+
+/// Status of a client showroom in the License Manager.
+enum ShowroomStatus { readOnly, grace, expiringSoon, active, disabled }
+
+/// What the owner types for a showroom.
+class ShowroomInput {
+  const ShowroomInput({
+    required this.name,
+    this.owner = '',
+    this.phone = '',
+    this.city = '',
+    this.notes = '',
+    required this.devices,
+    this.plan = LicensePlan.offline,
+    this.branches = 1,
+    this.features = const [],
+  });
+
+  final String name;
+  final String owner;
+  final String phone;
+  final String city;
+  final String notes;
+  final List<String> devices;
+  final LicensePlan plan;
+  final int branches;
+  final List<String> features;
+}
+
+/// A client showroom as stored in Firestore `showrooms/<id>`.
+class Showroom {
+  Showroom({
+    required this.id,
+    required this.name,
+    required this.owner,
+    required this.phone,
+    required this.city,
+    required this.notes,
+    required this.devices,
+    required this.plan,
+    required this.branches,
+    required this.features,
+    required this.licenseId,
+    required this.validUntil,
+    required this.disabled,
+    required this.lastToken,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final String name;
+  final String owner;
+  final String phone;
+  final String city;
+  final String notes;
+  final List<String> devices;
+  final LicensePlan plan;
+  final int branches;
+  final List<String> features;
+  final String licenseId;
+
+  /// Last valid day (UTC date).
+  final DateTime validUntil;
+  final bool disabled;
+
+  /// The current license code (also the renewal code for offline clients).
+  final String lastToken;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  Map<String, Object?> toDoc() => {
+        'name': name,
+        'owner': owner,
+        'phone': phone,
+        'city': city,
+        'notes': notes,
+        'devices': devices,
+        'plan': plan.name,
+        'branches': branches,
+        'features': features,
+        'licenseId': licenseId,
+        'validUntil': formatIsoDate(validUntil),
+        'disabled': disabled,
+        'lastToken': lastToken,
+        'createdAt': createdAt,
+        'updatedAt': updatedAt,
+      };
+
+  static Showroom fromDoc(String id, Map<String, Object?> d) => Showroom(
+        id: id,
+        name: d['name'] as String? ?? '',
+        owner: d['owner'] as String? ?? '',
+        phone: d['phone'] as String? ?? '',
+        city: d['city'] as String? ?? '',
+        notes: d['notes'] as String? ?? '',
+        devices: (d['devices'] as List? ?? const []).cast<String>(),
+        plan: LicensePlan.values.byName(d['plan'] as String? ?? 'offline'),
+        branches: d['branches'] as int? ?? 1,
+        features: (d['features'] as List? ?? const []).cast<String>(),
+        licenseId: d['licenseId'] as String? ?? '',
+        validUntil: parseUntil(d['validUntil'] as String? ?? '2000-01-01', DateTime(2000)),
+        disabled: d['disabled'] as bool? ?? false,
+        lastToken: d['lastToken'] as String? ?? '',
+        createdAt: d['createdAt'] as DateTime? ?? DateTime.utc(2000),
+        updatedAt: d['updatedAt'] as DateTime? ?? DateTime.utc(2000),
+      );
+}
+
+/// One line of a showroom's history (`showrooms/<id>/history`).
+class HistoryEntry {
+  const HistoryEntry({
+    required this.at,
+    required this.action,
+    required this.validUntil,
+    required this.amount,
+    required this.note,
+    required this.licenseId,
+    this.seq = 0,
+  });
+
+  final DateTime at;
+
+  /// created, renewed, edited, disabled
+  final String action;
+  final DateTime? validUntil;
+
+  /// Payment received in PKR (0 when none).
+  final int amount;
+  final String note;
+  final String licenseId;
+  final int seq;
+
+  static HistoryEntry fromDoc(Map<String, Object?> d) => HistoryEntry(
+        at: d['at'] as DateTime? ?? DateTime.utc(2000),
+        action: d['action'] as String? ?? '',
+        validUntil: d['validUntil'] == null
+            ? null
+            : parseUntil(d['validUntil'] as String, DateTime(2000)),
+        amount: d['amount'] as int? ?? 0,
+        note: d['note'] as String? ?? '',
+        licenseId: d['licenseId'] as String? ?? '',
+        seq: d['seq'] as int? ?? 0,
+      );
+}
+
+/// A PC in the old `allowed_devices` list that no showroom covers yet.
+typedef LegacyDevice = ({String id, bool active});
+
+String formatIsoDate(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/// `04 Dec 2027`
+String formatDisplayDate(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')} ${_months[d.month - 1]} ${d.year}';
+
+/// Client showrooms and their licenses: the License Manager's logic.
+/// Every change signs a license, publishes it to `licenses/<PC id>` (the
+/// client app picks it up online) and writes a history line.
+class ShowroomRepository {
+  ShowroomRepository(this._store, {required this.privateKey, DateTime Function()? clock})
+      : _clock = clock ?? DateTime.now;
+
+  final DocStore _store;
+  final String privateKey;
+  final DateTime Function() _clock;
+
+  DateTime get _today {
+    final n = _clock();
+    return DateTime.utc(n.year, n.month, n.day);
+  }
+
+  ShowroomStatus statusOf(Showroom s) {
+    if (s.disabled) return ShowroomStatus.disabled;
+    return switch (LicensePolicy.stateOn(s.validUntil, _clock()).state) {
+      LicenseState.expiringSoon => ShowroomStatus.expiringSoon,
+      LicenseState.grace => ShowroomStatus.grace,
+      LicenseState.readOnly => ShowroomStatus.readOnly,
+      _ => ShowroomStatus.active,
+    };
+  }
+
+  /// Days until the last valid day (negative after it).
+  int daysLeft(Showroom s) => LicensePolicy.stateOn(s.validUntil, _clock()).daysLeft;
+
+  Map<ShowroomStatus, int> counts(List<Showroom> all) => {
+        for (final st in ShowroomStatus.values)
+          st: all.where((s) => statusOf(s) == st).length,
+      };
+
+  /// All showrooms, most urgent first (earliest end date; disabled last).
+  Future<List<Showroom>> list() async {
+    final all = [
+      for (final d in await _store.list('showrooms')) Showroom.fromDoc(d.id, d.data),
+    ];
+    all.sort((a, b) {
+      if (a.disabled != b.disabled) return a.disabled ? 1 : -1;
+      final c = a.validUntil.compareTo(b.validUntil);
+      return c != 0 ? c : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    return all;
+  }
+
+  Future<Showroom?> get(String id) async {
+    final d = await _store.get('showrooms/$id');
+    return d == null ? null : Showroom.fromDoc(id, d);
+  }
+
+  Future<List<HistoryEntry>> history(String id) async {
+    final h = [
+      for (final d in await _store.list('showrooms/$id/history')) HistoryEntry.fromDoc(d.data),
+    ];
+    h.sort((a, b) {
+      final c = b.at.compareTo(a.at);
+      return c != 0 ? c : b.seq.compareTo(a.seq);
+    });
+    return h;
+  }
+
+  /// Old PCs (`allowed_devices`) not covered by any showroom yet.
+  Future<List<LegacyDevice>> legacyDevices() async {
+    final covered = {for (final s in await list()) ...s.devices};
+    final old = [
+      for (final d in await _store.list('allowed_devices'))
+        if (!covered.contains(LicenseData.normalizeDevice(d.id)))
+          (id: d.id, active: d.data['active'] == true),
+    ];
+    old.sort((a, b) => a.id.compareTo(b.id));
+    return old;
+  }
+
+  List<String> _cleanDevices(List<String> devices) => devices
+      .map(LicenseData.normalizeDevice)
+      .where((d) => d.isNotEmpty)
+      .toSet()
+      .toList();
+
+  Future<void> _validate(ShowroomInput input, List<String> devices, {String? selfId}) async {
+    if (input.name.trim().isEmpty) throw ArgumentError('Enter the showroom name.');
+    if (devices.isEmpty) throw ArgumentError('Add at least one PC ID.');
+    if (input.branches < 1) throw ArgumentError('Branches must be 1 or more.');
+    for (final other in await list()) {
+      if (other.id == selfId) continue;
+      final clash = other.devices.where(devices.contains).toList();
+      if (clash.isNotEmpty) {
+        throw ArgumentError('PC ${clash.first} already belongs to ${other.name}.');
+      }
+    }
+  }
+
+  String _newLicenseId() {
+    final t = _today;
+    String two(int v) => v.toString().padLeft(2, '0');
+    final stamp = DateTime.now().microsecondsSinceEpoch.toRadixString(16).toUpperCase();
+    return 'LIC-${t.year}${two(t.month)}${two(t.day)}-${stamp.substring(stamp.length - 5)}';
+  }
+
+  Future<String> _signAndPublish({
+    required String name,
+    required List<String> devices,
+    required LicensePlan plan,
+    required int branches,
+    required List<String> features,
+    required String licenseId,
+    required DateTime validUntil,
+  }) async {
+    final data = LicenseData(
+      licenseId: licenseId,
+      showroom: name.trim(),
+      devices: devices,
+      plan: plan,
+      branches: branches,
+      features: features,
+      issuedAt: _today,
+      validUntil: validUntil,
+    );
+    final token = LicenseToken.sign(data, privateKey);
+    await publishLicense(_store, token: token, data: data);
+    return token;
+  }
+
+  Future<void> _log(String id, String action, Showroom s, {int amount = 0, String note = ''}) =>
+      _store.add('showrooms/$id/history', {
+        'at': _clock().toUtc(),
+        'seq': DateTime.now().microsecondsSinceEpoch,
+        'action': action,
+        'validUntil': formatIsoDate(s.validUntil),
+        'amount': amount,
+        'note': note,
+        'licenseId': s.licenseId,
+      });
+
+  /// Adds a client and publishes its first license. [period] is
+  /// `+<n>d`, `+<n>m` or `YYYY-MM-DD`.
+  Future<Showroom> create(ShowroomInput input,
+      {required String period, int amount = 0, String note = ''}) async {
+    final devices = _cleanDevices(input.devices);
+    await _validate(input, devices);
+    final until = parseUntil(period, _today);
+    final licenseId = _newLicenseId();
+    final token = await _signAndPublish(
+      name: input.name,
+      devices: devices,
+      plan: input.plan,
+      branches: input.branches,
+      features: input.features,
+      licenseId: licenseId,
+      validUntil: until,
+    );
+    final now = _clock().toUtc();
+    final draft = Showroom(
+      id: '',
+      name: input.name.trim(),
+      owner: input.owner.trim(),
+      phone: input.phone.trim(),
+      city: input.city.trim(),
+      notes: input.notes.trim(),
+      devices: devices,
+      plan: input.plan,
+      branches: input.branches,
+      features: input.features,
+      licenseId: licenseId,
+      validUntil: until,
+      disabled: false,
+      lastToken: token,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final id = await _store.add('showrooms', draft.toDoc());
+    final s = Showroom.fromDoc(id, draft.toDoc());
+    await _log(id, 'created', s, amount: amount, note: note);
+    return s;
+  }
+
+  /// The date a renewal counts from: the current end date while the license
+  /// is valid or in grace (late payers get no free days); today once it is
+  /// read-only or disabled.
+  DateTime renewalBase(Showroom s) {
+    if (s.disabled) return _today;
+    final st = statusOf(s);
+    return st == ShowroomStatus.readOnly ? _today : s.validUntil;
+  }
+
+  Future<Showroom> renew(String id,
+      {required String period, int amount = 0, String note = ''}) async {
+    final s = await _require(id);
+    final until = parseUntil(period, renewalBase(s));
+    final token = await _signAndPublish(
+      name: s.name,
+      devices: s.devices,
+      plan: s.plan,
+      branches: s.branches,
+      features: s.features,
+      licenseId: s.licenseId,
+      validUntil: until,
+    );
+    final updated = _copy(s, validUntil: until, disabled: false, lastToken: token);
+    await _store.set('showrooms/$id', updated.toDoc());
+    await _log(id, 'renewed', updated, amount: amount, note: note);
+    return updated;
+  }
+
+  /// Saves edits. PCs, plan, branches, features or name changes re-issue the
+  /// license with the same end date; removed PCs lose their online license.
+  Future<Showroom> update(String id, ShowroomInput input, {String note = ''}) async {
+    final s = await _require(id);
+    final devices = _cleanDevices(input.devices);
+    await _validate(input, devices, selfId: id);
+    for (final removed in s.devices.where((d) => !devices.contains(d))) {
+      await _store.delete('licenses/$removed');
+    }
+    final token = await _signAndPublish(
+      name: input.name,
+      devices: devices,
+      plan: input.plan,
+      branches: input.branches,
+      features: input.features,
+      licenseId: s.licenseId,
+      validUntil: s.validUntil,
+    );
+    final updated = Showroom(
+      id: id,
+      name: input.name.trim(),
+      owner: input.owner.trim(),
+      phone: input.phone.trim(),
+      city: input.city.trim(),
+      notes: input.notes.trim(),
+      devices: devices,
+      plan: input.plan,
+      branches: input.branches,
+      features: input.features,
+      licenseId: s.licenseId,
+      validUntil: s.validUntil,
+      disabled: s.disabled,
+      lastToken: token,
+      createdAt: s.createdAt,
+      updatedAt: _clock().toUtc(),
+    );
+    await _store.set('showrooms/$id', updated.toDoc());
+    await _log(id, 'edited', updated, note: note);
+    return updated;
+  }
+
+  /// Ends the license now: publishes a license that is already past its
+  /// grace period, so the client app turns read-only at its next online
+  /// check. A PC that stays offline keeps its old license until it expires.
+  Future<Showroom> disable(String id, {String note = ''}) async {
+    final s = await _require(id);
+    final until = _today.subtract(const Duration(days: LicensePolicy.graceDays + 1));
+    final token = await _signAndPublish(
+      name: s.name,
+      devices: s.devices,
+      plan: s.plan,
+      branches: s.branches,
+      features: s.features,
+      licenseId: s.licenseId,
+      validUntil: until,
+    );
+    final updated = _copy(s, validUntil: until, disabled: true, lastToken: token);
+    await _store.set('showrooms/$id', updated.toDoc());
+    await _log(id, 'disabled', updated, note: note);
+    return updated;
+  }
+
+  Future<Showroom> _require(String id) async =>
+      await get(id) ?? (throw ArgumentError('Showroom $id not found.'));
+
+  Showroom _copy(Showroom s,
+          {required DateTime validUntil, required bool disabled, required String lastToken}) =>
+      Showroom(
+        id: s.id,
+        name: s.name,
+        owner: s.owner,
+        phone: s.phone,
+        city: s.city,
+        notes: s.notes,
+        devices: s.devices,
+        plan: s.plan,
+        branches: s.branches,
+        features: s.features,
+        licenseId: s.licenseId,
+        validUntil: validUntil,
+        disabled: disabled,
+        lastToken: lastToken,
+        createdAt: s.createdAt,
+        updatedAt: _clock().toUtc(),
+      );
+}
+
+/// `0300-1234567` / `+92 300 1234567` → `923001234567`; null when empty.
+String? whatsAppNumber(String phone) {
+  final digits = phone.replaceAll(RegExp(r'\D'), '');
+  if (digits.isEmpty) return null;
+  if (digits.startsWith('0') && digits.length == 11) return '92${digits.substring(1)}';
+  return digits;
+}
+
+String renewalMessage(Showroom s) {
+  final greeting = s.owner.isEmpty ? 'Assalam o Alaikum' : 'Assalam o Alaikum ${s.owner}';
+  return '$greeting,\n\n'
+      'Aap ka Showroom Pulse license ${formatDisplayDate(s.validUntil)} tak renew ho gaya hai.\n'
+      'Agar PC internet par hai to license khud update ho jayega (Settings → License → Check online now).\n'
+      'Internet na ho to Settings → License → "Enter code or import file" mein ye code paste karein:\n\n'
+      '${s.lastToken}';
+}
+
+/// Opens WhatsApp with the renewal message, or null when there is no phone.
+Uri? whatsAppUrl(Showroom s) {
+  final number = whatsAppNumber(s.phone);
+  if (number == null) return null;
+  return Uri.https('wa.me', '/$number', {'text': renewalMessage(s)});
+}
+// Authored by: Moazzam Samoo
