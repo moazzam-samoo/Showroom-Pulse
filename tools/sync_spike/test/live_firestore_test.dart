@@ -79,6 +79,17 @@ void main() {
     print('conflict retries: ${store.conflictRetries}');
   }, skip: !enabled, timeout: const Timeout(Duration(minutes: 2)));
 
+  test('R1 publish: seqs after the last one, stale changeSeq refused', () async {
+    const w = 'ws-publish';
+    expect(await store.changeSeq(w), 0);
+    expect(await store.publish(w, [rec('bike', 'p1'), rec('bike', 'p2')], afterSeq: 0), 2);
+    await expectLater(store.publish(w, [rec('bike', 'p3')], afterSeq: 0),
+        throwsA(isA<SeqConflictException>().having((e) => e.actual, 'actual', 2)));
+    expect(await store.publish(w, [rec('bike', 'p1')], afterSeq: 2), 3);
+    expect((await store.changesAfter(w, 0)).map((r) => (r.key, r.seq)), [('bike_p2', 2), ('bike_p1', 3)]);
+    expect(await store.changeSeq(w), 3);
+  }, skip: !enabled);
+
   test('two devices: a payment from PC-A reaches PC-B once', () async {
     const w = 'ws-flow';
     final outbox = MemoryOutbox();

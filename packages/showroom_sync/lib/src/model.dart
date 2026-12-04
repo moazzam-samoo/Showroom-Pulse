@@ -101,4 +101,13 @@ class SyncNetworkException implements Exception {
   @override
   String toString() => 'SyncNetworkException: $message';
 }
+/// The workspace changed since the writer last looked: someone else
+/// published, or the writer's own earlier publish went through without a
+/// reply. [actual] is the workspace `changeSeq` now.
+class SeqConflictException implements Exception {
+  const SeqConflictException(this.actual);
+  final int actual;
+  @override
+  String toString() => 'SeqConflictException: workspace is at $actual';
+}
 // Authored by: Moazzam Samoo

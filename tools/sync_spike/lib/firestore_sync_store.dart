@@ -308,6 +308,74 @@ class FirestoreSyncStore implements SyncStore {
     writes++;
   }
 
+  // ---- R1: direct publish by the only writer ----
+
+  @override
+  Future<int> changeSeq(String workspace) async {
+    final r = await _call(() => _client.get(_url(docName(workspace, ''))), 'read workspace');
+    reads++;
+    if (r.statusCode == 404) return 0;
+    if (r.statusCode != 200) _fail(r, 'read workspace');
+    final f = FirestoreCodec.decodeFields((jsonDecode(r.body) as Map)['fields'] as Map<String, dynamic>?);
+    return f['changeSeq'] as int? ?? 0;
+  }
+
+  @override
+  Future<int> publish(String workspace, List<SyncRecord> records, {required int afterSeq}) async {
+    touched.add(workspace);
+    final wsName = docName(workspace, '');
+    final begin = await _post(_db, ':beginTransaction', {}, 'begin transaction');
+    if (begin.statusCode != 200) _fail(begin, 'begin transaction');
+    final txn = (jsonDecode(begin.body) as Map)['transaction'] as String;
+    final got = await _post(_db, ':batchGet', {
+      'documents': [wsName],
+      'transaction': txn,
+    }, 'read for publish');
+    if (got.statusCode != 200) _fail(got, 'read for publish');
+    reads++;
+    final doc = ((jsonDecode(got.body) as List).single as Map)['found'] as Map<String, dynamic>?;
+    final current =
+        FirestoreCodec.decodeFields(doc?['fields'] as Map<String, dynamic>?)['changeSeq'] as int? ?? 0;
+    if (current != afterSeq || records.isEmpty) {
+      await _rollback(txn);
+      if (current != afterSeq) throw SeqConflictException(current);
+      return afterSeq;
+    }
+    var seq = afterSeq;
+    final w = <Map<String, Object?>>[
+      for (final rec in records)
+        {
+          'update': {
+            'name': docName(workspace, 'records/${rec.key}'),
+            'fields': FirestoreCodec.encodeFields({
+              'type': rec.type,
+              'uid': rec.uid,
+              'branchId': rec.branchId,
+              'seq': ++seq,
+              'deleted': rec.deleted,
+              'data': rec.data,
+            }),
+          },
+        },
+      {
+        'update': {'name': wsName, 'fields': FirestoreCodec.encodeFields({'changeSeq': seq})},
+        'updateMask': {
+          'fieldPaths': ['changeSeq'],
+        },
+      },
+    ];
+    final commit = await _post(_db, ':commit', {'writes': w, 'transaction': txn}, 'publish');
+    if (commit.statusCode == 200) {
+      writes += w.length;
+      return seq;
+    }
+    if (_errorStatus(commit) == 'ABORTED') {
+      conflictRetries++;
+      throw SeqConflictException(await changeSeq(workspace));
+    }
+    _fail(commit, 'publish');
+  }
+
   // ---- pull ----
 
   /// `seq > n orderBy seq` uses the automatic single-field index. Filtering

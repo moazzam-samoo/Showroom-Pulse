@@ -26,5 +26,16 @@ abstract interface class SyncStore {
   /// [branches], only records of those branches.
   Future<List<SyncRecord>> changesAfter(String workspace, int seq,
       {int limit = 500, Set<String>? branches});
+
+  /// The workspace `changeSeq` (0 for a new workspace).
+  Future<int> changeSeq(String workspace);
+
+  /// R1: the branch PC is the only writer and publishes its records
+  /// directly. In one transaction: checks the workspace `changeSeq` is
+  /// still [afterSeq] (else [SeqConflictException], nothing written), gives
+  /// the records `afterSeq + 1 ...`, writes them and the new `changeSeq`.
+  /// Returns the new `changeSeq`. A lost reply shows up on the retry as a
+  /// conflict, and the caller re-checks what the cloud holds.
+  Future<int> publish(String workspace, List<SyncRecord> records, {required int afterSeq});
 }
 // Authored by: Moazzam Samoo

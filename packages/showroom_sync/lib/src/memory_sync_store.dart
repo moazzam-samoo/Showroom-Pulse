@@ -139,5 +139,28 @@ class MemorySyncStore implements SyncStore {
       ..sort((a, b) => a.seq.compareTo(b.seq));
     return list.take(limit).map((r) => r.withSeq(r.seq)).toList();
   }
+
+  @override
+  Future<int> changeSeq(String workspace) async {
+    _enter();
+    return _ws(workspace).changeSeq;
+  }
+
+  @override
+  Future<int> publish(String workspace, List<SyncRecord> records, {required int afterSeq}) async {
+    _enter();
+    final ws = _ws(workspace);
+    if (ws.changeSeq != afterSeq) throw SeqConflictException(ws.changeSeq);
+    if (records.isEmpty) return afterSeq;
+    var seq = afterSeq;
+    for (final r in records) {
+      seq++;
+      ws.records[r.key] = r.withSeq(seq);
+    }
+    ws.changeSeq = seq;
+    ws.version++;
+    _reply();
+    return seq;
+  }
 }
 // Authored by: Moazzam Samoo
