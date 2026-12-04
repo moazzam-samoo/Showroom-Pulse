@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:license_admin/license_admin.dart';
+import 'package:license_admin/plan_repository.dart';
 import 'package:license_admin/showroom_repository.dart';
 import 'package:showroom_license/showroom_license.dart';
 
@@ -12,10 +13,20 @@ enum ShowroomFilter { all, renewalDue, expired, active, disabled }
 
 /// State and actions of the License Manager.
 class ManagerController extends ChangeNotifier {
-  ManagerController({ShowroomRepository? repository, this.publicKey = ''})
-    : _repo = repository;
+  ManagerController({
+    ShowroomRepository? repository,
+    PlanRepository? planRepository,
+    this.publicKey = '',
+  }) : _repo = repository,
+       _plans = planRepository;
 
   ShowroomRepository? _repo;
+  PlanRepository? _plans;
+
+  /// 0: Showrooms, 1: Plans.
+  int tab = 0;
+  List<CloudPlan> plans = [];
+  BillingConfig billing = const BillingConfig();
   http.Client? _client;
   String publicKey;
   String projectId = '';
@@ -84,6 +95,7 @@ class ManagerController extends ChangeNotifier {
       _client = fs.client;
       projectId = fs.projectId;
       _repo = ShowroomRepository(fs.store, privateKey: privateKey);
+      _plans = PlanRepository(fs.store);
       final plain = http.Client();
       try {
         rulesOk = await clientCanReadLicenses(
@@ -105,6 +117,10 @@ class ManagerController extends ChangeNotifier {
   Future<void> _reload() async {
     showrooms = await repo.list();
     legacy = await repo.legacyDevices();
+    if (_plans != null) {
+      plans = await _plans!.list();
+      billing = await _plans!.config();
+    }
     if (selectedId != null && selected == null) selectedId = null;
     history = selectedId == null ? [] : await repo.history(selectedId!);
   }
@@ -117,6 +133,41 @@ class ManagerController extends ChangeNotifier {
   void setSearch(String v) {
     search = v;
     notifyListeners();
+  }
+
+  void setTab(int t) {
+    tab = t;
+    notifyListeners();
+  }
+
+  Future<CloudPlan> addPlan(PlanInput input) =>
+      _planChange(() => _plans!.add(input));
+
+  Future<CloudPlan> updatePlan(String id, PlanInput input) =>
+      _planChange(() => _plans!.update(id, input));
+
+  Future<CloudPlan> setPlanActive(String id, bool active) =>
+      _planChange(() => _plans!.setActive(id, active));
+
+  Future<void> movePlan(String id, int delta) =>
+      _planChange(() => _plans!.move(id, delta));
+
+  Future<BillingConfig> saveBilling(BillingConfig c) =>
+      _planChange(() => _plans!.saveConfig(c));
+
+  /// Runs a plan change and re-reads plans and settings; errors go to the caller.
+  Future<T> _planChange<T>(Future<T> Function() action) async {
+    busy = true;
+    notifyListeners();
+    try {
+      final r = await action();
+      plans = await _plans!.list();
+      billing = await _plans!.config();
+      return r;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
   }
 
   void setFilter(ShowroomFilter f) {

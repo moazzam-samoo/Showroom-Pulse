@@ -171,7 +171,19 @@ The security rules give clients no write to any of these. The service account us
 
 **One trial only:** one trial per PC (`pcId`, the same id as the license) and per email.
 
-Still open: the path for existing Lifetime customers (discount or not), and the first prices to enter in the panel.
+**Lifetime customers get a discount** (owner decision, 2026-12-05). `billing/config.lifetimeDiscountPercent` (default 20%, changed in the panel) is taken off every plan price for a PC that holds a Lifetime (offline) license; the wizard shows both prices. Their Lifetime license keeps working offline if Cloud later expires.
+
+**Built 2026-12-05:** `PlanRepository` (`tools/license_admin/lib/plan_repository.dart`: add, edit, hide/show, reorder, trial settings, `billing_log`) and the License Manager **Plans** tab (`plans_panel.dart`). Still to build: the workspace list with Mark paid, the cleanup of unpaid trials, and the wizard reading the plans.
+
+Rules to add when the app starts reading them (the owner publishes them):
+
+```
+match /plans/{id}        { allow read: if request.auth != null; allow write: if false; }
+match /billing/config    { allow read: if request.auth != null; allow write: if false; }
+match /billing_log/{id}  { allow read, write: if false; }
+```
+
+Still open: the first prices (entered in the panel; nothing waits on them).
 
 ## 5. Target domain model and business rules
 
@@ -378,8 +390,8 @@ Each phase lists its scope, tasks, tests and exit criteria. Work inside a phase 
 | 1 | Sync design proven on Firestore (spike S3), Firebase Auth on Windows | ✅ |
 | 2 | R0.2: `uid` + `branchId` on every synced record, repair of old data, backups | ✅ |
 | 3 | Publisher core on the PC (`CloudRecords`, `Publisher`, `SyncStore.publish`) | ✅ |
-| 4 | Owner decisions: plans and prices in Firebase, edited in the admin panel; 15-day trial, delete 5 days after an unpaid trial (§4.6) ✅. Path for Lifetime customers, first prices | 🟡 Lifetime path open |
-| 4b | License Manager "Plans" tab, workspace billing list, automatic cleanup of unpaid trials (§4.6) | ⬜ |
+| 4 | Owner decisions: plans and prices in Firebase, edited in the admin panel; 15-day trial, delete 5 days after an unpaid trial (§4.6) ✅. Lifetime customers get a discount (default 20%, set in the panel) ✅ | ✅ |
+| 4b | License Manager "Plans" tab ✅ (2026-12-05); workspace billing list, automatic cleanup of unpaid trials (§4.6) ⬜ | 🟡 |
 | 5 | Firestore adapter in the app (Firebase Auth sign-in, publish on change and reconnect), sync status | ⬜ |
 | 6 | License Manager: workspace, owner login and claims after payment | ⬜ (`AuthAdmin` ready) |
 | 7 | Go Online wizard (account, plan, payment, first upload with totals check) | ⬜ |

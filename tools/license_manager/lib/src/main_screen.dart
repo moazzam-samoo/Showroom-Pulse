@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'config.dart';
 import 'format.dart';
 import 'manager_controller.dart';
+import 'plans_panel.dart';
 import 'renew_dialog.dart';
 import 'setup_screen.dart';
 import 'showroom_form.dart';
@@ -50,71 +51,126 @@ class MainScreen extends StatelessWidget {
             icon: const Icon(Icons.settings_outlined),
           ),
           const SizedBox(width: 8),
-          FilledButton.icon(
-            key: const Key('newShowroom'),
-            onPressed: () async {
-              final s = await showShowroomForm(context, c);
-              if (s != null && context.mounted) {
-                _toast(context, '${s.name} created and published.');
-              }
-            },
-            icon: const Icon(Icons.add),
-            label: const Text('New showroom'),
-          ),
+          if (c.tab == 0)
+            FilledButton.icon(
+              key: const Key('newShowroom'),
+              onPressed: () async {
+                final s = await showShowroomForm(context, c);
+                if (s != null && context.mounted) {
+                  _toast(context, '${s.name} created and published.');
+                }
+              },
+              icon: const Icon(Icons.add),
+              label: const Text('New showroom'),
+            ),
           const SizedBox(width: 16),
         ],
-      ),
-      body: Column(
-        children: [
-          if (c.rulesOk == false) _RulesBanner(controller: c),
-          if (c.error != null)
-            MaterialBanner(
-              content: Text(c.error!),
-              actions: [
-                TextButton(onPressed: c.refresh, child: const Text('Retry')),
-              ],
-            ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              children: [
-                _Count('total', 'Total', c.showrooms.length, Colors.blueGrey),
-                for (final st in [
-                  ShowroomStatus.active,
-                  ShowroomStatus.expiringSoon,
-                  ShowroomStatus.grace,
-                  ShowroomStatus.readOnly,
-                  ShowroomStatus.disabled,
-                ])
-                  _Count(
-                    st.name,
-                    statusLabel(st),
-                    counts[st] ?? 0,
-                    statusColor(st),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(44),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: SegmentedButton<int>(
+                segments: const [
+                  ButtonSegment(
+                    value: 0,
+                    label: Text('Showrooms', key: Key('tab-showrooms')),
+                    icon: Icon(Icons.store_outlined),
                   ),
-              ],
+                  ButtonSegment(
+                    value: 1,
+                    label: Text('Plans', key: Key('tab-plans')),
+                    icon: Icon(Icons.sell_outlined),
+                  ),
+                ],
+                selected: {c.tab},
+                onSelectionChanged: (v) => c.setTab(v.first),
+              ),
             ),
           ),
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        ),
+      ),
+      body: c.tab == 1
+          ? Column(
               children: [
-                SizedBox(width: 480, child: _ListPanel(controller: c)),
-                const VerticalDivider(width: 1),
+                if (c.error != null)
+                  MaterialBanner(
+                    content: Text(c.error!),
+                    actions: [
+                      TextButton(
+                        onPressed: c.refresh,
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                Expanded(child: PlansPanel(controller: c)),
+              ],
+            )
+          : Column(
+              children: [
+                if (c.rulesOk == false) _RulesBanner(controller: c),
+                if (c.error != null)
+                  MaterialBanner(
+                    content: Text(c.error!),
+                    actions: [
+                      TextButton(
+                        onPressed: c.refresh,
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      _Count(
+                        'total',
+                        'Total',
+                        c.showrooms.length,
+                        Colors.blueGrey,
+                      ),
+                      for (final st in [
+                        ShowroomStatus.active,
+                        ShowroomStatus.expiringSoon,
+                        ShowroomStatus.grace,
+                        ShowroomStatus.readOnly,
+                        ShowroomStatus.disabled,
+                      ])
+                        _Count(
+                          st.name,
+                          statusLabel(st),
+                          counts[st] ?? 0,
+                          statusColor(st),
+                        ),
+                    ],
+                  ),
+                ),
                 Expanded(
-                  child: c.selected == null
-                      ? const Center(
-                          child: Text('Select a showroom, or add a new one.'),
-                        )
-                      : _DetailPanel(controller: c, showroom: c.selected!),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(width: 480, child: _ListPanel(controller: c)),
+                      const VerticalDivider(width: 1),
+                      Expanded(
+                        child: c.selected == null
+                            ? const Center(
+                                child: Text(
+                                  'Select a showroom, or add a new one.',
+                                ),
+                              )
+                            : _DetailPanel(
+                                controller: c,
+                                showroom: c.selected!,
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
-          ),
-        ],
-      ),
     );
   }
 }
