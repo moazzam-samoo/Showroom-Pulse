@@ -170,6 +170,9 @@ class ShowroomRepository {
   final String privateKey;
   final DateTime Function() _clock;
 
+  /// Today's date (UTC midnight) by the repository's clock.
+  DateTime get today => _today;
+
   DateTime get _today {
     final n = _clock();
     return DateTime.utc(n.year, n.month, n.day);

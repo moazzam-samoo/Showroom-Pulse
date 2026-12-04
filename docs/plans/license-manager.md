@@ -36,11 +36,12 @@ match /licenses/{deviceId} {
 
 ## Screens
 
+- **New showroom:** contact, PCs, plan, branches, features, and the period (15-day trial, 1 month, 6 months, 1 to 5 years, or a chosen end date) with a preview of the end date.
 - **Top:** counts: Total, Active, Renewal due (15 days or less), Grace, Read-only, Disabled. Buttons: New showroom, Refresh, Settings.
 - **Left:** search (name, owner, phone, city, PC id) and filters (All, Renewal due, Expired, Active, Disabled). The list shows the most urgent first: status dot, end date and "N days left". Below it are the **Old PCs** from `allowed_devices`, each with a **Move** button that opens a new showroom form with that PC filled in.
 - **Right (detail):**
   - name and status;
-  - **Renew** (+1 month / +6 months / +1 year / pick a date, payment and note, with a preview of the new end date);
+  - **Renew** (1 month, 6 months, 1 to 5 years, or pick any end date; payment and note; a preview of the new end date);
   - **Edit** (PCs, plan, branches, features, contact);
   - **Copy code**, **Send on WhatsApp** (a ready Roman Urdu message with the code), **Save .lic file**, **Disable**, **Delete** (you must type the showroom name first);
   - the details and the full history with payments.
@@ -62,7 +63,7 @@ match /licenses/{deviceId} {
 
 - Tests:
   - `tools/license_admin`: 42 (`dart test`): the REST client against a mock HTTP server, the repository (create, renewal dates, edits, disable, delete, old PCs and their retirement, WhatsApp);
-  - `tools/license_manager`: 10 widget tests (counts and urgency order, search, filter, create, duplicate PC, renew preview, copy code, disable, move old PC, edit, delete).
+  - `tools/license_manager`: 13 widget tests (counts and urgency order, search, filter, create, duplicate PC, renew preview, copy code, disable, move old PC, edit, delete, 2–5 year and custom-date periods).
 - Against the real Firebase project on 2026-12-04, run with `dart run bin/license_admin.dart doctor --write-test`:
   - connection OK, 4 old PCs in `allowed_devices`;
   - set, get, add, list and delete worked on a scratch collection (`license_manager_selftest`, removed afterwards);

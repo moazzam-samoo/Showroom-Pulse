@@ -4,6 +4,7 @@ import 'package:license_admin/showroom_repository.dart';
 import 'package:showroom_license/showroom_license.dart';
 
 import 'manager_controller.dart';
+import 'period_picker.dart';
 
 /// New or edit showroom. [existing] null means new; [prefillDevices] is used
 /// when moving an old PC into a showroom.
@@ -163,30 +164,16 @@ class _ShowroomFormState extends State<ShowroomForm> {
               _field('f-notes', 'Notes', notes, lines: 2),
               if (isNew) ...[
                 const Divider(),
-                Row(children: [
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: DropdownButtonFormField<String>(
-                        key: const Key('f-period'),
-                        initialValue: period,
-                        decoration: const InputDecoration(
-                            labelText: 'License period', border: OutlineInputBorder()),
-                        items: const [
-                          DropdownMenuItem(value: '+15d', child: Text('15 days (trial)')),
-                          DropdownMenuItem(value: '+1m', child: Text('1 month')),
-                          DropdownMenuItem(value: '+6m', child: Text('6 months')),
-                          DropdownMenuItem(value: '+12m', child: Text('1 year')),
-                        ],
-                        onChanged: (v) => setState(() => period = v ?? period),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                      child: _field('f-amount', 'Payment received (Rs)', amount,
-                          type: TextInputType.number, fmt: digits)),
-                ]),
+                PeriodPicker(
+                  period: period,
+                  base: widget.controller.repo.today,
+                  today: widget.controller.repo.today,
+                  trial: true,
+                  onChanged: (v) => setState(() => period = v),
+                ),
+                const SizedBox(height: 12),
+                _field('f-amount', 'Payment received (Rs)', amount,
+                    type: TextInputType.number, fmt: digits),
                 _field('f-note', 'Payment note', note, hint: 'Cash, JazzCash, bank ...'),
               ],
               if (error != null)

@@ -100,6 +100,71 @@ void main() {
     expect(find.textContaining('Rs 15,000'), findsOneWidget, reason: 'history shows the payment');
   });
 
+  Future<void> pickDate(WidgetTester tester, String mmddyyyy) async {
+    await tester.tap(find.descendant(
+        of: find.byType(DatePickerDialog), matching: find.byIcon(Icons.edit_outlined)));
+    await tester.pumpAndSettle();
+    final field = find.descendant(of: find.byType(DatePickerDialog), matching: find.byType(TextField));
+    await tester.enterText(field, mmddyyyy);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a new showroom can run for 3 years', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.byKey(const Key('newShowroom')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('f-name')), 'Long Motors');
+    await tester.enterText(find.byKey(const Key('f-devices')), 'PC-L');
+    for (final k in ['p-24m', 'p-36m', 'p-48m', 'p-60m']) {
+      expect(find.byKey(Key(k)), findsOneWidget, reason: k);
+    }
+    await tester.tap(find.byKey(const Key('p-36m')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byKey(const Key('p-preview')), matching: find.textContaining('04 Dec 2029')),
+        findsOneWidget);
+    await tapAndWait(tester, find.byKey(const Key('f-save')));
+    final token = store.docs['licenses/PC-L']!['token'] as String;
+    expect(LicenseToken.verify(token, keys.publicKey).validUntil, DateTime.utc(2029, 12, 4));
+  });
+
+  testWidgets('a new showroom can end on a chosen date', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.byKey(const Key('newShowroom')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('f-name')), 'Date Motors');
+    await tester.enterText(find.byKey(const Key('f-devices')), 'PC-D');
+    await tester.tap(find.byKey(const Key('p-custom')));
+    await tester.pumpAndSettle();
+    await pickDate(tester, '03/15/2027');
+    expect(find.descendant(of: find.byKey(const Key('p-preview')), matching: find.textContaining('15 Mar 2027')),
+        findsOneWidget);
+    await tapAndWait(tester, find.byKey(const Key('f-save')));
+    final token = store.docs['licenses/PC-D']!['token'] as String;
+    expect(LicenseToken.verify(token, keys.publicKey).validUntil, DateTime.utc(2027, 3, 15));
+  });
+
+  testWidgets('renew offers 2 to 5 years and a chosen date', (tester) async {
+    await tester.runAsync(() => repo.create(input('Far Motors', 'PC-A'), period: '+1m'));
+    await pumpApp(tester);
+    await tester.tap(find.text('Far Motors').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('renew')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('p-60m')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byKey(const Key('p-preview')), matching: find.textContaining('04 Jan 2032')),
+        findsOneWidget, reason: '5 years after the current end date');
+    await tester.tap(find.byKey(const Key('p-custom')));
+    await tester.pumpAndSettle();
+    await pickDate(tester, '06/30/2028');
+    expect(find.descendant(of: find.byKey(const Key('p-preview')), matching: find.textContaining('30 Jun 2028')),
+        findsOneWidget);
+    await tapAndWait(tester, find.byKey(const Key('r-confirm')));
+    final token = store.docs['licenses/PC-A']!['token'] as String;
+    expect(LicenseToken.verify(token, keys.publicKey).validUntil, DateTime.utc(2028, 6, 30));
+  });
+
   testWidgets('a PC already used by another showroom is refused in the form',
       (tester) async {
     await tester.runAsync(() => repo.create(input('Far Motors', 'PC-A'), period: '+12m'));
@@ -123,7 +188,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('p-12m')));
     await tester.pumpAndSettle();
-    expect(find.descendant(of: find.byKey(const Key('r-preview')), matching: find.textContaining('04 Jan 2028')),
+    expect(find.descendant(of: find.byKey(const Key('p-preview')), matching: find.textContaining('04 Jan 2028')),
         findsOneWidget);
     await tester.enterText(find.byKey(const Key('r-amount')), '12000');
     await tester.enterText(find.byKey(const Key('r-note')), 'JazzCash');

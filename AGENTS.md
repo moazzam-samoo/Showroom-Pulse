@@ -261,7 +261,7 @@ flutter test test/features/<x>    # one feature
 cd packages/showroom_domain && dart test   # domain package (~48 tests, not run by flutter test)
 cd packages/showroom_license && dart test  # license format and policy (~16)
 cd tools/license_admin && dart test        # license admin tool and repository (~42)
-cd tools/license_manager && flutter test   # License Manager UI (~10)
+cd tools/license_manager && flutter test   # License Manager UI (~13)
 ```
 
 - `test/helpers/test_env.dart` → `TestEnv.create()` gives each test a temp root folder, a **real Isar DB** (it loads `libisar.dll` from the `isar_community_flutter_libs` package), `FileService` and `IsarService` registered in GetX, and mocked SharedPreferences. Fixtures: `addBike`, `addCustomer`, `addContract`. Always `tearDown(() => env.dispose())`.
