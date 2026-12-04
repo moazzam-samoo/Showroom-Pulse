@@ -94,6 +94,8 @@ R1 replaces the command with a button in the web admin panel, and R4 adds in-app
 
 ## Manual check (owner)
 
+Run on 2026-12-04: all checks passed, see [MANUAL_TEST_2026-12-04_LICENSE.md](../audit/MANUAL_TEST_2026-12-04_LICENSE.md).
+
 Four test licenses for this PC (`E5B8A756-64CE-40C9-9846-745D225D9E8C`) are in `%USERPROFILE%\.showroom_pulse\test-licenses\`: `1_active` (+12 months), `2_expiring` (14 Dec 2026), `3_grace` (29 Nov 2026), `4_readonly` (14 Nov 2026). Run the app (`flutter run -d windows`) on this branch, then:
 
 | # | Do | Expect |
