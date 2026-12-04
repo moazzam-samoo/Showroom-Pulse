@@ -1,0 +1,13 @@
+name: showroom_sync
+description: Pure-Dart sync of Showroom Pulse (outbox, push, branch authority, pull) over a store interface; Firestore and in-memory stores. Shared by the Windows app and the mobile app.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+
+# No runtime dependencies on purpose: no Flutter, GetX, Isar or Firebase
+# plugins. See test/purity_test.dart.
+
+dev_dependencies:
+  test: ^1.25.0

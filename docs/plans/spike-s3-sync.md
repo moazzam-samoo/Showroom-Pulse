@@ -67,10 +67,21 @@ workspaces/{wid}/records/{type}_{uid}    one document per synced record (bike, c
 | # | Who | What | Status |
 |---|---|---|---|
 | 1 | Design | D1 decided (Firestore); data layout and flow (this document) | done |
-| 2 | Code | Pure-Dart sync client in `packages/showroom_sync`: outbox, push (create-only), apply-and-publish with `changeSeq`, pull; tests first on an in-memory store | pending |
-| 3 | Code | Two-device tests: retry, lost reply, offline queue, concurrent pushes | pending |
+| 2 | Code | Pure-Dart sync client in `packages/showroom_sync`: outbox, push (create-only), apply-and-publish with `changeSeq`, pull; tests first on an in-memory store | done: `SyncStore` interface, `MemorySyncStore` (Firestore-like optimistic transactions, failure injection), `SyncClient` (push/pull), `BranchAuthority` |
+| 3 | Code | Two-device tests: retry, lost reply, offline queue, concurrent pushes | done: 25 tests (`cd packages/showroom_sync && dart test`), Q1–Q4 pass on the in-memory store |
 | 4 | Code | Live run on real Firestore in a scratch area `sync_spike/`, with the service account; removed afterwards. Speed numbers | pending |
 | 5 | Report | Results, cost estimate, auth and security-rules proposal | pending |
 | 6 | Owner (later) | Publish the new security rules when sync goes into the app | later |
 
 The Windows app and its data do not change during the spike.
+
+## Results so far (in-memory store)
+
+| # | Result |
+|---|---|
+| Q1 | A payment pushed by PC-A, applied by the branch authority and pulled by PC-B arrives once; a second pull brings nothing |
+| Q2 | Lost reply on push: the retry gets "already exists" and marks the command sent; one command in the store. Lost reply or failure while applying: the authority remembers its decision per command uid, so the balance is counted once and the same records are published |
+| Q3 | Offline push stops at the first failure and keeps the order; queued commands go out and are applied when the network returns. A pull cut off mid-way resumes after the last full page |
+| Q4 | 20 concurrent applies (40 records) get seqs 1–40 with no gap or duplicate; transactions really overlapped and retried |
+
+Found while writing the tests: the authority must remember its decision for a command **before** publishing it, or a failure between the local change and the publish would count a payment twice. In the app this is the local `Command` row written in the same Isar transaction as the change.

@@ -83,6 +83,7 @@ pubspec.yaml, analysis_options.yaml, firebase.json
 lib/                            app code (below)
 packages/showroom_domain/       pure-Dart business rules shared with mobile/server (installments, schedule, pools, tax)
 packages/showroom_license/      signed license format, verification and expiry policy
+packages/showroom_sync/         pure-Dart sync: outbox, push, branch authority, pull over a SyncStore (Firestore / memory); spike S3
 tools/license_admin/            developer CLI + shared logic: keygen, issue, publish, doctor; Firestore REST, ShowroomRepository (never shipped)
 tools/license_manager/          developer Windows app to list, create, renew, edit, disable client licenses (never shipped)
 test/                           core/, features/<feature>/, widgets/, helpers/
@@ -260,6 +261,7 @@ flutter test test/core            # services, utils, PDFs
 flutter test test/features/<x>    # one feature
 cd packages/showroom_domain && dart test   # domain package (~48 tests, not run by flutter test)
 cd packages/showroom_license && dart test  # license format and policy (~20)
+cd packages/showroom_sync && dart test     # sync client, authority, in-memory store (~25)
 cd tools/license_admin && dart test        # license admin tool and repository (~46)
 cd tools/license_manager && flutter test   # License Manager UI (~13)
 ```
