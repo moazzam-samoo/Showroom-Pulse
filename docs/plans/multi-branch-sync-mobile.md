@@ -89,6 +89,8 @@ Three architecture choices shape everything else:
 ### 4.3 Subscription lifecycle
 | State | Behaviour |
 |---|---|
+| Trial (default 15 days, §4.6) | Everything works: online sync and the mobile app |
+| Trial ended, not paid (5 days, §4.6) | Sync stops, phones show the last data read-only, the PC keeps working offline. After 5 days without payment the cloud copy is deleted automatically; the PC data is never touched |
 | Active | Everything works |
 | Grace (14 days after expiry) | Everything works, with a banner on all devices |
 | Expired | Primary PCs keep posting **locally** for their own branch, so the showroom never stops. Sync, phone posting, transfers and the combined dashboard stop. Phones are read-only on cached data. Export always works |
@@ -121,6 +123,55 @@ Three architecture choices shape everything else:
 | CNIC and witness documents | ✅ | Own branch | Own sales | Assigned customers | — |
 
 Permissions are enforced **on the server for every command and query**. The UI only hides what a role can never use.
+
+### 4.6 Plans, prices and trial (owner decision, 2026-12-05)
+
+**Plans and prices live in Firebase, and the owner edits them in the admin panel.** No price is written in the app code. The admin panel is the **License Manager** (`tools/license_manager`, the developer's own Windows app; it writes with the service account). A web admin console can replace it later.
+
+| Firestore | Fields | Who writes | Who reads |
+|---|---|---|---|
+| `billing/config` | `trialDays` (default **15**, the owner can set 30), `deleteAfterDays` (default **5**), `currency` (`PKR`) | License Manager only | Windows app (signed in) |
+| `plans/{planId}` | `name` (e.g. "Monthly"), `days` (30, 180, 365, or any number), `pricePkr`, `phones` (owner phones included), `active` (hidden when false), `order` (position in the list), `updatedAt` | License Manager only | Windows app (signed in) |
+| `workspaces/{wid}` (billing fields) | `status` (`trial`, `active`, `unpaid`), `trialEndsAt`, `paidUntil`, `planId` + `planName` + `pricePaidPkr` (a copy taken at payment, so a later price change never alters a paid period), `deleteAt`, `paymentPending` | License Manager only | Windows app and phone of that workspace |
+| `trials/{pcId}` and `trials/email_{hash}` | `usedAt`, `workspace` | License Manager / wizard at trial start | Wizard (refuses a second trial on the same PC or email) |
+
+The security rules give clients no write to any of these. The service account used by the License Manager bypasses the rules.
+
+**Admin panel (License Manager), new "Plans" tab:**
+- List of plans with name, duration in days, price, phones, active.
+- **Add plan**, **Edit** (name, days, price, phones), **Hide/Show** (a hidden plan is not offered; nothing is deleted, old payments keep their copy).
+- Trial settings: trial days (15 by default) and grace days before delete (5 by default).
+- A "Workspaces" list: showroom, status, trial end / paid until, days left, **Mark paid** (chooses the plan, sets `paidUntil`, clears `deleteAt`), and **Delete now**.
+
+**Windows app (Go Online wizard, step "Plan"):** reads `plans` where `active == true`, sorted by `order`. Offline, it says "Connect to the internet to see plans". The first step is always the free trial; a plan is chosen when paying.
+
+**Trial flow:**
+
+| Day | What happens |
+|---|---|
+| 0 | Owner goes online. `status = trial`, `trialEndsAt = today + trialDays`. Data uploads; the phone app works |
+| Last 3 days of trial | Banner on PC and phone: "Trial ends in N days". The phone says "Renew from your showroom's Windows app" (no prices on the phone, §4.2) |
+| trialDays (15) | `status = unpaid`, `deleteAt = trialEndsAt + deleteAfterDays`. Sync stops. Phone shows the last data read-only. **The PC keeps working offline with all its data** |
+| 15 to 20 | PC banner: "Pay within N days, or the online copy is deleted. Your data on this PC stays safe" |
+| Payment receipt sent | `paymentPending = true`: the workspace is **never deleted while a payment waits** for verification |
+| Paid (Mark paid) | `status = active`, `paidUntil` set. The PC publishes what changed meanwhile |
+| 20 (deleteAt) without payment | Automatic delete of the workspace: `records`, `commands`, the workspace doc, the phone logins. The owner's email login is kept (claims removed), so they can buy later |
+| Pays after the delete | A new workspace. The publisher uploads everything again from the PC ("a new workspace gets everything", already tested) |
+
+**How the automatic delete runs.** Without a server:
+- **Now (R1):** the License Manager runs a cleanup whenever it opens and once a day while open. It shows the list ("3 workspaces past their delete date") and deletes them after one confirmation. A workspace with `paymentPending` is skipped.
+- **Later (R4):** a scheduled Cloud Function does the same every night, with no PC needed. It needs the Firebase Blaze plan.
+- A Firestore TTL policy is **not** used: it deletes one document at a time by a date field, so every record would need the field, and a payment would have to rewrite thousands of records.
+
+**Safety rules for the delete (tests first):**
+- It only deletes workspaces with `status = unpaid`, a `deleteAt` in the past, and no pending payment.
+- It never touches `licenses`, `allowed_devices`, `plans`, `billing` or another workspace.
+- It counts what it deleted, checks that nothing is left, and logs it in `billing_log`.
+- The PC app never deletes its local data because the cloud copy was deleted.
+
+**One trial only:** one trial per PC (`pcId`, the same id as the license) and per email.
+
+Still open: the path for existing Lifetime customers (discount or not), and the first prices to enter in the panel.
 
 ## 5. Target domain model and business rules
 
@@ -327,7 +378,8 @@ Each phase lists its scope, tasks, tests and exit criteria. Work inside a phase 
 | 1 | Sync design proven on Firestore (spike S3), Firebase Auth on Windows | ✅ |
 | 2 | R0.2: `uid` + `branchId` on every synced record, repair of old data, backups | ✅ |
 | 3 | Publisher core on the PC (`CloudRecords`, `Publisher`, `SyncStore.publish`) | ✅ |
-| 4 | Owner decisions: Cloud plans and prices; path for Lifetime customers | ⬜ waiting for the owner |
+| 4 | Owner decisions: plans and prices in Firebase, edited in the admin panel; 15-day trial, delete 5 days after an unpaid trial (§4.6) ✅. Path for Lifetime customers, first prices | 🟡 Lifetime path open |
+| 4b | License Manager "Plans" tab, workspace billing list, automatic cleanup of unpaid trials (§4.6) | ⬜ |
 | 5 | Firestore adapter in the app (Firebase Auth sign-in, publish on change and reconnect), sync status | ⬜ |
 | 6 | License Manager: workspace, owner login and claims after payment | ⬜ (`AuthAdmin` ready) |
 | 7 | Go Online wizard (account, plan, payment, first upload with totals check) | ⬜ |
