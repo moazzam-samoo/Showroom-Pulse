@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:showroom_license/showroom_license.dart';
 
+import 'device_license.dart';
 import 'license_public_key.dart';
 
 export 'package:showroom_license/showroom_license.dart'
@@ -31,6 +32,10 @@ class SignedLicense {
 
   static const tokenKey = 'license_token';
   static const lastSeenKey = 'license_last_seen_ms';
+
+  /// Set once a signed license has opened the app on this PC. From then on
+  /// the old `allowed_devices` check is never used here again.
+  static const usedKey = 'license_used_device';
 
   /// The latest check; null until the first [load].
   static final current = Rxn<LicenseCheck>();
@@ -70,6 +75,9 @@ class SignedLicense {
   static Future<void> _remember(SharedPreferences prefs, LicenseCheck check) async {
     current.value = check;
     if (!check.allowsUse) return;
+    await prefs.setString(usedKey, deviceId);
+    // The old cached approval must not open the app if the license is removed.
+    await prefs.setString(DeviceLicense.cacheKey, DeviceLicense.cacheToken(deviceId, false));
     final now = clock();
     final seen = _lastSeen(prefs);
     if (seen == null || now.isAfter(seen)) {
@@ -127,6 +135,10 @@ class SignedLicense {
       throw LicenseReadOnlyException(check);
     }
   }
+
+  /// A signed license has been used on this PC before.
+  static Future<bool> usedOnThisPc() async =>
+      (await SharedPreferences.getInstance()).getString(usedKey) != null;
 
   static bool get isReadOnly => current.value?.state == LicenseState.readOnly;
 

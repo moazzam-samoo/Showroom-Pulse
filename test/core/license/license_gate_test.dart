@@ -61,6 +61,49 @@ void main() {
     expect(legacyCalls, 1);
   });
 
+  group('once a signed license was used on this PC', () {
+    Future<GateResult> open() =>
+        LicenseGate.resolve(readDeviceId: () async => 'PC', legacy: legacy);
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues(
+          {SignedLicense.tokenKey: token(DateTime.utc(2026, 6, 1))});
+      expect((await open()).authorized, isTrue, reason: 'read-only opens');
+    });
+
+    test('deleting the license does not fall back to the old check', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(SignedLicense.tokenKey);
+      final r = await open();
+      expect(r.authorized, isFalse);
+      expect(r.needsInternet, isFalse);
+      expect(legacyCalls, 0);
+    });
+
+    test('a damaged license does not fall back to the old check', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(SignedLicense.tokenKey, 'SPL1.broken.x');
+      expect((await open()).authorized, isFalse);
+      expect(legacyCalls, 0);
+    });
+
+    test('the old cached approval is replaced by a refusal', () async {
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(DeviceLicense.cacheKey),
+          DeviceLicense.cacheToken('PC', false));
+    });
+
+    test('online, the license published for this PC comes back', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(SignedLicense.tokenKey);
+      SignedLicense.fetchRemote = (_) async => token(DateTime.utc(2027, 12, 31));
+      final r = await open();
+      expect(r.authorized, isTrue);
+      expect(SignedLicense.isReadOnly, isFalse);
+      expect(legacyCalls, 0);
+    });
+  });
+
   test('an unreadable device id is never authorized', () async {
     final r = await LicenseGate.resolve(
         readDeviceId: () async => DeviceLicense.unknownDeviceId, legacy: legacy);

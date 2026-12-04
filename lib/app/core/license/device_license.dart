@@ -46,7 +46,8 @@ Future<String> getDeviceUuid() async {
 class DeviceLicense {
   DeviceLicense._();
 
-  static const _keyAuthorized = 'device_license_authorized';
+  /// Prefs key of the cached old-style approval.
+  static const cacheKey = 'device_license_authorized';
 
   static const unknownDeviceId = 'UNKNOWN_DEVICE_ID';
 
@@ -121,14 +122,14 @@ class DeviceLicense {
     final deviceId = await getDeviceUuid();
     final prefs = await SharedPreferences.getInstance();
     // Older versions stored a plain bool under the same key; it is ignored.
-    final rawCache = prefs.get(_keyAuthorized);
+    final rawCache = prefs.get(cacheKey);
     final cached = readCache(rawCache is String ? rawCache : null, deviceId);
 
     bool? remote;
     if (deviceId != unknownDeviceId && await _hasInternetConnection()) {
       try {
         remote = await _fetchRemoteAuthorization(deviceId);
-        await prefs.setString(_keyAuthorized, cacheToken(deviceId, remote));
+        await prefs.setString(cacheKey, cacheToken(deviceId, remote));
       } catch (_) {
         remote = null; // fall back to the cache
       }

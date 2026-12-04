@@ -24,6 +24,7 @@ The old licensing has four problems:
 - **Online renewal:** the admin tool publishes the license to Firestore `licenses/<PC id>`. The app reads that document at start and on every 6-hour re-check. A genuine license for this PC there replaces the stored one by itself.
 - **Clock rollback:** the app remembers the latest time it has seen. Setting the PC date back does not undo expiry.
 - **Old installations keep working:** without a signed license the old `allowed_devices` check still decides (`LicenseGate`). A PC moves to the new system as soon as it gets a license.
+- **No way back to the old check:** once a signed license has opened the app on a PC, the app remembers it (`license_used_device`) and replaces the old cached approval with a refusal. Deleting or damaging the license then shows the blocked screen (with "I have a license code"); online, the license published for the PC comes back by itself. The License Manager also sets `allowed_devices/<PC id>.active = false` (with `movedTo`) when a PC joins a showroom, so the old check is closed on the server side too.
 
 ## Pieces
 
@@ -109,7 +110,7 @@ Four test licenses for this PC (`E5B8A756-64CE-40C9-9846-745D225D9E8C`) are in `
 | 10 | Import `4_readonly` again, set the Windows date back a month, restart | Still read-only, banner mentions the PC clock (set the date back afterwards) |
 | 11 | Optional, after the Firestore rule and service account: `issue … --publish` for this PC, then **Check online now** | "License renewed until …" without entering a code |
 
-To go back to the old behaviour on this PC, remove `flutter.license_token` and `flutter.license_last_seen_ms` from `%APPDATA%\com.example\Showroom Pulse\shared_preferences.json`.
+To go back to the old behaviour on this PC, remove `flutter.license_token`, `flutter.license_last_seen_ms`, `flutter.license_used_device` and `flutter.device_license_authorized` from `%APPDATA%\com.example\Showroom Pulse\shared_preferences.json`, and make sure `allowed_devices/<PC id>.active` is `true` in Firestore.
 
 ## Not done in the spike
 

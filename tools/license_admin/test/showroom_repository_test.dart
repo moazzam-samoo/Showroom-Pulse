@@ -203,13 +203,38 @@ void main() {
       expect(url.queryParameters['text'], msg);
     });
   });
+  group('old activation is retired', () {
+    test('creating a showroom switches its PCs off in allowed_devices', () async {
+      await store.set('allowed_devices/pc-1', {'active': true, 'name': 'Shop PC'});
+      await store.set('allowed_devices/OLD-2', {'active': true});
+      final s = await repo.create(input(), period: '+12m');
+      final doc = store.docs['allowed_devices/pc-1']!;
+      expect(doc['active'], isFalse, reason: 'the old check must not open the app any more');
+      expect(doc['name'], 'Shop PC', reason: 'other fields are kept');
+      expect(doc['movedTo'], s.id);
+      expect(store.docs['allowed_devices/OLD-2']!['active'], isTrue);
+    });
+
+    test('a PC added later by Edit is switched off too', () async {
+      await store.set('allowed_devices/PC-9', {'active': true});
+      final s = await repo.create(input(), period: '+12m');
+      await repo.update(s.id, input(devices: ['PC-1', 'PC-9']));
+      expect(store.docs['allowed_devices/PC-9']!['active'], isFalse);
+    });
+
+    test('PCs that were never in allowed_devices get no entry there', () async {
+      await repo.create(input(), period: '+12m');
+      expect(store.docs.keys.where((k) => k.startsWith('allowed_devices/')), isEmpty);
+    });
+  });
+
   group('delete', () {
     test('removes the showroom, its history and its online licenses only',
         () async {
+      await store.set('allowed_devices/PC-1', {'active': true});
       final s = await repo.create(input(devices: ['PC-1', 'PC-2']), period: '+12m');
       final other = await repo.create(input(name: 'Other', devices: ['PC-3']), period: '+12m');
       await repo.renew(s.id, period: '+1m');
-      await store.set('allowed_devices/PC-1', {'active': true});
 
       await repo.delete(s.id);
 
@@ -219,8 +244,8 @@ void main() {
       expect(store.docs.containsKey('licenses/PC-2'), isFalse);
       expect(store.docs.containsKey('licenses/PC-3'), isTrue);
       expect((await repo.list()).map((e) => e.id), [other.id]);
-      expect((await repo.legacyDevices()).map((d) => d.id), ['PC-1'],
-          reason: 'an old PC shows up again to be moved');
+      expect((await repo.legacyDevices()).map((d) => (d.id, d.active)), [('PC-1', false)],
+          reason: 'an old PC shows up again, switched off, to be moved');
     });
 
     test('a missing showroom is reported', () async {

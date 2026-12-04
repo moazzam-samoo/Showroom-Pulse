@@ -23,7 +23,7 @@ None of these secret files are in the repo, and `.gitignore` blocks `*.lic`, the
 | `showrooms/<id>` | Manager only (service account; client rules give no access) | name, owner, phone, city, notes, PCs, plan, branches, features, license id, valid until, disabled, current code |
 | `showrooms/<id>/history/<id>` | Manager only | date, action (created / renewed / edited / disabled), valid until, payment (Rs), note |
 | `licenses/<PC id>` | Manager writes; **client app reads** | signed license code, showroom, until |
-| `allowed_devices/<PC id>` | old system | shown as "Old PCs" until moved into a showroom |
+| `allowed_devices/<PC id>` | old system; the Manager sets `active: false` when the PC joins a showroom | shown as "Old PCs" until moved into a showroom |
 
 **Required once:** add this to Firestore → Rules, so client apps can read their license. The Manager shows a warning banner until the rule is there.
 
@@ -49,6 +49,7 @@ match /licenses/{deviceId} {
 ## Rules
 
 - A PC can belong to one showroom only.
+- **Create and Edit switch the old activation off:** a PC that joins a showroom gets `active: false` and `movedTo: <showroom id>` in `allowed_devices`, so it can no longer open the app through the old check. To bring a PC back to the old system, set `active` to `true` again in the Firebase console.
 - **Renewal counts from:**
   - the current end date while the license is valid or in grace, so late payers get no free days;
   - **today** once it is read-only or disabled.
@@ -60,7 +61,7 @@ match /licenses/{deviceId} {
 ## Checks
 
 - Tests:
-  - `tools/license_admin`: 39 (`dart test`): the REST client against a mock HTTP server, the repository (create, renewal dates, edits, disable, delete, old PCs, WhatsApp);
+  - `tools/license_admin`: 42 (`dart test`): the REST client against a mock HTTP server, the repository (create, renewal dates, edits, disable, delete, old PCs and their retirement, WhatsApp);
   - `tools/license_manager`: 10 widget tests (counts and urgency order, search, filter, create, duplicate PC, renew preview, copy code, disable, move old PC, edit, delete).
 - Against the real Firebase project on 2026-12-04, run with `dart run bin/license_admin.dart doctor --write-test`:
   - connection OK, 4 old PCs in `allowed_devices`;

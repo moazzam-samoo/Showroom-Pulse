@@ -284,6 +284,22 @@ class ShowroomRepository {
     return token;
   }
 
+  /// Switches the PCs of showroom [id] off in the old `allowed_devices`
+  /// list, so the old check can no longer open the app on them (for example
+  /// after someone deletes the signed license from the PC).
+  Future<void> _retireLegacy(String id, List<String> devices) async {
+    for (final d in await _store.list('allowed_devices')) {
+      if (!devices.contains(LicenseData.normalizeDevice(d.id))) continue;
+      if (d.data['active'] == false && d.data['movedTo'] == id) continue;
+      await _store.set('allowed_devices/${d.id}', {
+        ...d.data,
+        'active': false,
+        'movedTo': id,
+        'movedAt': _clock().toUtc(),
+      });
+    }
+  }
+
   Future<void> _log(String id, String action, Showroom s, {int amount = 0, String note = ''}) =>
       _store.add('showrooms/$id/history', {
         'at': _clock().toUtc(),
@@ -333,6 +349,7 @@ class ShowroomRepository {
     );
     final id = await _store.add('showrooms', draft.toDoc());
     final s = Showroom.fromDoc(id, draft.toDoc());
+    await _retireLegacy(id, devices);
     await _log(id, 'created', s, amount: amount, note: note);
     return s;
   }
@@ -402,6 +419,7 @@ class ShowroomRepository {
       updatedAt: _clock().toUtc(),
     );
     await _store.set('showrooms/$id', updated.toDoc());
+    await _retireLegacy(id, devices);
     await _log(id, 'edited', updated, note: note);
     return updated;
   }

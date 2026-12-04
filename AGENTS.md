@@ -36,7 +36,7 @@ The brand was renamed from "Tahir Showroom" to **"Showroom Pulse"**. The package
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs   # after editing any @collection model
 flutter analyze            # 0 errors/warnings in app code; ~360 infos (withOpacity deprecations, generated files)
-flutter test               # ~390 tests, see §11
+flutter test               # ~396 tests, see §11
 flutter run -d windows
 ```
 The installer is `installer/setup.iss` (Inno Setup) with `installer/vc_redist.x64.exe`.
@@ -48,6 +48,7 @@ The installer is `installer/setup.iss` (Inno Setup) with `installer/vc_redist.x6
    - Device id = motherboard UUID via PowerShell `Win32_ComputerSystemProduct`.
    - Online: reads Firestore `allowed_devices/{uuid}.active` and caches a **device-bound token** in SharedPreferences (`device_license_authorized`); a plain bool or a token from another PC is ignored.
    - Offline: uses the cache. With no cache it shows `UnauthorizedApp` (`core/license/unauthorized_screen.dart`).
+   - Once a signed license has opened the app on a PC (`license_used_device` in prefs), the old check is never used there again: a deleted or damaged license shows `UnauthorizedApp`.
    - Re-checks on `AppLifecycleState.resumed`, at most every 6 hours (`DeviceLicense.recheckInterval`). An unreadable device id is never authorized.
 3. `TahirShowroomApp` uses a manual `MaterialApp` with `navigatorKey: Get.key` instead of `GetMaterialApp`, so it can set `themeAnimationDuration: Duration.zero`. It registers GetX config, bindings and all `GetPage`s once in `initState`, and sets up the tray menu (Show App / Exit). Every exit (window close, tray, dashboard Exit, restart) goes through `AppShutdown`, which closes Isar first.
 4. `SplashScreen` → `initializeAsyncServices()` (`core/bindings/initial_binding.dart`), in this order:
@@ -254,12 +255,12 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 **Before changing code, read [docs/testing/TESTING_GUIDE.md](docs/testing/TESTING_GUIDE.md): it lists the tests you must write for each kind of change** (money, installments, sales, deletes, new DB fields, PDFs, dialogs, ...).
 
 ```bash
-flutter test                      # whole suite (~390 tests, about 1 min)
+flutter test                      # whole suite (~396 tests, about 1 min)
 flutter test test/core            # services, utils, PDFs
 flutter test test/features/<x>    # one feature
 cd packages/showroom_domain && dart test   # domain package (~48 tests, not run by flutter test)
 cd packages/showroom_license && dart test  # license format and policy (~16)
-cd tools/license_admin && dart test        # license admin tool and repository (~39)
+cd tools/license_admin && dart test        # license admin tool and repository (~42)
 cd tools/license_manager && flutter test   # License Manager UI (~10)
 ```
 

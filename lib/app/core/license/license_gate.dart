@@ -9,6 +9,7 @@ typedef GateResult = ({bool authorized, String deviceId, bool needsInternet});
 ///    the app, read-only included: data is never locked away.
 /// 2. Without one, the old Firestore device check (`allowed_devices`) decides,
 ///    so existing installations keep working until they get a signed license.
+///    A PC that has used a signed license never goes back to the old check.
 class LicenseGate {
   LicenseGate._();
 
@@ -24,6 +25,11 @@ class LicenseGate {
     final signed = await SignedLicense.load(deviceId);
     if (signed.allowsUse) {
       return (authorized: true, deviceId: deviceId, needsInternet: false);
+    }
+    // Once a signed license was used here, removing or damaging it must not
+    // reopen the app through the old check.
+    if (await SignedLicense.usedOnThisPc()) {
+      return (authorized: false, deviceId: deviceId, needsInternet: false);
     }
     return legacy();
   }
