@@ -87,7 +87,7 @@ packages/showroom_sync/         pure-Dart sync: outbox, push, branch authority, 
 tools/license_admin/            developer CLI + shared logic: keygen, issue, publish, doctor; Firestore REST, ShowroomRepository (never shipped)
 tools/sync_spike/               spike S3: FirestoreSyncStore over REST, live tests and benchmark in a scratch area, Auth admin (test users, claims) (never shipped)
 tools/auth_spike/               spike S3 Q7: Windows Flutter app that tests Firebase Auth sign-in (never shipped)
-tools/license_manager/          developer Windows app: client licenses (list, create, renew, edit, disable) and a Plans tab for Cloud plans, prices and trial settings in Firestore `plans/`, `billing/config` (never shipped)
+tools/license_manager/          developer Windows app: client licenses (list, create, renew, edit, disable) a Plans tab (Cloud plans, prices, trial settings in `plans/`, `billing/config`) and an Online tab (trials, payments, delete of unpaid trials in `subscriptions/`, `trials/`) (never shipped)
 test/                           core/, features/<feature>/, widgets/, helpers/
 assets/                         logo, icon
 installer/                      setup.iss (Inno Setup) + vc_redist
@@ -273,8 +273,8 @@ cd packages/showroom_domain && dart test   # domain package (~48 tests, not run 
 cd packages/showroom_license && dart test  # license format and policy (~20)
 cd packages/showroom_sync && dart test     # sync client, authority, publish, in-memory store (~32)
 cd tools/sync_spike && dart test           # Firestore sync store and Auth admin offline (~11); SYNC_SPIKE_LIVE=1 adds live tests on a scratch area
-cd tools/license_admin && dart test        # license admin tool, showroom and plan repositories (~59)
-cd tools/license_manager && flutter test   # License Manager UI, including the Plans tab (~19)
+cd tools/license_admin && dart test        # license admin tool, showroom, plan and subscription repositories (~75)
+cd tools/license_manager && flutter test   # License Manager UI, including the Plans and Online tabs (~24)
 ```
 
 - `test/helpers/test_env.dart` → `TestEnv.create()` gives each test a temp root folder, a **real Isar DB** (it loads `libisar.dll` from the `isar_community_flutter_libs` package), `FileService` and `IsarService` registered in GetX, and mocked SharedPreferences. Fixtures: `addBike`, `addCustomer`, `addContract`. Always `tearDown(() => env.dispose())`.

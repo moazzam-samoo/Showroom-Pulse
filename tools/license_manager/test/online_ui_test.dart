@@ -1,0 +1,243 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:license_admin/firestore_rest.dart';
+import 'package:license_admin/license_admin.dart';
+import 'package:license_admin/plan_repository.dart';
+import 'package:license_admin/showroom_repository.dart';
+import 'package:license_admin/subscription_repository.dart';
+import 'package:license_manager/src/app.dart';
+import 'package:license_manager/src/manager_controller.dart';
+import 'package:showroom_license/showroom_license.dart';
+
+/// The "Online" tab: online showrooms, trial, payment and the delete of an
+/// unpaid trial's cloud copy (plan §4.6).
+void main() {
+  final keys = LicenseKeys.generate();
+  final today = DateTime.utc(2026, 12, 5);
+  late MemoryDocStore store;
+  late PlanRepository plans;
+  late SubscriptionRepository subs;
+  late ManagerController controller;
+
+  setUp(() {
+    store = MemoryDocStore();
+    plans = PlanRepository(store, clock: () => today);
+    subs = SubscriptionRepository(store, plans, clock: () => today);
+    controller = ManagerController(
+      repository: ShowroomRepository(
+        store,
+        privateKey: keys.privateKey,
+        clock: () => today,
+      ),
+      planRepository: plans,
+      subscriptionRepository: subs,
+      publicKey: keys.publicKey,
+    );
+  });
+
+  void seed(String ws) {
+    store.docs['workspaces/$ws'] = {'changeSeq': 2};
+    store.docs['workspaces/$ws/records/bike_1'] = {'seq': 1};
+    store.docs['workspaces/$ws/records/bike_2'] = {'seq': 2};
+  }
+
+  Future<void> pumpOnline(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1500, 950);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.runAsync(controller.refresh);
+    await tester.pumpWidget(LicenseManagerApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tab-online')));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapAndWait(WidgetTester tester, Finder f) async {
+    await tester.runAsync(() async {
+      await tester.tap(f);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+  }
+
+  Finder inRow(String showroom, Finder f) =>
+      find.descendant(of: find.byKey(Key('sub-$showroom')), matching: f);
+
+  testWidgets('start a trial: saved and listed with the days left', (
+    tester,
+  ) async {
+    await pumpOnline(tester);
+    expect(find.text('No online showrooms yet.'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('startTrial')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('trial-name')), 'Ali Motors');
+    await tester.enterText(find.byKey(const Key('trial-email')), 'ali@x.pk');
+    await tester.enterText(find.byKey(const Key('trial-pc')), 'pc-1');
+    await tester.tap(find.byKey(const Key('trial-lifetime')));
+    await tapAndWait(tester, find.byKey(const Key('trial-save')));
+
+    final s = (await tester.runAsync(subs.list))!.single;
+    expect((s.showroom, s.pcId, s.lifetime), ('Ali Motors', 'PC-1', true));
+    expect(
+      inRow('Ali Motors', find.text('Trial: 15 days left')),
+      findsOneWidget,
+    );
+    expect(inRow('Ali Motors', find.text('Lifetime')), findsOneWidget);
+  });
+
+  testWidgets('a second trial for the same PC shows the error', (tester) async {
+    await tester.runAsync(
+      () => subs.startTrial(showroom: 'A', email: 'a@x.pk', pcId: 'PC-1'),
+    );
+    await pumpOnline(tester);
+    await tester.tap(find.byKey(const Key('startTrial')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('trial-name')), 'B');
+    await tester.enterText(find.byKey(const Key('trial-email')), 'b@x.pk');
+    await tester.enterText(find.byKey(const Key('trial-pc')), 'PC-1');
+    await tapAndWait(tester, find.byKey(const Key('trial-save')));
+    expect(find.text('This PC already had a free trial.'), findsOneWidget);
+  });
+
+  testWidgets(
+    'past-due trials show a banner; Delete now asks, then deletes the cloud copy',
+    (tester) async {
+      final due = (await tester.runAsync(
+        () => subs.startTrial(
+          showroom: 'Late Autos',
+          email: 'l@x.pk',
+          pcId: 'P1',
+          startedOn: DateTime.utc(2026, 11, 1),
+        ),
+      ))!;
+      final fresh = (await tester.runAsync(
+        () =>
+            subs.startTrial(showroom: 'New Autos', email: 'n@x.pk', pcId: 'P2'),
+      ))!;
+      seed(due.id);
+      seed(fresh.id);
+      await pumpOnline(tester);
+
+      expect(
+        find.text('1 online showroom is past its delete date.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('cleanupNow')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Late Autos'),
+        ),
+        findsOneWidget,
+      );
+      await tapAndWait(tester, find.byKey(const Key('confirmCleanup')));
+
+      expect(
+        store.docs.keys.where((k) => k.startsWith('workspaces/${due.id}')),
+        isEmpty,
+      );
+      expect(
+        store.docs.keys
+            .where((k) => k.startsWith('workspaces/${fresh.id}'))
+            .length,
+        3,
+      );
+      expect(
+        inRow('Late Autos', find.text('Online copy deleted 05 Dec 2026')),
+        findsOneWidget,
+      );
+      expect(
+        find.text('1 online showroom is past its delete date.'),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'mark paid: the plan price with the Lifetime discount is filled in',
+    (tester) async {
+      await tester.runAsync(() async {
+        await plans.add(
+          const PlanInput(name: 'Monthly', days: 30, pricePkr: 3000),
+        );
+        await subs.startTrial(
+          showroom: 'Ali Motors',
+          email: 'a@x.pk',
+          pcId: 'P1',
+          lifetime: true,
+        );
+      });
+      await pumpOnline(tester);
+
+      await tester.tap(inRow('Ali Motors', find.byKey(const Key('markPaid'))));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('paid-amount')))
+            .controller!
+            .text,
+        '2400',
+      );
+      await tapAndWait(tester, find.byKey(const Key('paid-save')));
+
+      expect(
+        inRow('Ali Motors', find.text('Paid until 04 Jan 2027')),
+        findsOneWidget,
+      );
+      expect((await tester.runAsync(subs.list))!.single.pricePaidPkr, 2400);
+    },
+  );
+
+  testWidgets(
+    'receipt received protects an unpaid trial; delete now asks first',
+    (tester) async {
+      final a = (await tester.runAsync(
+        () => subs.startTrial(
+          showroom: 'Waiting',
+          email: 'w@x.pk',
+          pcId: 'P1',
+          startedOn: DateTime.utc(2026, 11, 18),
+        ),
+      ))!;
+      final b = (await tester.runAsync(
+        () => subs.startTrial(
+          showroom: 'Gone',
+          email: 'g@x.pk',
+          pcId: 'P2',
+          startedOn: DateTime.utc(2026, 11, 18),
+        ),
+      ))!;
+      seed(a.id);
+      seed(b.id);
+      await pumpOnline(tester);
+
+      await tapAndWait(
+        tester,
+        inRow('Waiting', find.byKey(const Key('receipt'))),
+      );
+      expect(
+        inRow('Waiting', find.text('Payment waiting for check')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<TextButton>(
+              inRow('Waiting', find.byKey(const Key('deleteNow'))),
+            )
+            .onPressed,
+        isNull,
+      );
+
+      await tester.tap(inRow('Gone', find.byKey(const Key('deleteNow'))));
+      await tester.pumpAndSettle();
+      await tapAndWait(tester, find.byKey(const Key('confirmDelete')));
+      expect(store.docs['workspaces/${b.id}'], isNull);
+      expect(store.docs['workspaces/${a.id}'], isNotNull);
+    },
+  );
+}
+
+// Authored by: Moazzam Samoo

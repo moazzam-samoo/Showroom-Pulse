@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'config.dart';
 import 'format.dart';
 import 'manager_controller.dart';
+import 'online_panel.dart';
 import 'plans_panel.dart';
 import 'renew_dialog.dart';
 import 'setup_screen.dart';
@@ -83,6 +84,11 @@ class MainScreen extends StatelessWidget {
                     label: Text('Plans', key: Key('tab-plans')),
                     icon: Icon(Icons.sell_outlined),
                   ),
+                  ButtonSegment(
+                    value: 2,
+                    label: Text('Online', key: Key('tab-online')),
+                    icon: Icon(Icons.cloud_outlined),
+                  ),
                 ],
                 selected: {c.tab},
                 onSelectionChanged: (v) => c.setTab(v.first),
@@ -91,7 +97,7 @@ class MainScreen extends StatelessWidget {
           ),
         ),
       ),
-      body: c.tab == 1
+      body: c.tab != 0
           ? Column(
               children: [
                 if (c.error != null)
@@ -104,7 +110,11 @@ class MainScreen extends StatelessWidget {
                       ),
                     ],
                   ),
-                Expanded(child: PlansPanel(controller: c)),
+                Expanded(
+                  child: c.tab == 1
+                      ? PlansPanel(controller: c)
+                      : OnlinePanel(controller: c),
+                ),
               ],
             )
           : Column(

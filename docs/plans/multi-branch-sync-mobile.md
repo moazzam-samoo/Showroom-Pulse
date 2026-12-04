@@ -132,8 +132,8 @@ Permissions are enforced **on the server for every command and query**. The UI o
 |---|---|---|---|
 | `billing/config` | `trialDays` (default **15**, the owner can set 30), `deleteAfterDays` (default **5**), `currency` (`PKR`) | License Manager only | Windows app (signed in) |
 | `plans/{planId}` | `name` (e.g. "Monthly"), `days` (30, 180, 365, or any number), `pricePkr`, `phones` (owner phones included), `active` (hidden when false), `order` (position in the list), `updatedAt` | License Manager only | Windows app (signed in) |
-| `workspaces/{wid}` (billing fields) | `status` (`trial`, `active`, `unpaid`), `trialEndsAt`, `paidUntil`, `planId` + `planName` + `pricePaidPkr` (a copy taken at payment, so a later price change never alters a paid period), `deleteAt`, `paymentPending` | License Manager only | Windows app and phone of that workspace |
-| `trials/{pcId}` and `trials/email_{hash}` | `usedAt`, `workspace` | License Manager / wizard at trial start | Wizard (refuses a second trial on the same PC or email) |
+| `subscriptions/{wid}` | `showroom`, `email`, `pcId`, `lifetime`, `trialStartedOn`, `trialEndsAt`, `deleteAt` (both fixed when the trial starts), `paidUntil`, `planId` + `planName` + `pricePaidPkr` (a copy taken at payment, so a later price change never alters a paid period), `paymentPending`, `deletedAt`, `deletedDocs`. Kept apart from `workspaces/{wid}` (written by the sync), so the two never overwrite each other | License Manager only | Windows app and phone of that workspace |
+| `trials/pc_{PC id}` and `trials/email_{email}` | `usedOn`, `workspace`. Kept after a delete | License Manager / wizard at trial start | Wizard (refuses a second trial on the same PC or email) |
 
 The security rules give clients no write to any of these. The service account used by the License Manager bypasses the rules.
 
@@ -173,7 +173,7 @@ The security rules give clients no write to any of these. The service account us
 
 **Lifetime customers get a discount** (owner decision, 2026-12-05). `billing/config.lifetimeDiscountPercent` (default 20%, changed in the panel) is taken off every plan price for a PC that holds a Lifetime (offline) license; the wizard shows both prices. Their Lifetime license keeps working offline if Cloud later expires.
 
-**Built 2026-12-05:** `PlanRepository` (`tools/license_admin/lib/plan_repository.dart`: add, edit, hide/show, reorder, trial settings, `billing_log`) and the License Manager **Plans** tab (`plans_panel.dart`). Still to build: the workspace list with Mark paid, the cleanup of unpaid trials, and the wizard reading the plans.
+**Built 2026-12-05:** `PlanRepository` (`tools/license_admin/lib/plan_repository.dart`: add, edit, hide/show, reorder, trial settings, `billing_log`) and the License Manager **Plans** tab (`plans_panel.dart`). Also built 2026-12-05: `SubscriptionRepository` (`tools/license_admin/lib/subscription_repository.dart`: start trial, states, mark paid with the Lifetime discount, receipt received, delete now, cleanup, `billing_log`) and the License Manager **Online** tab (`online_panel.dart`, a banner for past-due deletes, a check once a day while open). `license_admin workspace-seed` / `workspace-count` put sample data in a workspace for manual testing. Still to build: the wizard (it starts the trial itself), and removing phone logins on delete (with the mobile app).
 
 Rules to add when the app starts reading them (the owner publishes them):
 
@@ -181,6 +181,8 @@ Rules to add when the app starts reading them (the owner publishes them):
 match /plans/{id}        { allow read: if request.auth != null; allow write: if false; }
 match /billing/config    { allow read: if request.auth != null; allow write: if false; }
 match /billing_log/{id}  { allow read, write: if false; }
+match /subscriptions/{ws} { allow read: if request.auth.token.ws == ws; allow write: if false; }
+match /trials/{id}       { allow read, write: if false; }
 ```
 
 Still open: the first prices (entered in the panel; nothing waits on them).
@@ -391,7 +393,7 @@ Each phase lists its scope, tasks, tests and exit criteria. Work inside a phase 
 | 2 | R0.2: `uid` + `branchId` on every synced record, repair of old data, backups | ✅ |
 | 3 | Publisher core on the PC (`CloudRecords`, `Publisher`, `SyncStore.publish`) | ✅ |
 | 4 | Owner decisions: plans and prices in Firebase, edited in the admin panel; 15-day trial, delete 5 days after an unpaid trial (§4.6) ✅. Lifetime customers get a discount (default 20%, set in the panel) ✅ | ✅ |
-| 4b | License Manager "Plans" tab ✅ (2026-12-05); workspace billing list, automatic cleanup of unpaid trials (§4.6) ⬜ | 🟡 |
+| 4b | License Manager "Plans" and "Online" tabs: plans, trial settings, online showrooms, Mark paid, cleanup of unpaid trials (§4.6) | ✅ 2026-12-05 |
 | 5 | Firestore adapter in the app (Firebase Auth sign-in, publish on change and reconnect), sync status | ⬜ |
 | 6 | License Manager: workspace, owner login and claims after payment | ⬜ (`AuthAdmin` ready) |
 | 7 | Go Online wizard (account, plan, payment, first upload with totals check) | ⬜ |

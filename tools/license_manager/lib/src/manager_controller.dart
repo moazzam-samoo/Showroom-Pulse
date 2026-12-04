@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -5,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:license_admin/license_admin.dart';
 import 'package:license_admin/plan_repository.dart';
 import 'package:license_admin/showroom_repository.dart';
+import 'package:license_admin/subscription_repository.dart';
 import 'package:showroom_license/showroom_license.dart';
 
 import 'config.dart';
@@ -16,9 +18,25 @@ class ManagerController extends ChangeNotifier {
   ManagerController({
     ShowroomRepository? repository,
     PlanRepository? planRepository,
+    SubscriptionRepository? subscriptionRepository,
     this.publicKey = '',
   }) : _repo = repository,
-       _plans = planRepository;
+       _plans = planRepository,
+       _subs = subscriptionRepository;
+
+  SubscriptionRepository? _subs;
+  SubscriptionRepository get subsRepo => _subs!;
+  Timer? _daily;
+
+  /// Online showrooms (`subscriptions/`), most urgent first.
+  List<Subscription> subscriptions = [];
+
+  /// Unpaid trials past their delete date.
+  List<Subscription> get dueForDelete => _subs == null
+      ? const []
+      : subscriptions
+            .where((s) => _subs!.stateOf(s) == SubscriptionState.deleteDue)
+            .toList();
 
   ShowroomRepository? _repo;
   PlanRepository? _plans;
@@ -96,6 +114,10 @@ class ManagerController extends ChangeNotifier {
       projectId = fs.projectId;
       _repo = ShowroomRepository(fs.store, privateKey: privateKey);
       _plans = PlanRepository(fs.store);
+      _subs = SubscriptionRepository(fs.store, _plans!);
+      // Looks again once a day while open, so due deletes show up.
+      _daily?.cancel();
+      _daily = Timer.periodic(const Duration(hours: 24), (_) => refresh());
       final plain = http.Client();
       try {
         rulesOk = await clientCanReadLicenses(
@@ -121,6 +143,7 @@ class ManagerController extends ChangeNotifier {
       plans = await _plans!.list();
       billing = await _plans!.config();
     }
+    if (_subs != null) subscriptions = await _subs!.list();
     if (selectedId != null && selected == null) selectedId = null;
     history = selectedId == null ? [] : await repo.history(selectedId!);
   }
@@ -165,6 +188,45 @@ class ManagerController extends ChangeNotifier {
       billing = await _plans!.config();
       return r;
     } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<Subscription> startTrial({
+    required String showroom,
+    required String email,
+    required String pcId,
+    bool lifetime = false,
+    DateTime? startedOn,
+  }) => _subsChange(
+    () => _subs!.startTrial(
+      showroom: showroom,
+      email: email,
+      pcId: pcId,
+      lifetime: lifetime,
+      startedOn: startedOn,
+    ),
+  );
+
+  Future<Subscription> markPaid(String id, String planId, {int? amountPkr}) =>
+      _subsChange(() => _subs!.markPaid(id, planId, amountPkr: amountPkr));
+
+  Future<Subscription> setPaymentPending(String id, bool pending) =>
+      _subsChange(() => _subs!.setPaymentPending(id, pending));
+
+  Future<int> deleteNow(String id) => _subsChange(() => _subs!.deleteNow(id));
+
+  Future<List<({String showroom, int documents})>> cleanup() =>
+      _subsChange(_subs!.cleanup);
+
+  Future<T> _subsChange<T>(Future<T> Function() action) async {
+    busy = true;
+    notifyListeners();
+    try {
+      return await action();
+    } finally {
+      subscriptions = await _subs!.list();
       busy = false;
       notifyListeners();
     }
@@ -247,6 +309,7 @@ class ManagerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _daily?.cancel();
     _client?.close();
     super.dispose();
   }

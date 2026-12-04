@@ -1,0 +1,637 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:license_admin/showroom_repository.dart' show formatDisplayDate;
+import 'package:license_admin/subscription_repository.dart';
+
+import 'format.dart';
+import 'manager_controller.dart';
+
+String _err(Object e) => e is ArgumentError ? '${e.message}' : '$e';
+
+String subscriptionLabel(SubscriptionState s) => switch (s) {
+  SubscriptionState.trial => 'Trial',
+  SubscriptionState.trialEnding => 'Trial ending',
+  SubscriptionState.unpaid => 'Unpaid',
+  SubscriptionState.deleteDue => 'Due for delete',
+  SubscriptionState.active => 'Paid',
+  SubscriptionState.expired => 'Expired',
+  SubscriptionState.deleted => 'Deleted',
+};
+
+Color subscriptionColor(SubscriptionState s) => switch (s) {
+  SubscriptionState.trial => const Color(0xFF0078D4),
+  SubscriptionState.trialEnding => const Color(0xFFF59E0B),
+  SubscriptionState.unpaid => const Color(0xFFEF4444),
+  SubscriptionState.deleteDue => const Color(0xFFB91C1C),
+  SubscriptionState.active => const Color(0xFF16A34A),
+  SubscriptionState.expired => const Color(0xFFB45309),
+  SubscriptionState.deleted => const Color(0xFF64748B),
+};
+
+/// The "Online" tab: showrooms on the Cloud, their trial and payment, and
+/// the delete of an unpaid trial's online copy (plan §4.6).
+class OnlinePanel extends StatelessWidget {
+  const OnlinePanel({super.key, required this.controller});
+  final ManagerController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final due = c.dueForDelete;
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                'Online showrooms',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const Spacer(),
+              FilledButton.icon(
+                key: const Key('startTrial'),
+                onPressed: c.busy ? null : () => _showTrialDialog(context, c),
+                icon: const Icon(Icons.add),
+                label: const Text('Start trial'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'An unpaid trial stops syncing on its last day, and its online copy is deleted after the grace days. '
+            'The data on the showroom PC is never deleted. "Receipt received" keeps a showroom from the delete.',
+          ),
+          if (due.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            MaterialBanner(
+              backgroundColor: const Color(0xFFFEE2E2),
+              leading: const Icon(
+                Icons.delete_sweep_outlined,
+                color: Color(0xFFB91C1C),
+              ),
+              content: Text(
+                due.length == 1
+                    ? '1 online showroom is past its delete date.'
+                    : '${due.length} online showrooms are past their delete date.',
+              ),
+              actions: [
+                FilledButton(
+                  key: const Key('cleanupNow'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFB91C1C),
+                  ),
+                  onPressed: c.busy
+                      ? null
+                      : () => _confirmCleanup(context, c, due),
+                  child: const Text('Delete now'),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 12),
+          Expanded(
+            child: c.subscriptions.isEmpty
+                ? const Center(child: Text('No online showrooms yet.'))
+                : ListView(
+                    children: [
+                      for (final s in c.subscriptions)
+                        _SubscriptionRow(controller: c, s: s),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> _confirmCleanup(
+  BuildContext context,
+  ManagerController c,
+  List<Subscription> due,
+) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Delete online copies?'),
+      content: SizedBox(
+        width: 440,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'The trial ended and no payment came. The online data of these showrooms will be deleted. '
+              'Their PCs keep all their data.',
+            ),
+            const SizedBox(height: 12),
+            for (final s in due)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    const Icon(Icons.store_outlined, size: 18),
+                    const SizedBox(width: 6),
+                    Text(
+                      s.showroom,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'trial ended ${formatDisplayDate(s.trialEndsAt)}',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('confirmCleanup'),
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFFB91C1C),
+          ),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Delete'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final done = await c.cleanup();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          'Deleted: ${done.map((d) => '${d.showroom} (${d.documents} documents)').join(', ')}',
+        ),
+      ),
+    );
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text(_err(e))));
+  }
+}
+
+class _SubscriptionRow extends StatelessWidget {
+  const _SubscriptionRow({required this.controller, required this.s});
+  final ManagerController controller;
+  final Subscription s;
+
+  Future<void> _try(
+    BuildContext context,
+    Future<Object?> Function() action, [
+    String? done,
+  ]) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await action();
+      if (done != null) messenger.showSnackBar(SnackBar(content: Text(done)));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(_err(e))));
+    }
+  }
+
+  Future<void> _deleteNow(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Delete the online copy of ${s.showroom}?'),
+        content: const Text(
+          'Its online data and the phone view go now. The showroom PC keeps all its data, '
+          'and everything is uploaded again if it pays later.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('confirmDelete'),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFB91C1C),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && context.mounted) {
+      await _try(
+        context,
+        () => controller.deleteNow(s.id),
+        'Online copy of ${s.showroom} deleted.',
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final st = c.subsRepo.stateOf(s);
+    final color = subscriptionColor(st);
+    final canDelete =
+        !s.paymentPending &&
+        (st == SubscriptionState.unpaid || st == SubscriptionState.deleteDue);
+    final canMarkReceipt =
+        st != SubscriptionState.deleted && st != SubscriptionState.active;
+    return Card(
+      key: Key('sub-${s.showroom}'),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 4,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          s.showroom,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 16,
+                          ),
+                        ),
+                      ),
+                      if (s.lifetime) ...[
+                        const SizedBox(width: 8),
+                        const Chip(
+                          label: Text('Lifetime'),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ],
+                    ],
+                  ),
+                  SelectableText(
+                    '${s.email} · ${s.pcId} · ${s.id}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              flex: 3,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      subscriptionLabel(st),
+                      style: TextStyle(
+                        color: color,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(c.subsRepo.daysText(s)),
+                  if (s.planName.isNotEmpty)
+                    Text(
+                      '${s.planName} · ${formatRs(s.pricePaidPkr)}',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                ],
+              ),
+            ),
+            if (canMarkReceipt)
+              Tooltip(
+                message:
+                    'A payment receipt came and waits for checking: never deleted meanwhile',
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Checkbox(
+                      key: const Key('receipt'),
+                      value: s.paymentPending,
+                      onChanged: c.busy
+                          ? null
+                          : (v) => _try(
+                              context,
+                              () => c.setPaymentPending(s.id, v ?? false),
+                            ),
+                    ),
+                    const Text('Receipt received'),
+                  ],
+                ),
+              ),
+            const SizedBox(width: 8),
+            OutlinedButton(
+              key: const Key('markPaid'),
+              onPressed: c.busy ? null : () => _showPaidDialog(context, c, s),
+              child: const Text('Mark paid'),
+            ),
+            const SizedBox(width: 4),
+            TextButton(
+              key: const Key('deleteNow'),
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFFB91C1C),
+              ),
+              onPressed: canDelete && !c.busy
+                  ? () => _deleteNow(context)
+                  : null,
+              child: const Text('Delete now'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _showTrialDialog(BuildContext context, ManagerController c) =>
+    showDialog<void>(
+      context: context,
+      builder: (_) => _TrialDialog(controller: c),
+    );
+
+class _TrialDialog extends StatefulWidget {
+  const _TrialDialog({required this.controller});
+  final ManagerController controller;
+
+  @override
+  State<_TrialDialog> createState() => _TrialDialogState();
+}
+
+class _TrialDialogState extends State<_TrialDialog> {
+  final name = TextEditingController();
+  final email = TextEditingController();
+  final pc = TextEditingController();
+  bool lifetime = false;
+  DateTime startedOn = DateTime.now();
+  String? error;
+  bool saving = false;
+
+  @override
+  void dispose() {
+    name.dispose();
+    email.dispose();
+    pc.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      saving = true;
+      error = null;
+    });
+    try {
+      await widget.controller.startTrial(
+        showroom: name.text,
+        email: email.text,
+        pcId: pc.text,
+        lifetime: lifetime,
+        startedOn: startedOn,
+      );
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) setState(() => error = _err(e));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  Widget _field(String key, String label, TextEditingController c) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: TextField(
+      key: Key(key),
+      controller: c,
+      autofocus: key == 'trial-name',
+      decoration: InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
+      ),
+      onSubmitted: (_) => _save(),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final days = widget.controller.billing.trialDays;
+    return AlertDialog(
+      title: Text('Start a $days-day free trial'),
+      content: SizedBox(
+        width: 440,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _field('trial-name', 'Showroom name', name),
+            _field('trial-email', 'Owner email (cloud login)', email),
+            _field('trial-pc', 'PC ID', pc),
+            CheckboxListTile(
+              key: const Key('trial-lifetime'),
+              contentPadding: EdgeInsets.zero,
+              value: lifetime,
+              onChanged: (v) => setState(() => lifetime = v ?? false),
+              title: Text(
+                'Lifetime customer (${widget.controller.billing.lifetimeDiscountPercent}% off plans)',
+              ),
+            ),
+            Row(
+              children: [
+                Text('Trial started on ${formatDisplayDate(startedOn)}'),
+                const Spacer(),
+                TextButton(
+                  key: const Key('trial-date'),
+                  onPressed: () async {
+                    final now = DateTime.now();
+                    final d = await showDatePicker(
+                      context: context,
+                      initialDate: startedOn,
+                      firstDate: now.subtract(const Duration(days: 365)),
+                      lastDate: now,
+                    );
+                    if (d != null) setState(() => startedOn = d);
+                  },
+                  child: const Text('Change'),
+                ),
+              ],
+            ),
+            if (error != null)
+              Text(
+                error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: saving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('trial-save'),
+          onPressed: saving ? null : _save,
+          child: const Text('Start trial'),
+        ),
+      ],
+    );
+  }
+}
+
+Future<void> _showPaidDialog(
+  BuildContext context,
+  ManagerController c,
+  Subscription s,
+) => showDialog<void>(
+  context: context,
+  builder: (_) => _PaidDialog(controller: c, s: s),
+);
+
+class _PaidDialog extends StatefulWidget {
+  const _PaidDialog({required this.controller, required this.s});
+  final ManagerController controller;
+  final Subscription s;
+
+  @override
+  State<_PaidDialog> createState() => _PaidDialogState();
+}
+
+class _PaidDialogState extends State<_PaidDialog> {
+  late final plans = widget.controller.plans.where((p) => p.active).toList();
+  late String? planId = plans.firstOrNull?.id;
+  final amount = TextEditingController();
+  String? error;
+  bool saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fillPrice();
+  }
+
+  void _fillPrice() {
+    final p = plans.where((p) => p.id == planId).firstOrNull;
+    amount.text = p == null
+        ? ''
+        : '${widget.controller.billing.priceFor(p.pricePkr, lifetime: widget.s.lifetime)}';
+  }
+
+  @override
+  void dispose() {
+    amount.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (planId == null) {
+      setState(() => error = 'Add a plan in the Plans tab first.');
+      return;
+    }
+    setState(() {
+      saving = true;
+      error = null;
+    });
+    try {
+      await widget.controller.markPaid(
+        widget.s.id,
+        planId!,
+        amountPkr: int.tryParse(amount.text.replaceAll(',', '').trim()),
+      );
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) setState(() => error = _err(e));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Payment from ${widget.s.showroom}'),
+    content: SizedBox(
+      width: 420,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (plans.isEmpty)
+            const Text('No active plan. Add one in the Plans tab.')
+          else
+            DropdownButtonFormField<String>(
+              key: const Key('paid-plan'),
+              initialValue: planId,
+              decoration: const InputDecoration(
+                labelText: 'Plan',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final p in plans)
+                  DropdownMenuItem(
+                    value: p.id,
+                    child: Text(
+                      '${p.name} · ${p.days} days · ${formatRs(p.pricePkr)}',
+                    ),
+                  ),
+              ],
+              onChanged: (v) => setState(() {
+                planId = v;
+                _fillPrice();
+              }),
+            ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('paid-amount'),
+            controller: amount,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9,]')),
+            ],
+            decoration: InputDecoration(
+              labelText: 'Amount received',
+              suffixText: 'PKR',
+              helperText: widget.s.lifetime
+                  ? 'Lifetime discount included'
+                  : null,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          if (error != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: saving ? null : () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const Key('paid-save'),
+        onPressed: saving ? null : _save,
+        child: const Text('Save payment'),
+      ),
+    ],
+  );
+}
+
+// Authored by: Moazzam Samoo

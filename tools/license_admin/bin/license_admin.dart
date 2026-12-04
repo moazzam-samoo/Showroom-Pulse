@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:args/args.dart';
 import 'package:http/http.dart' as http;
 import 'package:license_admin/license_admin.dart';
+import 'package:license_admin/plan_repository.dart';
+import 'package:license_admin/subscription_repository.dart';
 import 'package:showroom_license/showroom_license.dart';
 
 /// Showroom Pulse license tool (developer only).
@@ -12,6 +14,8 @@ import 'package:showroom_license/showroom_license.dart';
 ///       --device <PC ID> --until +12m [--plan online --branches 3] \
 ///       [--feature custom-report] [--publish --service-account sa.json]
 ///   dart run bin/license_admin.dart inspect <file.lic | code>
+///   dart run bin/license_admin.dart workspace-seed <ws-id> [--records 5]   (manual testing)
+///   dart run bin/license_admin.dart workspace-count <ws-id>
 String get defaultKeyPath {
   final home = Platform.environment['USERPROFILE'] ??
       Platform.environment['HOME'] ??
@@ -37,6 +41,8 @@ Future<void> main(List<String> argv) async {
     ..addFlag('publish', help: 'Upload to Firestore licenses/<PC id>')
     ..addOption('service-account', help: 'Firebase service account JSON'));
   parser.addCommand('inspect');
+  parser.addCommand('workspace-seed', ArgParser()..addOption('records', defaultsTo: '5'));
+  parser.addCommand('workspace-count');
   parser.addCommand('doctor', ArgParser()
     ..addOption('service-account')
     ..addOption('api-key', help: 'Web API key from lib/firebase_options.dart')
@@ -52,7 +58,7 @@ Future<void> main(List<String> argv) async {
   }
   final command = args.command;
   if (args['help'] == true || command == null) {
-    stdout.writeln('Commands: keygen | public-key | issue | inspect | doctor\n${parser.usage}');
+    stdout.writeln('Commands: keygen | public-key | issue | inspect | doctor | workspace-seed | workspace-count\n${parser.usage}');
     stdout.writeln('issue options:\n${parser.commands['issue']!.usage}');
     return;
   }
@@ -73,6 +79,8 @@ Future<void> main(List<String> argv) async {
         _inspect(command, keyFile);
       case 'doctor':
         await _doctor(command);
+      case 'workspace-seed' || 'workspace-count':
+        await _workspace(command);
     }
   } on Object catch (e) {
     stderr.writeln('Error: $e');
@@ -144,6 +152,22 @@ Future<void> _doctor(ArgResults a) async {
       plain.close();
       stdout.writeln('App can read licenses: ${ok == null ? 'unknown' : ok ? 'yes' : 'NO - add the Firestore rule'}');
     }
+  } finally {
+    fs.client.close();
+  }
+}
+
+/// Manual testing of the Online tab: sample data in a workspace, and a count.
+Future<void> _workspace(ArgResults a) async {
+  if (a.rest.isEmpty) throw ArgumentError('${a.name} <ws-id>');
+  final id = a.rest.first;
+  final fs = await connectFirestore(File(defaultServiceAccountPath));
+  try {
+    final subs = SubscriptionRepository(fs.store, PlanRepository(fs.store));
+    if (a.name == 'workspace-seed') {
+      await subs.seedTestData(id, records: int.tryParse(a['records'] as String) ?? 5);
+    }
+    stdout.writeln('$id: ${await subs.cloudDocCount(id)} documents in the cloud');
   } finally {
     fs.client.close();
   }
