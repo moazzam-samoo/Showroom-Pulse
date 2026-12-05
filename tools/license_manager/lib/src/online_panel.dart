@@ -555,7 +555,7 @@ class _TrialDialogState extends State<_TrialDialog> {
   final email = TextEditingController();
   final pc = TextEditingController();
   bool lifetime = false;
-  DateTime startedOn = DateTime.now();
+  late DateTime startedOn = widget.controller.subsRepo.today;
   String? error;
   bool saving = false;
 
@@ -632,7 +632,7 @@ class _TrialDialogState extends State<_TrialDialog> {
                 TextButton(
                   key: const Key('trial-date'),
                   onPressed: () async {
-                    final now = DateTime.now();
+                    final now = widget.controller.subsRepo.today;
                     final d = await showDatePicker(
                       context: context,
                       initialDate: startedOn,

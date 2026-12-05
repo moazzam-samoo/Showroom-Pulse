@@ -168,6 +168,10 @@ class SubscriptionRepository {
 
   static final _workspaceId = RegExp(r'^ws-[a-z0-9]{6,}$');
 
+  /// Today's date on this repository's clock (screens use it, so a test
+  /// clock and the dialogs always agree).
+  DateTime get today => _today;
+
   DateTime get _today {
     final n = _clock();
     return DateTime.utc(n.year, n.month, n.day);

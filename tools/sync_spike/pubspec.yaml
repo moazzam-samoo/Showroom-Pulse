@@ -11,6 +11,8 @@ dependencies:
   http: ^1.2.0
   license_admin:
     path: ../license_admin
+  showroom_firestore:
+    path: ../../packages/showroom_firestore
   showroom_sync:
     path: ../../packages/showroom_sync
 

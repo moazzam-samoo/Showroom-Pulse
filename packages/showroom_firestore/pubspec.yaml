@@ -1,0 +1,15 @@
+name: showroom_firestore
+description: Firestore over REST for Showroom Pulse sync (the SyncStore of showroom_sync), with a service account (developer tools) or a Firebase ID token (Windows app, mobile app).
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+
+dependencies:
+  http: ^1.2.0
+  showroom_sync:
+    path: ../showroom_sync
+
+dev_dependencies:
+  test: ^1.25.0

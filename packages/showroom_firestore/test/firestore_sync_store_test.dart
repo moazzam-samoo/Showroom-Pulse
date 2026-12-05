@@ -2,9 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:license_admin/license_admin.dart';
 import 'package:showroom_sync/showroom_sync.dart';
-import 'package:sync_spike/firestore_sync_store.dart';
+import 'package:showroom_firestore/showroom_firestore.dart';
 import 'package:test/test.dart';
 
 /// FirestoreSyncStore without the network: requests it builds and how it
