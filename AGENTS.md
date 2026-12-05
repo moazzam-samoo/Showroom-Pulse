@@ -37,7 +37,7 @@ The brand was renamed from "Tahir Showroom" to **"Showroom Pulse"**. The package
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs   # after editing any @collection model
 flutter analyze            # 0 errors/warnings in app code; ~360 infos (withOpacity deprecations, generated files)
-flutter test               # ~505 tests, see §11
+flutter test               # ~531 tests, see §11
 flutter run -d windows
 ```
 The installer is `installer/setup.iss` (Inno Setup) with `installer/vc_redist.x64.exe`.
@@ -268,7 +268,9 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 - `CloudAccount` (`features/cloud/domain/cloud_account.dart`): sign up (showroom, owner, phone, email, password ≥ 8), verification **link** (not OTP; send again at most once a minute), `requestTrial` writes `trial_requests/<uid>`, `status()` re-reads Firebase and returns the `GoOnlineStep` (account, verifyEmail, requestTrial, waitingApproval, rejected + reason, wrongPc, upload, connected; offline keeps the last step). The workspace comes from the login's claims (read from the ID token: `IdTokenResult.claims` is null on Windows) and is kept in prefs `cloud_workspace`. Seams: `CloudAuth`, `TrialRequestStore`; real ones in `data/firebase_cloud.dart`.
 - `CloudUpload` + `CloudTotals`: publish everything, read the cloud back, and compare stock, open contracts, outstanding installments, cash per pool and sales tax due (PC figures from the app's own sources; money matches within Rs 1). PC data is only read.
 - `CloudConnection.store()`: the `FirestoreSyncStore` for the signed-in owner.
-- Screen 2, the wizard (`/go-online`): `GoOnlineController` (`step`, `busy`, `error`, `info`, `offline`, `trialDays` from `billing/config`, `uploading`, `uploadResult`, `uploadError`; polls `status()` every 5 s while waiting for the link click or the approval; `canApprove` only when every total matches) and `GoOnlineView` / `GoOnlinePanel` (left stepper, one step on the right, keys `goOnline.*`). `GoOnlineBinding` wires Firebase, the PC id (`SignedLicense.deviceId`), `mainBranchUid` and the showroom settings. No entry button yet: screen 1 (the Upgrade card in Settings) opens it.
+- Screen 2, the wizard (`/go-online`): `GoOnlineController` (`step`, `busy`, `error`, `info`, `offline`, `trialDays` from `billing/config`, `uploading`, `uploadResult`, `uploadError`; polls `status()` every 5 s while waiting for the link click or the approval; `canApprove` only when every total matches) and `GoOnlineView` / `GoOnlinePanel` (left stepper, one step on the right, keys `goOnline.*`). `GoOnlineBinding` wires Firebase, the PC id (`SignedLicense.deviceId`), `mainBranchUid` and the showroom settings. Opened from Settings → Cloud.
+- Screen 1, Settings → **Cloud** (`CloudSettingsView`): `UpgradeCloudCard` + `UpgradeCloudController` (`stage` notStarted/inProgress/connected from prefs, `offer`, `offline`). `CloudOffer` (`domain/cloud_offer.dart`) reads the active `plans/*` in order and `billing/config` (trial days, Lifetime discount; a Lifetime license is `SignedLicense` plan `offline`) through `PlanSource` (`FirestorePlanSource`). Plans and billing are readable **without** signing in (rules).
+- `CloudSyncService` (`domain/cloud_sync_service.dart`, permanent, registered at the end of `initializeAsyncServices`): publishes with `Publisher` at start, every 5 min, after the wizard's Approve and when the indicator is tapped; only once `cloud_workspace` and `cloud_upload_approved` are set. `state`: hidden, syncing, synced, offline, needsAttention (+ `message`, `lastSynced`). `SyncIndicator` (sidebar, compact; expanded on the Cloud card). Publishing on each change is still to do.
 
 ### walkthrough
 - `WalkthroughService` uses prefs `walkthrough_completed` and `walkthrough_completed_<tab>`. `WalkthroughController` has `currentPage`.
@@ -279,7 +281,7 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 **Before changing code, read [docs/testing/TESTING_GUIDE.md](docs/testing/TESTING_GUIDE.md): it lists the tests you must write for each kind of change** (money, installments, sales, deletes, new DB fields, PDFs, dialogs, ...).
 
 ```bash
-flutter test                      # whole suite (~505 tests, about 2.5 min)
+flutter test                      # whole suite (~531 tests, about 2.5 min)
 flutter test test/core            # services, utils, PDFs
 flutter test test/features/<x>    # one feature
 cd packages/showroom_domain && dart test   # domain package (~48 tests, not run by flutter test)

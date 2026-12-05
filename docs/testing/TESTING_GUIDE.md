@@ -222,6 +222,7 @@ Every cloud screen or feature is also checked live, from the Windows build, with
 bash tools/license_admin/tool/go_online_sim.sh closed   # before the new rules are published
 bash tools/license_admin/tool/go_online_sim.sh open     # after firebase/firestore.rules is published
 bash tools/license_admin/tool/go_online_sim.sh wizard   # screen 2: the Go Online wizard driven by taps
+bash tools/license_admin/tool/go_online_sim.sh upgrade  # screen 1: plans before sign-in, sync indicator
 ```
 
 - Owner side: `integration_test/go_online_live_test.dart` (in-memory settings and a temp database: the real app's data on the PC is never touched). It prints `SIM_WAIT=<step>` and waits.
