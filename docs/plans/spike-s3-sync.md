@@ -45,7 +45,7 @@ workspaces/{wid}/records/{type}_{uid}    one document per synced record (bike, c
 1. A user action writes the local change and a `Command` row (`pending`) in one Isar transaction (plan §6.3, unchanged).
 2. The sync worker creates `commands/{uid}` (create-only). "Already exists" counts as sent.
 3. The **authority** for the command's branch applies it:
-   - In R1 the PC is the only writer, so its own commands are already applied: it publishes the changed records and marks the command `applied` in **one Firestore transaction** that also raises `changeSeq`.
+   - In R1 the PC is the only writer, so its own commands are already applied: it publishes the changed records and marks the command `applied` in **one Firestore transaction** that also raises `changeSeq`. Over REST an owner's login may not open a read-write transaction (403 under security rules, found by the live Go Online simulation on 2026-12-06), so this is one atomic **commit** with the workspace document's `updateTime` as precondition (`exists: false` for a new workspace); a failed precondition means another writer moved first and is a seq conflict.
    - From R2/R3, commands from phones or other branches arrive as `pending`. The branch PC listens, re-runs the handler from `showroom_domain` against its local state, and either publishes the result (`applied`) or marks it `rejected` with a reason code (`bikeNotAvailable`, `insufficientCash`, ...).
 
 **Pull (every other device):** query `records` with `seq > lastSeq`, apply locally, save `lastSeq`. Live updates use a Firestore listener on the same query.

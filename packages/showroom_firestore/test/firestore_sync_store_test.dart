@@ -93,5 +93,72 @@ void main() {
     final c = (await s.command('ws-1', 'c1'))!;
     expect((c.uid, c.status, c.appliedSeq), ('c1', CommandStatus.applied, 7));
   });
+
+  // An owner's login (Firebase rules) may not open a read-write transaction
+  // over REST (403, found by the live Go Online simulation), so publish and
+  // apply read the workspace, then commit with an updateTime precondition.
+  group('without read-write transactions', () {
+    const wsDoc = '{"name":"projects/p/databases/(default)/documents/sync_spike/run-1/workspaces/ws-1",'
+        '"fields":{"changeSeq":{"integerValue":"7"}},"updateTime":"2026-12-06T10:00:00.123456Z"}';
+    SyncRecord rec(String uid) =>
+        SyncRecord(type: 'bike', uid: uid, branchId: 'SDR', data: const {'maker': 'Honda'});
+
+    test('publish reads the workspace and commits with its updateTime as precondition', () async {
+      final log = <http.Request>[];
+      final s = storeWith((r) async {
+        if (r.method == 'GET') return http.Response(wsDoc, 200);
+        return http.Response('{"writeResults":[{},{}]}', 200);
+      }, log: log);
+      expect(await s.publish('ws-1', [rec('b1')], afterSeq: 7), 8);
+      expect(log.map((r) => r.url.path), isNot(contains(endsWith(':beginTransaction'))));
+      final commit = jsonDecode(log.last.body) as Map<String, dynamic>;
+      expect(commit.containsKey('transaction'), isFalse);
+      final ws = (commit['writes'] as List).last as Map<String, dynamic>;
+      expect(ws['currentDocument'], {'updateTime': '2026-12-06T10:00:00.123456Z'});
+    });
+
+    test('the first publish to a new workspace needs it not to exist yet', () async {
+      final log = <http.Request>[];
+      final s = storeWith((r) async {
+        if (r.method == 'GET') return http.Response('{"error":{"code":404,"status":"NOT_FOUND"}}', 404);
+        return http.Response('{"writeResults":[{},{}]}', 200);
+      }, log: log);
+      expect(await s.publish('ws-1', [rec('b1')], afterSeq: 0), 1);
+      final ws = ((jsonDecode(log.last.body) as Map)['writes'] as List).last as Map;
+      expect(ws['currentDocument'], {'exists': false});
+    });
+
+    test('a workspace that moved before the commit is a seq conflict', () async {
+      var gets = 0;
+      final s = storeWith((r) async {
+        if (r.method == 'GET') {
+          gets++;
+          return http.Response(gets == 1 ? wsDoc : wsDoc.replaceFirst('"7"', '9'), 200);
+        }
+        return http.Response('{"error":{"code":400,"status":"FAILED_PRECONDITION","message":"stale"}}', 400);
+      });
+      await expectLater(s.publish('ws-1', [rec('b1')], afterSeq: 7),
+          throwsA(isA<SeqConflictException>().having((e) => e.actual, 'actual', 9)));
+    });
+
+    test('applying a command commits with preconditions on the workspace and the command', () async {
+      final log = <http.Request>[];
+      const cmdDoc = '{"name":"projects/p/databases/(default)/documents/sync_spike/run-1/workspaces/ws-1/commands/c1",'
+          '"fields":{"type":{"stringValue":"RecordPayment"},"schemaVersion":{"integerValue":"1"},'
+          '"branchId":{"stringValue":"SDR"},"deviceId":{"stringValue":"PC-A"},"payload":{"mapValue":{}},"clientTime":{"timestampValue":"2026-12-06T10:00:00Z"},'
+          '"status":{"stringValue":"pending"}},"updateTime":"2026-12-06T10:00:01Z"}';
+      final s = storeWith((r) async {
+        if (r.method == 'GET') return http.Response(r.url.path.endsWith('/c1') ? cmdDoc : wsDoc, 200);
+        return http.Response('{"writeResults":[{},{},{}]}', 200);
+      }, log: log);
+      expect(await s.applyCommand('ws-1', 'c1', [rec('b1')]), 8);
+      expect(log.map((r) => r.url.path), isNot(contains(endsWith(':beginTransaction'))));
+      final commit = jsonDecode(log.last.body) as Map<String, dynamic>;
+      expect(commit.containsKey('transaction'), isFalse);
+      final writes = (commit['writes'] as List).cast<Map<String, dynamic>>();
+      expect(writes[1]['currentDocument'], {'updateTime': '2026-12-06T10:00:01Z'});
+      expect(writes[2]['currentDocument'], {'updateTime': '2026-12-06T10:00:00.123456Z'});
+    });
+  });
 }
 // Authored by: Moazzam Samoo

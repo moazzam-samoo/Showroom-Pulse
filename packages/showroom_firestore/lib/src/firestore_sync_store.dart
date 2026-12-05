@@ -31,7 +31,7 @@ class FirestoreSyncStore implements SyncStore {
   int reads = 0;
   int writes = 0;
 
-  /// Transactions that Firestore aborted because of a concurrent write.
+  /// Commits refused because another writer moved the workspace in between.
   int conflictRetries = 0;
 
   /// Workspaces this store wrote to (for cleanup).
@@ -182,7 +182,32 @@ class FirestoreSyncStore implements SyncStore {
     return docs.map(_commandFrom).toList();
   }
 
-  // ---- apply (transaction) ----
+  // ---- apply (optimistic commit) ----
+  //
+  // An owner's login may not open a read-write transaction over REST (403
+  // under security rules), so apply and publish read the documents, then
+  // commit with their updateTime as precondition. A commit is atomic; if
+  // another writer moved a document in between, the precondition fails.
+
+  /// The document [name], or null when it does not exist.
+  Future<Map<String, dynamic>?> _readDoc(String name, String what) async {
+    final r = await _call(() => _client.get(_url(name)), what);
+    reads++;
+    if (r.statusCode == 404) return null;
+    if (r.statusCode != 200) _fail(r, what);
+    return jsonDecode(r.body) as Map<String, dynamic>;
+  }
+
+  static int _seqOf(Map<String, dynamic>? doc) =>
+      FirestoreCodec.decodeFields(doc?['fields'] as Map<String, dynamic>?)['changeSeq'] as int? ?? 0;
+
+  /// Precondition: [doc] is still the version that was read.
+  static Map<String, Object?> _unchanged(Map<String, dynamic>? doc) =>
+      doc == null ? {'exists': false} : {'updateTime': doc['updateTime']};
+
+  /// A precondition failed: someone wrote in between.
+  static bool _moved(http.Response r) =>
+      const {'FAILED_PRECONDITION', 'ABORTED', 'ALREADY_EXISTS', 'NOT_FOUND'}.contains(_errorStatus(r));
 
   @override
   Future<int> applyCommand(String workspace, String uid, List<SyncRecord> records) async {
@@ -190,38 +215,13 @@ class FirestoreSyncStore implements SyncStore {
     final wsName = docName(workspace, '');
     final cmdName = docName(workspace, 'commands/$uid');
     for (var attempt = 0;; attempt++) {
-      final begin = await _post(_db, ':beginTransaction', {}, 'begin transaction');
-      if (begin.statusCode != 200) _fail(begin, 'begin transaction');
-      final txn = (jsonDecode(begin.body) as Map)['transaction'] as String;
-
-      final got = await _post(_db, ':batchGet', {
-        'documents': [wsName, cmdName],
-        'transaction': txn,
-      }, 'read for apply $uid');
-      if (got.statusCode != 200) _fail(got, 'read for apply $uid');
-      reads += 2;
-      final found = <String, Map<String, dynamic>>{};
-      for (final row in jsonDecode(got.body) as List) {
-        final doc = (row as Map)['found'] as Map<String, dynamic>?;
-        if (doc != null) found[doc['name'] as String] = doc;
-      }
-      final cmdDoc = found[cmdName];
-      if (cmdDoc == null) {
-        await _rollback(txn);
-        throw StateError('No command $uid');
-      }
+      final cmdDoc = await _readDoc(cmdName, 'read for apply $uid');
+      if (cmdDoc == null) throw StateError('No command $uid');
       final cmd = _commandFrom(cmdDoc);
-      if (cmd.status == CommandStatus.applied) {
-        await _rollback(txn);
-        return cmd.appliedSeq!;
-      }
-      if (cmd.status == CommandStatus.rejected) {
-        await _rollback(txn);
-        throw StateError('Command $uid was rejected');
-      }
-      var seq = FirestoreCodec.decodeFields(found[wsName]?['fields'] as Map<String, dynamic>?)['changeSeq']
-              as int? ??
-          0;
+      if (cmd.status == CommandStatus.applied) return cmd.appliedSeq!;
+      if (cmd.status == CommandStatus.rejected) throw StateError('Command $uid was rejected');
+      final wsDoc = await _readDoc(wsName, 'read for apply $uid');
+      var seq = _seqOf(wsDoc);
 
       final w = <Map<String, Object?>>[];
       for (final rec in records) {
@@ -248,7 +248,7 @@ class FirestoreSyncStore implements SyncStore {
         'updateMask': {
           'fieldPaths': ['status', 'appliedSeq'],
         },
-        'currentDocument': {'exists': true},
+        'currentDocument': _unchanged(cmdDoc),
         'updateTransforms': [
           {'fieldPath': 'appliedAt', 'setToServerValue': 'REQUEST_TIME'},
         ],
@@ -258,27 +258,20 @@ class FirestoreSyncStore implements SyncStore {
         'updateMask': {
           'fieldPaths': ['changeSeq'],
         },
+        'currentDocument': _unchanged(wsDoc),
       });
 
-      final commit = await _post(_db, ':commit', {'writes': w, 'transaction': txn}, 'apply $uid');
+      final commit = await _post(_db, ':commit', {'writes': w}, 'apply $uid');
       if (commit.statusCode == 200) {
         writes += w.length;
         return seq;
       }
-      if (_errorStatus(commit) == 'ABORTED' && attempt < 20) {
+      if (_moved(commit) && attempt < 20) {
         conflictRetries++;
         await Future<void>.delayed(Duration(milliseconds: 50 * (attempt + 1) + Random().nextInt(100)));
         continue;
       }
       _fail(commit, 'apply $uid');
-    }
-  }
-
-  Future<void> _rollback(String txn) async {
-    try {
-      await _post(_db, ':rollback', {'transaction': txn}, 'rollback');
-    } on SyncNetworkException {
-      // The transaction expires on its own.
     }
   }
 
@@ -310,36 +303,16 @@ class FirestoreSyncStore implements SyncStore {
   // ---- R1: direct publish by the only writer ----
 
   @override
-  Future<int> changeSeq(String workspace) async {
-    final r = await _call(() => _client.get(_url(docName(workspace, ''))), 'read workspace');
-    reads++;
-    if (r.statusCode == 404) return 0;
-    if (r.statusCode != 200) _fail(r, 'read workspace');
-    final f = FirestoreCodec.decodeFields((jsonDecode(r.body) as Map)['fields'] as Map<String, dynamic>?);
-    return f['changeSeq'] as int? ?? 0;
-  }
+  Future<int> changeSeq(String workspace) async => _seqOf(await _readDoc(docName(workspace, ''), 'read workspace'));
 
   @override
   Future<int> publish(String workspace, List<SyncRecord> records, {required int afterSeq}) async {
     touched.add(workspace);
     final wsName = docName(workspace, '');
-    final begin = await _post(_db, ':beginTransaction', {}, 'begin transaction');
-    if (begin.statusCode != 200) _fail(begin, 'begin transaction');
-    final txn = (jsonDecode(begin.body) as Map)['transaction'] as String;
-    final got = await _post(_db, ':batchGet', {
-      'documents': [wsName],
-      'transaction': txn,
-    }, 'read for publish');
-    if (got.statusCode != 200) _fail(got, 'read for publish');
-    reads++;
-    final doc = ((jsonDecode(got.body) as List).single as Map)['found'] as Map<String, dynamic>?;
-    final current =
-        FirestoreCodec.decodeFields(doc?['fields'] as Map<String, dynamic>?)['changeSeq'] as int? ?? 0;
-    if (current != afterSeq || records.isEmpty) {
-      await _rollback(txn);
-      if (current != afterSeq) throw SeqConflictException(current);
-      return afterSeq;
-    }
+    final wsDoc = await _readDoc(wsName, 'read for publish');
+    final current = _seqOf(wsDoc);
+    if (current != afterSeq) throw SeqConflictException(current);
+    if (records.isEmpty) return afterSeq;
     var seq = afterSeq;
     final w = <Map<String, Object?>>[
       for (final rec in records)
@@ -361,14 +334,15 @@ class FirestoreSyncStore implements SyncStore {
         'updateMask': {
           'fieldPaths': ['changeSeq'],
         },
+        'currentDocument': _unchanged(wsDoc),
       },
     ];
-    final commit = await _post(_db, ':commit', {'writes': w, 'transaction': txn}, 'publish');
+    final commit = await _post(_db, ':commit', {'writes': w}, 'publish');
     if (commit.statusCode == 200) {
       writes += w.length;
       return seq;
     }
-    if (_errorStatus(commit) == 'ABORTED') {
+    if (_moved(commit)) {
       conflictRetries++;
       throw SeqConflictException(await changeSeq(workspace));
     }
