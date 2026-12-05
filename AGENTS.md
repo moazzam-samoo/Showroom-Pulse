@@ -30,13 +30,14 @@ The brand was renamed from "Tahir Showroom" to **"Showroom Pulse"**. The package
 | PDF | `pdf`, `printing` |
 | Charts | `fl_chart` |
 | Desktop | `window_manager`, `tray_manager`, `local_notifier`, `windows_single_instance` |
+| Cloud (Go Online) | `firebase_auth` (owner login, Windows works, spike S3 Q7), Firestore over REST with the owner's ID token (`packages/showroom_firestore`) |
 | Licensing | Signed Ed25519 licenses (`packages/showroom_license`, renewed from Firestore `licenses/<PC id>`); old PCs fall back to Firestore `allowed_devices` |
 
 ```bash
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs   # after editing any @collection model
 flutter analyze            # 0 errors/warnings in app code; ~360 infos (withOpacity deprecations, generated files)
-flutter test               # ~433 tests, see §11
+flutter test               # ~474 tests, see §11
 flutter run -d windows
 ```
 The installer is `installer/setup.iss` (Inno Setup) with `installer/vc_redist.x64.exe`.
@@ -85,8 +86,9 @@ lib/                            app code (below)
 packages/showroom_domain/       pure-Dart business rules shared with mobile/server (installments, schedule, pools, tax)
 packages/showroom_license/      signed license format, verification and expiry policy
 packages/showroom_sync/         pure-Dart sync: outbox, push, branch authority, pull over a SyncStore (Firestore / memory); spike S3
+packages/showroom_firestore/    Firestore over REST: FirestoreSyncStore, FirestoreCodec, IdTokenClient (calls as the signed-in owner, so the rules apply); used by the app and the tools
 tools/license_admin/            developer CLI + shared logic: keygen, issue, publish, doctor; Firestore REST, ShowroomRepository (never shipped)
-tools/sync_spike/               spike S3: FirestoreSyncStore over REST, live tests and benchmark in a scratch area, Auth admin (test users, claims) (never shipped)
+tools/sync_spike/               spike S3: live tests of FirestoreSyncStore (now in packages/showroom_firestore) and benchmark in a scratch area, Auth admin (test users, claims) (never shipped)
 tools/auth_spike/               spike S3 Q7: Windows Flutter app that tests Firebase Auth sign-in (never shipped)
 tools/license_manager/          developer Windows app: client licenses (list, create, renew, edit, disable) a Plans tab (Cloud plans, prices, trial settings in `plans/`, `billing/config`) and an Online tab (trial requests with Approve/Reject that set the owner's Auth claims, trials, payments, delete of unpaid trials in `subscriptions/`, `trials/`, `trial_requests/`) (never shipped). Firebase Auth admin calls (`AuthAdmin`) live in `tools/license_admin/lib/auth_admin.dart`
 test/                           core/, features/<feature>/, widgets/, helpers/
@@ -259,6 +261,12 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 - `CloudRecords.snapshot(isar)` (`features/sync/domain/cloud_records.dart`): one `SyncRecord` per synced row for the cloud. Money in paisa (`…Paisa`), references by uid (`bikeUid`, cash-sale witness → `saleUid`), local ISO dates, no file names, paths, users or passwords. `Bike.model`/`brand` go out as `maker`/`variant`.
 - `Publisher` (`features/sync/domain/publisher.dart`): one run at a time per database and workspace (a second run waits). `PublishRun.status`: `synced`, `offline`, `retryLater` (the cloud kept moving: not synced), `duplicateIds` (nothing sent), `heldAfterRestore` (the file `FileService.cloudPublishHoldMarker` exists after a backup restore, checkpoint restore or factory reset; nothing is sent until the owner releases it with `Publisher.releaseHold`). Sends only what changed since the last publish (`SyncStore.publish`, guarded by `changeSeq`), tombstones rows that are gone (own branches only), chunks of 400, resumes after a cut, and re-reads the cloud when its `changeSeq` is not the remembered one (restore, checkpoint, lost reply, new PC). Not wired to Firestore or the UI yet (Go Online).
 
+### cloud (Go Online, R1, option A; plan §4.6)
+- `CloudAccount` (`features/cloud/domain/cloud_account.dart`): sign up (showroom, owner, phone, email, password ≥ 8), verification **link** (not OTP; send again at most once a minute), `requestTrial` writes `trial_requests/<uid>`, `status()` re-reads Firebase and returns the `GoOnlineStep` (account, verifyEmail, requestTrial, waitingApproval, rejected + reason, wrongPc, upload, connected; offline keeps the last step). The workspace comes from the login's claims (read from the ID token: `IdTokenResult.claims` is null on Windows) and is kept in prefs `cloud_workspace`. Seams: `CloudAuth`, `TrialRequestStore`; real ones in `data/firebase_cloud.dart`.
+- `CloudUpload` + `CloudTotals`: publish everything, read the cloud back, and compare stock, open contracts, outstanding installments, cash per pool and sales tax due (PC figures from the app's own sources; money matches within Rs 1). PC data is only read.
+- `CloudConnection.store()`: the `FirestoreSyncStore` for the signed-in owner.
+- No UI yet: the wizard screens come next (plan §4.6 build order).
+
 ### walkthrough
 - `WalkthroughService` uses prefs `walkthrough_completed` and `walkthrough_completed_<tab>`. `WalkthroughController` has `currentPage`.
 - Widgets: `WalkthroughView`, `IntroSlide`, `CoachMarkOverlay` (custom painter), `CoachMarkTarget`, `InvestmentIntroOverlay`.
@@ -268,13 +276,14 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 **Before changing code, read [docs/testing/TESTING_GUIDE.md](docs/testing/TESTING_GUIDE.md): it lists the tests you must write for each kind of change** (money, installments, sales, deletes, new DB fields, PDFs, dialogs, ...).
 
 ```bash
-flutter test                      # whole suite (~396 tests, about 1 min)
+flutter test                      # whole suite (~474 tests, about 2.5 min)
 flutter test test/core            # services, utils, PDFs
 flutter test test/features/<x>    # one feature
 cd packages/showroom_domain && dart test   # domain package (~48 tests, not run by flutter test)
 cd packages/showroom_license && dart test  # license format and policy (~20)
 cd packages/showroom_sync && dart test     # sync client, authority, publish, in-memory store (~32)
-cd tools/sync_spike && dart test           # Firestore sync store and Auth admin offline (~11); SYNC_SPIKE_LIVE=1 adds live tests on a scratch area
+cd packages/showroom_firestore && dart test  # Firestore REST store, codec, ID-token client (~10)
+cd tools/sync_spike && dart test           # live only: SYNC_SPIKE_LIVE=1 runs the Firestore store on a scratch area
 cd tools/license_admin && dart test        # license admin tool, showroom, plan, subscription and trial request repositories, Auth admin (~99)
 cd tools/license_manager && flutter test   # License Manager UI, including the Plans and Online tabs (~30)
 ```

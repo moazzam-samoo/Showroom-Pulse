@@ -27,6 +27,8 @@ dependencies:
     path: packages/showroom_domain
   showroom_sync:
     path: packages/showroom_sync
+  showroom_firestore:
+    path: packages/showroom_firestore
   isar_community: ^3.4.1
   isar_community_flutter_libs: ^3.4.1
   
@@ -75,6 +77,7 @@ dependencies:
   cloud_firestore: ^5.6.9
   # Go Online: the owner's cloud login (spike S3, Q7)
   firebase_auth: ^5.7.0
+  http: ^1.2.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

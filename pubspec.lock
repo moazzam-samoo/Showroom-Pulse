@@ -441,7 +441,7 @@ packages:
     source: hosted
     version: "1.0.0"
   http:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: http
       sha256: "87721a4a50b19c7f1d49001e51409bddc46303966ce89a65af4f4e6004896412"
@@ -884,6 +884,13 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/showroom_domain"
+      relative: true
+    source: path
+    version: "0.1.0"
+  showroom_firestore:
+    dependency: "direct main"
+    description:
+      path: "packages/showroom_firestore"
       relative: true
     source: path
     version: "0.1.0"
