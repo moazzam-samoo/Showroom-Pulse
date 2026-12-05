@@ -16,6 +16,7 @@ void main() {
   late CloudAccount account;
   late List<Object> uploads; // CloudUploadResult or an exception, one per run
   late int holdsReleased;
+  late int connectedCalls;
   late GoOnlineController c;
 
   const owner = OwnerDetails(showroom: 'Ali Motors', owner: 'Ali', phone: '0300-1234567', email: 'ali@x.pk');
@@ -32,6 +33,7 @@ void main() {
           return next as CloudUploadResult;
         },
         releaseHold: () async => holdsReleased++,
+        onConnected: () => connectedCalls++,
         fallbackDetails: fallback,
         loadTrialDays: trialDays,
         pollEvery: null,
@@ -44,6 +46,7 @@ void main() {
     account = CloudAccount(auth, requests, pcId: 'PC-1', branchId: 'branch-main', clock: () => auth.now);
     uploads = [];
     holdsReleased = 0;
+    connectedCalls = 0;
     c = make();
   });
 
@@ -177,6 +180,7 @@ void main() {
     expect(c.canApprove, isTrue);
     await c.approveTotals();
     expect((c.step.value, c.stepperIndex), (GoOnlineStep.connected, 4));
+    expect(connectedCalls, 1, reason: 'the sync indicator starts at once');
     await c.refreshStatus();
     expect(c.step.value, GoOnlineStep.connected, reason: 'remembered');
   });

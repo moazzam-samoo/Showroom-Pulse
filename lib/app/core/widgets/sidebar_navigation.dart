@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:tahir_showroom/app/core/constants/app_colors.dart';
 import 'package:tahir_showroom/app/core/constants/app_spacing.dart';
 import 'package:tahir_showroom/app/core/widgets/app_showroom_logo.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/widgets/sync_indicator.dart';
 
 /// Sidebar Navigation Widget
 /// 
@@ -128,6 +129,8 @@ class _SidebarNavigationState extends State<SidebarNavigation> {
                   ],
                 ),
               ),
+              // Sync state once the showroom is online (plan §4.6)
+              const SyncIndicator(),
               // Bottom Items
               _buildNavItem(8, LucideIcons.settings, 'Settings', isDark),
               const SizedBox(height: AppSpacing.sm),

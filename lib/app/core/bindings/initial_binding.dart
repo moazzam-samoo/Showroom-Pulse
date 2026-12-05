@@ -11,6 +11,9 @@ import '../../features/auth/presentation/controllers/login_controller.dart';
 import '../../features/auth/data/auth_service.dart';
 import '../services/notification_service.dart';
 import '../services/report_pdf_service.dart';
+import '../../features/cloud/data/cloud_connection.dart';
+import '../../features/cloud/domain/cloud_sync_service.dart';
+import '../../features/sync/domain/publisher.dart';
 import '../services/checkpoint_service.dart';
 import '../services/customer_export_service.dart';
 import '../services/walkthrough_service.dart';
@@ -99,6 +102,15 @@ Future<bool> initializeAsyncServices() async {
   // Initial check and start timer
   await notificationService.checkAndNotify();
   notificationService.startPeriodicCheck();
+
+  // Cloud sync (only does something once the showroom is online)
+  Get.put(CloudSyncService(publish: (ws) {
+    final files = Get.find<FileService>();
+    return Publisher(Get.find<IsarService>().isar, CloudConnection.store(),
+            workspace: ws, holdMarker: files.cloudPublishHoldMarker)
+        .run();
+  }), permanent: true)
+      .syncNow();
 
   return isFreshDb;
 }

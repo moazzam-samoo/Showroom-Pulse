@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../domain/cloud_account.dart';
+import '../domain/cloud_offer.dart';
 
 const _timeout = Duration(seconds: 15);
 
@@ -109,5 +110,28 @@ Future<int?> cloudTrialDays([FirebaseFirestore? db]) async {
   final d = await (db ?? FirebaseFirestore.instance).doc('billing/config').get().timeout(_timeout);
   final v = d.data()?['trialDays'];
   return v is int ? v : null;
+}
+/// `plans/*` and `billing/config` for the Upgrade card. Readable without
+/// signing in (firebase/firestore.rules): the card shows before Go Online.
+class FirestorePlanSource implements PlanSource {
+  FirestorePlanSource([FirebaseFirestore? db]) : _db = db ?? FirebaseFirestore.instance;
+  final FirebaseFirestore _db;
+
+  @override
+  Future<Map<String, Map<String, Object?>>> plans() async {
+    final q = await _db.collection('plans').get().timeout(_timeout);
+    return {for (final d in q.docs) d.id: _plain(d.data())};
+  }
+
+  @override
+  Future<Map<String, Object?>?> config() async {
+    final d = await _db.doc('billing/config').get().timeout(_timeout);
+    final data = d.data();
+    return data == null ? null : _plain(data);
+  }
+
+  /// Timestamps become DateTime, like the License Manager's codec.
+  static Map<String, Object?> _plain(Map<String, dynamic> m) =>
+      {for (final e in m.entries) e.key: e.value is Timestamp ? (e.value as Timestamp).toDate() : e.value};
 }
 // Authored by: Moazzam Samoo

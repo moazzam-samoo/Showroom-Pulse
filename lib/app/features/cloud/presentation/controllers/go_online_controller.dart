@@ -22,6 +22,7 @@ class GoOnlineController extends GetxController {
     required this.account,
     required this.upload,
     this.releaseHold,
+    this.onConnected,
     this.fallbackDetails,
     this.loadTrialDays,
     this.pollEvery = const Duration(seconds: 5),
@@ -32,6 +33,9 @@ class GoOnlineController extends GetxController {
 
   /// Lets restored data go online (`Publisher.releaseHold`).
   final Future<void> Function()? releaseHold;
+
+  /// The showroom just went online (starts the sync indicator).
+  final void Function()? onConnected;
 
   /// From the showroom settings, for a login that signed in on this PC
   /// without signing up here.
@@ -245,6 +249,7 @@ class GoOnlineController extends GetxController {
     if (!canApprove) return;
     await account.markUploadApproved();
     step.value = GoOnlineStep.connected;
+    onConnected?.call();
   }
 
   /// Signs out of the online account (the PC data stays as it is).

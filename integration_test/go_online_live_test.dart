@@ -21,7 +21,12 @@ import 'package:tahir_showroom/app/data/models/sync_key.dart';
 import 'package:tahir_showroom/app/features/cloud/data/cloud_connection.dart';
 import 'package:tahir_showroom/app/features/cloud/data/firebase_cloud.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_account.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_offer.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_sync_service.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_upload.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/controllers/upgrade_cloud_controller.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/widgets/sync_indicator.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/widgets/upgrade_cloud_card.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/controllers/go_online_controller.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/views/go_online_view.dart';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
@@ -47,6 +52,11 @@ import 'package:tahir_showroom/firebase_options.dart';
 /// PHASE=wizard: screen 2 (the Go Online wizard) on screen, driven by taps:
 /// create account, the link click noticed by polling, request, rejection
 /// with its reason, send again, approval, upload, totals, Approve.
+///
+/// PHASE=upgrade: screen 1 and the sync indicator: the Upgrade card reads
+/// the plans before any sign-in; once online, the sync service publishes
+/// with the real Publisher and the indicator shows Synced, then Needs
+/// attention after a sign-out.
 ///
 /// Uses in-memory settings and a database in a temp folder, so the real
 /// app's settings and data on this PC are never touched. No email is sent
@@ -371,6 +381,114 @@ void main() {
     // ignore: avoid_print
     print('SIM_DONE');
   }, timeout: const Timeout(Duration(minutes: 30)), skip: phase != 'wizard');
+  testWidgets('Upgrade card and sync indicator (screen 1)', (tester) async {
+    expect(email, startsWith('sim-'), reason: 'pass --dart-define=EMAIL=sim-…@example.com');
+    final auth = _NoMailAuth(FirebaseCloudAuth());
+    if (auth.currentUser != null) await auth.signOut();
+
+    // 1. Signed out: the card reads the plans and the trial from the cloud.
+    final source = FirestorePlanSource();
+    final offer = await CloudOffer.load(source);
+    for (final p in offer.plans) {
+      // ignore: avoid_print
+      print('SIM_PLAN ${p.name}: ${p.days} days, Rs ${p.pricePkr} (Lifetime Rs ${offer.priceFor(p, lifetime: true)})');
+    }
+    // ignore: avoid_print
+    print('SIM_TRIAL_DAYS=${offer.trialDays} SIM_LIFETIME_OFF=${offer.lifetimeDiscountPercent}%');
+    var opened = 0;
+    final card = Get.put(UpgradeCloudController(source: source, isLifetime: () => true, onGoOnline: () => opened++));
+    Widget app(Widget child) => GetMaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.lightTheme,
+          home: Scaffold(body: SingleChildScrollView(padding: const EdgeInsets.all(24), child: child)),
+        );
+    await tester.pumpWidget(app(const UpgradeCloudCard()));
+    await card.load();
+    await tester.pump();
+    expect(card.offline.value, isFalse, reason: 'plans must be readable without signing in');
+    expect(find.textContaining('${offer.trialDays} days free'), findsOneWidget);
+    expect(card.stage.value, CloudStage.notStarted);
+    await tester.tap(find.byKey(const Key('cloud.goOnline')));
+    expect(opened, 1);
+
+    // 2. Online (request, approval, first upload approved) on a test database.
+    final user = await auth.signUp(email, password);
+    // ignore: avoid_print
+    print('SIM_UID=${user.uid}');
+    final pcId = 'SIM-PC-${email.substring(4, email.indexOf('@')).toUpperCase()}';
+    const branch = 'sim-branch';
+    final account = CloudAccount(auth, FirestoreTrialRequests(), pcId: pcId, branchId: branch);
+    await waitFor('verify', () async => (await auth.reload())?.emailVerified ?? false);
+    await account.requestTrial(
+        details: const OwnerDetails(showroom: 'Sim Motors', owner: 'Sim Owner', phone: '0300-0000000', email: email));
+    await waitFor('approve', () async => (await account.status()).step == GoOnlineStep.upload);
+    final ws = (await CloudAccount.savedWorkspace())!;
+
+    SyncKeys.branchId = branch;
+    final dir = await Directory.systemTemp.createTemp('go_online_upgrade_');
+    Get.put<FileService>(await FileService().initWithRoot(dir.path));
+    final isar = (Get.put<IsarService>(await IsarService().init())).isar;
+    await isar.writeTxn(() async {
+      for (var i = 0; i < 5; i++) {
+        await isar.bikes.put(Bike()
+          ..engineNumber = 'UPG-E$i'
+          ..chassisNumber = 'UPG-C$i'
+          ..model = 'Suzuki'
+          ..brand = 'GS150'
+          ..color = 'Blue'
+          ..modelYear = 2025
+          ..purchasePrice = 200000
+          ..cashSalePrice = 260000
+          ..status = BikeStatusEnum.available);
+      }
+    });
+    final store = CloudConnection.store();
+    var lastRun = const PublishRun(status: PublishStatus.offline);
+    final sync = Get.put(CloudSyncService(
+        publish: (w) async => lastRun = await Publisher(isar, store, workspace: w).run(), every: null));
+
+    // Not approved by the owner yet: no indicator, nothing sent.
+    await sync.syncNow();
+    expect(sync.state.value, SyncIndicatorState.hidden);
+    await account.markUploadApproved();
+    expect(await store.changeSeq(ws), 0);
+
+    // 3. Online: the indicator syncs and says so; the card shows it.
+    await tester.pumpWidget(app(const Column(children: [UpgradeCloudCard(), SyncIndicator(expanded: true)])));
+    await card.load();
+    await tester.tap(find.byKey(const Key('cloud.syncIndicator')).last);
+    await sync.syncNow();
+    await tester.pump();
+    // ignore: avoid_print
+    print('SIM_SYNC first: ${sync.state.value.name}, ${lastRun.published} records, "${sync.message.value}"');
+    expect(sync.state.value, SyncIndicatorState.synced);
+    expect(lastRun.published, 5);
+    expect(find.text('Your showroom is online'), findsOneWidget);
+    expect(find.text('Synced'), findsWidgets);
+
+    // 4. A change: only that record goes.
+    final bike = (await isar.bikes.filter().engineNumberEqualTo('UPG-E2').findFirst())!;
+    await isar.writeTxn(() => isar.bikes.put(bike..cashSalePrice = 265000));
+    await sync.syncNow();
+    // ignore: avoid_print
+    print('SIM_SYNC change: ${sync.state.value.name}, ${lastRun.published} record');
+    expect((sync.state.value, lastRun.published), (SyncIndicatorState.synced, 1));
+
+    // 5. Signed out: needs attention, in plain words.
+    await FirebaseAuth.instance.signOut();
+    await sync.syncNow();
+    await tester.pump();
+    // ignore: avoid_print
+    print('SIM_SYNC signed out: ${sync.state.value.name}, "${sync.message.value}"');
+    expect(sync.state.value, SyncIndicatorState.needsAttention);
+    expect(find.text('Needs attention'), findsOneWidget);
+    expect(sync.message.value, contains('Sign in'));
+
+    await isar.close(deleteFromDisk: true);
+    await account.signOut();
+    // ignore: avoid_print
+    print('SIM_DONE');
+  }, timeout: const Timeout(Duration(minutes: 30)), skip: phase != 'upgrade');
 }
 
 Map<String, Object?> _request(String email, {String status = 'pending'}) => {

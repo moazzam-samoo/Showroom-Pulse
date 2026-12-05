@@ -1,0 +1,162 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_account.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_offer.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/controllers/upgrade_cloud_controller.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/widgets/upgrade_cloud_card.dart';
+
+import '../../helpers/pump.dart';
+
+class _Plans implements PlanSource {
+  _Plans(this.docs, [this.cfg]);
+  Map<String, Map<String, Object?>> docs;
+  Map<String, Object?>? cfg;
+  bool offline = false;
+
+  @override
+  Future<Map<String, Map<String, Object?>>> plans() async {
+    if (offline) throw Exception('unavailable');
+    return docs;
+  }
+
+  @override
+  Future<Map<String, Object?>?> config() async {
+    if (offline) throw Exception('unavailable');
+    return cfg;
+  }
+}
+
+/// Screen 1, the Upgrade to Cloud card in Settings (plan §4.6, W1).
+void main() {
+  late _Plans source;
+  late bool lifetime;
+  late int opened;
+
+  Map<String, Object?> plan(String name, int days, int price, int order) =>
+      {'name': name, 'days': days, 'pricePkr': price, 'phones': 1, 'active': true, 'order': order};
+
+  UpgradeCloudController make() => UpgradeCloudController(
+        source: source,
+        isLifetime: () => lifetime,
+        onGoOnline: () => opened++,
+      );
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    source = _Plans({'m': plan('Monthly', 30, 3000, 0), 'y': plan('Yearly', 365, 30000, 1)},
+        {'trialDays': 15, 'lifetimeDiscountPercent': 20});
+    lifetime = false;
+    opened = 0;
+  });
+  tearDown(Get.reset);
+
+  group('controller', () {
+    test('loads the plans; a new PC has not started', () async {
+      final c = make();
+      await c.load();
+      expect(c.offer.value!.plans.map((p) => p.name), ['Monthly', 'Yearly']);
+      expect((c.offline.value, c.stage.value), (false, CloudStage.notStarted));
+    });
+
+    test('no internet: offline, and Retry loads them later', () async {
+      source.offline = true;
+      final c = make();
+      await c.load();
+      expect((c.offline.value, c.offer.value), (true, null));
+      source.offline = false;
+      await c.load();
+      expect(c.offline.value, isFalse);
+      expect(c.offer.value, isNotNull);
+    });
+
+    test('a wizard left half way is "in progress"; online is "connected"', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(CloudAccount.lastStepKey, GoOnlineStep.waitingApproval.name);
+      final c = make();
+      await c.load();
+      expect(c.stage.value, CloudStage.inProgress);
+      await prefs.setString(CloudAccount.workspaceKey, 'ws-1');
+      await prefs.setBool(CloudAccount.uploadApprovedKey, true);
+      await c.load();
+      expect(c.stage.value, CloudStage.connected);
+    });
+  });
+
+  group('card', () {
+    Future<UpgradeCloudController> pump(WidgetTester tester, {bool dark = false, Size? size}) async {
+      final c = Get.put(make());
+      await tester.runAsync(c.load);
+      await pumpWidgetInApp(tester, const UpgradeCloudCard(), dark: dark, size: size ?? const Size(1400, 900));
+      return c;
+    }
+
+    testWidgets('benefits, the free trial, plans with prices and Go Online', (tester) async {
+      await pump(tester);
+      expect(find.textContaining('phone'), findsWidgets);
+      expect(find.textContaining('keeps working'), findsOneWidget);
+      expect(find.textContaining('15 days free'), findsOneWidget);
+      expect(find.text('Monthly'), findsOneWidget);
+      expect(find.text('Rs. 3,000'), findsOneWidget);
+      expect(find.text('Rs. 30,000'), findsOneWidget);
+      expect(find.text('1 year'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('cloud.goOnline')));
+      expect(opened, 1);
+    });
+
+    testWidgets('a Lifetime license sees both prices and the discount', (tester) async {
+      lifetime = true;
+      await pump(tester);
+      expect(find.text('Rs. 3,000'), findsOneWidget, reason: 'the full price, struck through');
+      expect(find.text('Rs. 2,400'), findsOneWidget);
+      expect(find.textContaining('20% off'), findsOneWidget);
+    });
+
+    testWidgets('offline: "Connect to the internet to see plans" with Retry', (tester) async {
+      source.offline = true;
+      final c = await pump(tester);
+      expect(find.textContaining('Connect to the internet to see plans'), findsOneWidget);
+      expect(find.byKey(const Key('cloud.goOnline')), findsOneWidget, reason: 'Go Online still works later');
+      source.offline = false;
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const Key('cloud.retryPlans')));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await tester.pump();
+      expect(c.offline.value, isFalse);
+      expect(find.text('Monthly'), findsOneWidget);
+    });
+
+    testWidgets('no plans yet: a note instead of an empty row', (tester) async {
+      source.docs = {};
+      await pump(tester);
+      expect(find.textContaining('Prices will be shown here'), findsOneWidget);
+    });
+
+    testWidgets('half way: Continue; online: no upgrade offer', (tester) async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(CloudAccount.lastStepKey, GoOnlineStep.verifyEmail.name);
+      final c = await pump(tester);
+      expect(find.text('Continue Go Online'), findsOneWidget);
+      await prefs.setString(CloudAccount.workspaceKey, 'ws-1');
+      await prefs.setBool(CloudAccount.uploadApprovedKey, true);
+      await tester.runAsync(c.load);
+      await tester.pump();
+      expect(find.text('Your showroom is online'), findsOneWidget);
+      expect(find.text('Go Online'), findsNothing);
+    });
+
+    for (final dark in [false, true]) {
+      testWidgets('fits a narrow settings panel, ${dark ? 'dark' : 'light'}', (tester) async {
+        lifetime = true;
+        source.docs = {
+          for (var i = 0; i < 4; i++) 'p$i': plan('Plan number $i', 30 * (i + 1), 3000 * (i + 1), i),
+        };
+        await pump(tester, dark: dark, size: const Size(560, 900));
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+}
+// Authored by: Moazzam Samoo

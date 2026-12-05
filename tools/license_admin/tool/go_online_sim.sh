@@ -3,11 +3,12 @@
 # integration test (owner side) and go_online_sim.dart (developer side) in
 # step, then always cleans up the dummy owner.
 #
-#   bash tools/license_admin/tool/go_online_sim.sh [closed|open|wizard]
+#   bash tools/license_admin/tool/go_online_sim.sh [closed|open|wizard|upgrade]
 #
 # closed: the new security rules are not published yet.
 # open:   the rules of plan §4.6 are published (full flow with upload).
 # wizard: screen 2 (the Go Online wizard) driven by taps, with the rules published.
+# upgrade: screen 1 (Upgrade card, plans read before sign-in) and the sync indicator.
 set -u
 phase="${1:-closed}"
 repo="$(cd "$(dirname "$0")/../../.." && pwd)"

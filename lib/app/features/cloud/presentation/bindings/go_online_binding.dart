@@ -9,6 +9,7 @@ import 'package:tahir_showroom/app/features/sync/domain/publisher.dart';
 import '../../data/cloud_connection.dart';
 import '../../data/firebase_cloud.dart';
 import '../../domain/cloud_account.dart';
+import '../../domain/cloud_sync_service.dart';
 import '../../domain/cloud_upload.dart';
 import '../controllers/go_online_controller.dart';
 
@@ -33,6 +34,9 @@ class GoOnlineBinding extends Bindings {
             .run(onStage: onStage);
       },
       releaseHold: () => Publisher.releaseHold(hold),
+      onConnected: () {
+        if (Get.isRegistered<CloudSyncService>()) Get.find<CloudSyncService>().syncNow();
+      },
       fallbackDetails: settings == null
           ? null
           : OwnerDetails(

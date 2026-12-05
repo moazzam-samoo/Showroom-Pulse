@@ -23,8 +23,9 @@ service cloud.firestore {
     }
 
     // ---- Plans and trial (plan §4.6) ----
-    match /plans/{id}          { allow read: if signedIn(); allow write: if false; }
-    match /billing/{id}        { allow read: if signedIn(); allow write: if false; }
+    // Prices are public: the Upgrade card shows them before Go Online.
+    match /plans/{id}          { allow read: if true; allow write: if false; }
+    match /billing/{id}        { allow read: if true; allow write: if false; }
     match /billing_log/{id}    { allow read, write: if false; }
     match /trials/{id}         { allow read, write: if false; }
     match /subscriptions/{wid} { allow read: if inWs(wid); allow write: if false; }
