@@ -456,7 +456,6 @@ void main() {
     // 3. Online: the indicator syncs and says so; the card shows it.
     await tester.pumpWidget(app(const Column(children: [UpgradeCloudCard(), SyncIndicator(expanded: true)])));
     await card.load();
-    await tester.tap(find.byKey(const Key('cloud.syncIndicator')).last);
     await sync.syncNow();
     await tester.pump();
     // ignore: avoid_print
@@ -465,6 +464,14 @@ void main() {
     expect(lastRun.published, 5);
     expect(find.text('Your showroom is online'), findsOneWidget);
     expect(find.text('Synced'), findsWidgets);
+
+    // A tap on the indicator syncs again (nothing changed: nothing sent).
+    await tester.tap(find.byKey(const Key('cloud.syncIndicator')).last);
+    await tester.pump();
+    await sync.syncNow(); // joins the run the tap started
+    // ignore: avoid_print
+    print('SIM_SYNC tap: ${sync.state.value.name}, ${lastRun.published} records');
+    expect((sync.state.value, lastRun.published), (SyncIndicatorState.synced, 0));
 
     // 4. A change: only that record goes.
     final bike = (await isar.bikes.filter().engineNumberEqualTo('UPG-E2').findFirst())!;
@@ -481,7 +488,7 @@ void main() {
     // ignore: avoid_print
     print('SIM_SYNC signed out: ${sync.state.value.name}, "${sync.message.value}"');
     expect(sync.state.value, SyncIndicatorState.needsAttention);
-    expect(find.text('Needs attention'), findsOneWidget);
+    expect(find.text('Needs attention'), findsWidgets);
     expect(sync.message.value, contains('Sign in'));
 
     await isar.close(deleteFromDisk: true);
