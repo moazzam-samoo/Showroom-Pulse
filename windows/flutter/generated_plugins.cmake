@@ -4,6 +4,7 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   cloud_firestore
+  firebase_auth
   firebase_core
   isar_community_flutter_libs
   local_notifier

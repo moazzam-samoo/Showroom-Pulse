@@ -279,10 +279,24 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.8"
+  showroom_firestore:
+    dependency: transitive
+    description:
+      path: "../../packages/showroom_firestore"
+      relative: true
+    source: path
+    version: "0.1.0"
   showroom_license:
     dependency: "direct main"
     description:
       path: "../../packages/showroom_license"
+      relative: true
+    source: path
+    version: "0.1.0"
+  showroom_sync:
+    dependency: transitive
+    description:
+      path: "../../packages/showroom_sync"
       relative: true
     source: path
     version: "0.1.0"
