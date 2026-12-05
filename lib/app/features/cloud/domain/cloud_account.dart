@@ -3,7 +3,19 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Why a Firebase call failed, in the few kinds the app shows differently.
-enum CloudAuthErrorKind { network, emailInUse, failed, weakPassword, invalidEmail, tooManyRequests, other }
+enum CloudAuthErrorKind {
+  network,
+  emailInUse,
+  failed,
+  weakPassword,
+  invalidEmail,
+  tooManyRequests,
+
+  /// The security rules said no (the rules are not published yet, or the
+  /// login has no access).
+  refused,
+  other,
+}
 
 /// A Firebase Auth or Firestore failure, translated by the adapters.
 class CloudAuthError implements Exception {
@@ -171,6 +183,8 @@ class CloudAccount {
           'This password is too easy to guess. Use at least $minPasswordLength characters.',
         CloudAuthErrorKind.invalidEmail => 'Enter a valid email address.',
         CloudAuthErrorKind.tooManyRequests => 'Too many tries. Wait a few minutes and try again.',
+        CloudAuthErrorKind.refused =>
+          'The online service did not allow this. Try again later, or contact your provider.',
         CloudAuthErrorKind.other => 'Something went wrong with the online account. Try again.',
       };
 
@@ -268,7 +282,7 @@ class CloudAccount {
       await prefs.setString(lastStepKey, s.step.name);
       return s;
     } on CloudAuthError catch (e) {
-      if (e.kind != CloudAuthErrorKind.network) rethrow;
+      if (e.kind != CloudAuthErrorKind.network) throw CloudAccountException(messageFor(e));
       final last = GoOnlineStep.values.asNameMap()[prefs.getString(lastStepKey)] ?? GoOnlineStep.verifyEmail;
       return GoOnlineStatus(last, email: first.email, workspace: prefs.getString(workspaceKey), offline: true);
     }

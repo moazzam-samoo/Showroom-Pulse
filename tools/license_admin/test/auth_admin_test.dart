@@ -40,6 +40,13 @@ void main() {
         'member');
   });
 
+  test('marks an email verified (simulations: the link click)', () async {
+    final a = admin('{"localId":"u1"}');
+    await a.markEmailVerified('u1');
+    expect(log.single.url.path, '/v1/projects/p/accounts:update');
+    expect(jsonDecode(log.single.body), {'localId': 'u1', 'emailVerified': true});
+  });
+
   test('deletes a user', () async {
     final a = admin('{}');
     await a.deleteUser('u1');

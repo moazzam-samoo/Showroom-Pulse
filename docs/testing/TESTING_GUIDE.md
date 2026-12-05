@@ -213,3 +213,16 @@ Be honest about these when you touch them, and test by hand:
 | `test/features/settings/` | settings row, backup info |
 | `test/widgets/` | core widgets, feature widgets, dialogs, login flow, theme |
 | `test/helpers/` | `TestEnv`, `pumpWidgetInApp` |
+
+## 8. Live simulation on real Firebase (cloud features)
+
+Every cloud screen or feature is also checked live, from the Windows build, with a dummy owner (`sim-…@example.com`; no mail is ever sent to it). Unit tests use fakes; this proves the real Firebase Auth, Firestore, security rules and the License Manager's logic work together.
+
+```bash
+bash tools/license_admin/tool/go_online_sim.sh closed   # before the new rules are published
+bash tools/license_admin/tool/go_online_sim.sh open     # after firebase/firestore.rules is published
+```
+
+- Owner side: `integration_test/go_online_live_test.dart` (in-memory settings and a temp database: the real app's data on the PC is never touched). It prints `SIM_WAIT=<step>` and waits.
+- Developer side: `tools/license_admin/tool/go_online_sim.dart` (`verify`, `ask`, `approve`, `reject`, `show`, `cleanup`), only for `sim-…@example.com` logins. The script runs each step when asked (3 tries) and **always** runs `cleanup`, which checks that nothing is left.
+- A new cloud screen adds its steps to both files. Security checks use plain REST calls with the owner's real token and expect 403 (`_Raw` in the test).

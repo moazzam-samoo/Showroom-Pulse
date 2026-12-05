@@ -202,6 +202,16 @@ void main() {
               .having((e) => e.message, 'message', contains('internet'))));
     });
 
+    test('the cloud refusing (rules) becomes a plain message, not a crash', () async {
+      await account.signUp(owner, 'secret123');
+      auth.verify();
+      requests.refuse = true;
+      await expectLater(
+          account.status(),
+          throwsA(isA<CloudAccountException>()
+              .having((e) => e.message, 'message', contains('online service'))));
+    });
+
     test('status offline keeps the last known step', () async {
       await account.signUp(owner, 'secret123');
       auth.verify();
@@ -290,10 +300,12 @@ class FakeCloudAuth implements CloudAuth {
 class MemoryTrialRequests implements TrialRequestStore {
   final docs = <String, Map<String, dynamic>>{};
   bool offline = false;
+  bool refuse = false;
 
   @override
   Future<Map<String, dynamic>?> read(String uid) async {
     if (offline) throw const CloudAuthError(CloudAuthErrorKind.network);
+    if (refuse) throw const CloudAuthError(CloudAuthErrorKind.refused, 'permission-denied');
     final d = docs[uid];
     return d == null ? null : Map.of(d);
   }

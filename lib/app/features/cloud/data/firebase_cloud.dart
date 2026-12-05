@@ -79,6 +79,7 @@ class FirestoreTrialRequests implements TrialRequestStore {
 
   static CloudAuthErrorKind kindFor(String code) => switch (code) {
         'unavailable' || 'deadline-exceeded' => CloudAuthErrorKind.network,
+        'permission-denied' || 'unauthenticated' => CloudAuthErrorKind.refused,
         _ => CloudAuthErrorKind.other,
       };
 

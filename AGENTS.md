@@ -92,6 +92,8 @@ tools/sync_spike/               spike S3: live tests of FirestoreSyncStore (now 
 tools/auth_spike/               spike S3 Q7: Windows Flutter app that tests Firebase Auth sign-in (never shipped)
 tools/license_manager/          developer Windows app: client licenses (list, create, renew, edit, disable) a Plans tab (Cloud plans, prices, trial settings in `plans/`, `billing/config`) and an Online tab (trial requests with Approve/Reject that set the owner's Auth claims, trials, payments, delete of unpaid trials in `subscriptions/`, `trials/`, `trial_requests/`) (never shipped). Firebase Auth admin calls (`AuthAdmin`) live in `tools/license_admin/lib/auth_admin.dart`
 test/                           core/, features/<feature>/, widgets/, helpers/
+integration_test/               go_online_live_test.dart: live Go Online on real Firebase with a dummy owner (run by tools/license_admin/tool/go_online_sim.sh; docs/testing/TESTING_GUIDE.md §8)
+firebase/firestore.rules        the one copy of the Firestore security rules (the owner publishes it in the console)
 assets/                         logo, icon
 installer/                      setup.iss (Inno Setup) + vc_redist
 windows/                        Flutter Windows runner

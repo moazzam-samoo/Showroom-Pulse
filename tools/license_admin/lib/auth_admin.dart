@@ -109,6 +109,9 @@ class AuthAdmin implements AuthUsers {
         uid: u['localId'] as String, email: u['email'] as String? ?? '', emailVerified: u['emailVerified'] == true);
   }
 
+  /// Marks the email verified, as the link click would (live simulations).
+  Future<void> markEmailVerified(String uid) => _post(':update', {'localId': uid, 'emailVerified': true});
+
   Future<void> deleteUser(String uid) => _post(':delete', {'localId': uid});
 }
 // Authored by: Moazzam Samoo

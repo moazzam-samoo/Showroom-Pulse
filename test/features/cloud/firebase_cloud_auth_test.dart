@@ -19,7 +19,8 @@ void main() {
   test('Firestore codes: no connection is told apart from the rest', () {
     expect(FirestoreTrialRequests.kindFor('unavailable'), CloudAuthErrorKind.network);
     expect(FirestoreTrialRequests.kindFor('deadline-exceeded'), CloudAuthErrorKind.network);
-    expect(FirestoreTrialRequests.kindFor('permission-denied'), CloudAuthErrorKind.other);
+    expect(FirestoreTrialRequests.kindFor('permission-denied'), CloudAuthErrorKind.refused);
+    expect(FirestoreTrialRequests.kindFor('internal'), CloudAuthErrorKind.other);
   });
 }
 // Authored by: Moazzam Samoo

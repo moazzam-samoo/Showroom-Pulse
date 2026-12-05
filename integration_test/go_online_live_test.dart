@@ -1,0 +1,298 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
+import 'package:integration_test/integration_test.dart';
+import 'package:isar_community/isar.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:showroom_firestore/showroom_firestore.dart';
+import 'package:tahir_showroom/app/core/services/file_service.dart';
+import 'package:tahir_showroom/app/core/services/isar_service.dart';
+import 'package:tahir_showroom/app/data/models/bike.dart';
+import 'package:tahir_showroom/app/data/models/customer.dart';
+import 'package:tahir_showroom/app/data/models/installment_contract.dart';
+import 'package:tahir_showroom/app/data/models/sync_key.dart';
+import 'package:tahir_showroom/app/features/cloud/data/cloud_connection.dart';
+import 'package:tahir_showroom/app/features/cloud/data/firebase_cloud.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_account.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_upload.dart';
+import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
+import 'package:tahir_showroom/app/features/sync/domain/publisher.dart';
+import 'package:tahir_showroom/firebase_options.dart';
+
+/// Go Online on the real Firebase project, from the Windows build, with a
+/// dummy owner. The developer's side runs in between with
+/// tools/license_admin/tool/go_online_sim.dart (verify, ask, approve,
+/// cleanup); this test waits for each of those steps.
+///
+///   flutter test integration_test/go_online_live_test.dart -d windows
+///     --dart-define=EMAIL=sim-<random>@example.com --dart-define=PHASE=closed
+///
+/// PHASE=closed: the new security rules are not published yet; checks that
+/// Firebase Auth, claims and the approval work and that the rules keep the
+/// login out of everything else.
+///
+/// PHASE=open: the rules in firebase/firestore.rules are published; the
+/// whole flow (ask, reject, ask again, approve, upload with the totals
+/// check, a later change) and what the rules must refuse, with real tokens.
+///
+/// Uses in-memory settings and a database in a temp folder, so the real
+/// app's settings and data on this PC are never touched. No email is sent
+/// (the dummy address is never sent a link).
+const email = String.fromEnvironment('EMAIL');
+const phase = String.fromEnvironment('PHASE', defaultValue: 'closed');
+const password = 'Sim-pass-123';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    }
+  });
+
+  /// Polls [check] until it is true (the developer's tool acts meanwhile).
+  Future<void> waitFor(String what, Future<bool> Function() check) async {
+    // ignore: avoid_print
+    print('SIM_WAIT=$what');
+    final end = DateTime.now().add(const Duration(minutes: 6));
+    while (DateTime.now().isBefore(end)) {
+      if (await check()) return;
+      await Future<void>.delayed(const Duration(seconds: 3));
+    }
+    fail('Timed out waiting for: $what');
+  }
+
+  test('Go Online with the rules not published yet', () async {
+    expect(email, startsWith('sim-'), reason: 'pass --dart-define=EMAIL=sim-…@example.com');
+    final auth = FirebaseCloudAuth();
+    if (auth.currentUser != null) await auth.signOut();
+
+    // 1. Sign up through the plugin (CloudAccount.signUp would also send the
+    //    link; the dummy address must get no mail).
+    final user = await auth.signUp(email, password);
+    // ignore: avoid_print
+    print('SIM_UID=${user.uid}');
+    expect(user.emailVerified, isFalse);
+    final pcId = 'SIM-PC-${user.uid.substring(0, 6).toUpperCase()}';
+    final account = CloudAccount(auth, FirestoreTrialRequests(), pcId: pcId, branchId: 'sim-branch');
+    expect((await account.status()).step, GoOnlineStep.verifyEmail);
+
+    // 2. The owner clicks the link (tool: verify).
+    await waitFor('verify', () async => (await auth.reload())?.emailVerified ?? false);
+
+    // 3. The rules are closed: reading or writing the request is refused,
+    //    and the owner gets a plain message.
+    await expectLater(account.status(),
+        throwsA(isA<CloudAccountException>().having((e) => e.message, 'message', contains('online service'))));
+    await expectLater(
+        account.requestTrial(
+            details: const OwnerDetails(showroom: 'Sim Motors', owner: 'Sim', phone: '0300', email: email)),
+        throwsA(isA<CloudAccountException>().having((e) => e.message, 'message', contains('online service'))));
+
+    // 4. The developer approves (tool: ask, approve); the claims reach the
+    //    app with a token refresh.
+    late Map<String, dynamic> claims;
+    await waitFor('approve', () async {
+      claims = await auth.tokenClaims(refresh: true);
+      return claims['ws'] is String;
+    });
+    expect(claims['ws'], matches(RegExp(r'^ws-[a-z0-9]{6,}$')));
+    expect((claims['branch'], claims['role'], claims['device']), ('sim-branch', 'authority', pcId));
+    expect(claims['email_verified'], isTrue);
+
+    // 5. Firestore accepts the owner's token (403 = known user, rules say
+    //    no; 401 would mean the token itself was refused).
+    await expectLater(CloudConnection.store().changeSeq(claims['ws'] as String),
+        throwsA(isA<FirestoreException>().having((e) => e.status, 'status', 403)));
+
+    // 6. Errors in plain words, live.
+    await expectLater(auth.signUp(email, password),
+        throwsA(isA<CloudAuthError>().having((e) => e.kind, 'kind', CloudAuthErrorKind.emailInUse)));
+    await expectLater(account.signIn(email, 'wrong-pass-1'),
+        throwsA(isA<CloudAccountException>()
+            .having((e) => e.message, 'message', 'Sign-in failed. Check the email and password.')));
+
+    await account.signOut();
+    expect(auth.currentUser, isNull);
+    // ignore: avoid_print
+    print('SIM_DONE');
+  }, timeout: const Timeout(Duration(minutes: 20)), skip: phase != 'closed');
+
+  test('Go Online end to end with the published rules', () async {
+    expect(email, startsWith('sim-'), reason: 'pass --dart-define=EMAIL=sim-…@example.com');
+    final auth = FirebaseCloudAuth();
+    if (auth.currentUser != null) await auth.signOut();
+    final user = await auth.signUp(email, password);
+    // ignore: avoid_print
+    print('SIM_UID=${user.uid}');
+    final uid = user.uid;
+    final pcId = 'SIM-PC-${uid.substring(0, 6).toUpperCase()}';
+    const branch = 'sim-branch';
+    final account = CloudAccount(auth, FirestoreTrialRequests(), pcId: pcId, branchId: branch);
+    const details = OwnerDetails(showroom: 'Sim Motors', owner: 'Sim Owner', phone: '0300-0000000', email: email);
+    final raw = _Raw(CloudConnection.projectId);
+
+    // 1. Email verification by link.
+    expect((await account.status()).step, GoOnlineStep.verifyEmail);
+    expect(await raw.write('trial_requests/$uid', _request(email), serverTime: ['createdAt']), 403,
+        reason: 'not verified yet: the request is refused');
+    await waitFor('verify', () async => (await auth.reload())?.emailVerified ?? false);
+    expect((await account.status()).step, GoOnlineStep.requestTrial);
+
+    // 2. What the rules refuse on the request.
+    await auth.tokenClaims(refresh: true); // email_verified in the token
+    expect(await raw.write('trial_requests/$uid', _request(email, status: 'approved'), serverTime: ['createdAt']), 403);
+    expect(await raw.write('trial_requests/$uid', {..._request(email), 'workspace': 'ws-mine0001'}, serverTime: ['createdAt']), 403);
+    expect(await raw.write('trial_requests/$uid', _request('other@example.com'), serverTime: ['createdAt']), 403);
+    expect(await raw.write('trial_requests/someone-else', _request(email), serverTime: ['createdAt']), 403);
+
+    // 3. Ask; a pending request cannot be changed.
+    await account.requestTrial(details: details);
+    expect((await account.status()).step, GoOnlineStep.waitingApproval);
+    expect(await raw.write('trial_requests/$uid', _request(email), serverTime: ['createdAt']), 403, reason: 'pending: no change');
+
+    // 4. Rejected with a reason, asked again.
+    await waitFor('reject', () async => (await account.status()).step == GoOnlineStep.rejected);
+    expect((await account.status()).reason, 'Sim: please call us first');
+    await account.requestTrial(details: details);
+    expect((await account.status()).step, GoOnlineStep.waitingApproval);
+
+    // 5. Approved: the workspace comes with the claims.
+    await waitFor('approve', () async => (await account.status()).step == GoOnlineStep.upload);
+    final ws = (await CloudAccount.savedWorkspace())!;
+    expect(ws, matches(RegExp(r'^ws-[a-z0-9]{6,}$')));
+    expect(await raw.read('subscriptions/$ws'), 200, reason: 'the owner sees its subscription');
+    expect(await raw.write('subscriptions/$ws', {'paidUntil': '2030-01-01'}), 403);
+    expect(await raw.read('subscriptions/ws-zzzzzzzz'), 403);
+    expect(await raw.read('workspaces/ws-zzzzzzzz'), 403);
+    expect(await raw.read('plans/none'), anyOf(200, 404), reason: 'plans are readable when signed in');
+    expect(await raw.read('licenses/$pcId'), anyOf(200, 404), reason: 'licenses unchanged');
+    expect(await raw.read('trials/pc_$pcId'), 403);
+
+    // 6. Upload & check on a test database (450 bikes: more than one chunk).
+    SyncKeys.branchId = branch;
+    final dir = await Directory.systemTemp.createTemp('go_online_sim_');
+    Get.put<FileService>(await FileService().initWithRoot(dir.path));
+    final isar = (Get.put<IsarService>(await IsarService().init())).isar;
+    final invest = InvestmentService();
+    await invest.addCapitalInvestment(amount: 9000000, date: DateTime(2026, 1, 1));
+    await isar.writeTxn(() async {
+      for (var i = 0; i < 450; i++) {
+        await isar.bikes.put(Bike()
+          ..engineNumber = 'SIM-E$i'
+          ..chassisNumber = 'SIM-C$i'
+          ..model = 'Honda'
+          ..brand = 'CG125'
+          ..color = 'Red'
+          ..modelYear = 2025
+          ..purchasePrice = 100000
+          ..cashSalePrice = 150000
+          ..fundedByPersonal = i < 50 ? 100000 : 0
+          ..status = i < 5 ? BikeStatusEnum.installment : BikeStatusEnum.available);
+      }
+      final c = Customer()
+        ..fullName = 'Sim Customer'
+        ..cnicNumber = '00000-0000000-0'
+        ..phoneNumber = '0300';
+      await isar.customers.put(c);
+      final first = DateTime(2026, 2, 10);
+      await isar.installmentContracts.put(InstallmentContract()
+        ..bikeId = 1
+        ..customerId = c.id
+        ..cashPrice = 150000
+        ..totalMarkupAmount = 20000
+        ..totalAmount = 170000.50
+        ..downPayment = 20000
+        ..months = 10
+        ..monthlyEMI = 15000
+        ..contractDate = DateTime(2026, 1, 10)
+        ..firstDueDate = first
+        ..nextDueDate = first
+        ..dayOfMonth = 10
+        ..totalPaid = 35000.25
+        ..status = ContractStatusEnum.active);
+    });
+    final store = CloudConnection.store();
+    final result = await CloudUpload(isar, invest, store, workspace: ws).run();
+    for (final r in result.rows) {
+      // ignore: avoid_print
+      print('SIM_TOTAL ${r.label}: PC ${r.pc} cloud ${r.cloud} ${r.matches ? 'ok' : 'DIFFERENT'}');
+    }
+    expect(result.run.status, PublishStatus.synced);
+    expect(result.run.published, greaterThan(450));
+    expect(result.allMatch, isTrue);
+
+    // 7. A later change sends only that record.
+    final bike = (await isar.bikes.filter().engineNumberEqualTo('SIM-E9').findFirst())!;
+    await isar.writeTxn(() => isar.bikes.put(bike..cashSalePrice = 155000));
+    final again = await Publisher(isar, store, workspace: ws).run();
+    expect((again.status, again.published), (PublishStatus.synced, 1));
+
+    // 8. What the rules refuse on the sync data.
+    expect(await raw.write('workspaces/$ws/records/bike_fake', {'branchId': 'other-branch', 'seq': 1}), 403);
+    expect(await raw.write('workspaces/$ws', {'changeSeq': 1}), 403, reason: 'changeSeq never goes down');
+    expect(await raw.write('workspaces/ws-zzzzzzzz/records/bike_x', {'branchId': branch}), 403);
+
+    await account.markUploadApproved();
+    expect((await account.status()).step, GoOnlineStep.connected);
+    await isar.close(deleteFromDisk: true);
+    await account.signOut();
+    // ignore: avoid_print
+    print('SIM_DONE');
+  }, timeout: const Timeout(Duration(minutes: 30)), skip: phase != 'open');
+}
+
+Map<String, Object?> _request(String email, {String status = 'pending'}) => {
+      'showroom': 'Sim Motors',
+      'owner': 'Sim',
+      'phone': '0300',
+      'email': email,
+      'pcId': 'SIM-PC',
+      'branchId': 'sim-branch',
+      'status': status,
+    };
+
+/// Plain Firestore REST calls as the signed-in owner, to check what the
+/// rules refuse. Returns the HTTP status.
+class _Raw {
+  _Raw(this.projectId);
+  final String projectId;
+  late final http.Client _c = IdTokenClient(http.Client(),
+      token: ({bool refresh = false}) async => FirebaseAuth.instance.currentUser?.getIdToken(refresh));
+
+  Uri _u(String path) =>
+      Uri.parse('https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents/$path');
+
+  Future<int> read(String path) async => (await _c.get(_u(path))).statusCode;
+
+  /// Writes [data]; [serverTime] fields get the server's time (as the app's
+  /// serverTimestamp does), so a refusal is about the field under test.
+  Future<int> write(String path, Map<String, Object?> data, {List<String> serverTime = const []}) async =>
+      (await _c.post(
+        Uri.parse('https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents:commit'),
+        headers: {'content-type': 'application/json'},
+        body: jsonEncode({
+          'writes': [
+            {
+              'update': {
+                'name': 'projects/$projectId/databases/(default)/documents/$path',
+                'fields': FirestoreCodec.encodeFields(data),
+              },
+              if (serverTime.isNotEmpty)
+                'updateTransforms': [
+                  for (final f in serverTime) {'fieldPath': f, 'setToServerValue': 'REQUEST_TIME'}
+                ],
+            }
+          ]
+        }),
+      ))
+          .statusCode;
+}
+// Authored by: Moazzam Samoo

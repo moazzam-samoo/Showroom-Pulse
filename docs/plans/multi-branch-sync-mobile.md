@@ -202,7 +202,7 @@ Build order: services first (sign up, verify, trial request, waiting for approva
 
 **Built 2026-12-05:** `PlanRepository` (`tools/license_admin/lib/plan_repository.dart`: add, edit, hide/show, reorder, trial settings, `billing_log`) and the License Manager **Plans** tab (`plans_panel.dart`). Also built 2026-12-05: `SubscriptionRepository` (`tools/license_admin/lib/subscription_repository.dart`: start trial, states, mark paid with the Lifetime discount, receipt received, delete now, cleanup, `billing_log`) and the License Manager **Online** tab (`online_panel.dart`). Delete is automatic (when the manager opens and once a day while open, with a note of what went) and manual ("Delete now" on an unpaid trial). `license_admin workspace-seed` / `workspace-count` put sample data in a workspace for manual testing. Still to build: the wizard (it starts the trial itself), and removing phone logins on delete (with the mobile app).
 
-Rules to add when the app starts reading them (the owner publishes them):
+**The full rules now live in [firebase/firestore.rules](../../firebase/firestore.rules)** (licenses unchanged, plus everything below and the sync rules with the `syncUntil` check). The owner pastes that whole file in Firebase Console → Firestore → Rules → Publish. Live check: `bash tools/license_admin/tool/go_online_sim.sh open` (see [TESTING_GUIDE.md](../testing/TESTING_GUIDE.md) §8). Earlier draft, kept for reference:
 
 ```
 match /plans/{id}        { allow read: if request.auth != null; allow write: if false; }
