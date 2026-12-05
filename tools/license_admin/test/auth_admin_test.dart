@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:sync_spike/auth_admin.dart';
+import 'package:license_admin/auth_admin.dart';
 import 'package:test/test.dart';
 
 /// AuthAdmin (Identity Toolkit over REST) without the network.
@@ -54,6 +54,33 @@ void main() {
         throwsA(isA<AuthAdminException>()
             .having((e) => e.notSetUp, 'notSetUp', isTrue)
             .having((e) => '$e', 'text', contains('Authentication → Get started'))));
+  });
+
+  test('looks up a user: email and whether it is verified', () async {
+    final a = admin('{"users":[{"localId":"u1","email":"ali@x.pk","emailVerified":true}]}');
+    final u = await a.user('u1');
+    expect((u!.uid, u.email, u.emailVerified), ('u1', 'ali@x.pk', true));
+    expect(log.single.url.path, '/v1/projects/p/accounts:lookup');
+    expect(jsonDecode(log.single.body), {'localId': ['u1']});
+  });
+
+  test('an unknown user is null', () async {
+    expect(await admin('{}').user('nope'), isNull);
+  });
+
+  test('clearing the claims sends an empty object', () async {
+    final a = admin('{"localId":"u1"}');
+    await a.setClaims('u1', null);
+    expect(jsonDecode((jsonDecode(log.single.body) as Map)['customAttributes'] as String), <String, Object?>{});
+  });
+
+  test('the memory version keeps users and claims for tests', () async {
+    final m = MemoryAuthUsers()..add('u1', 'a@x.pk', verified: false);
+    expect((await m.user('u1'))!.emailVerified, isFalse);
+    await m.setClaims('u1', const SyncClaims(ws: 'ws-1', branch: 'B', role: SyncRole.authority, device: 'PC'));
+    expect(m.claims['u1']!['ws'], 'ws-1');
+    await m.setClaims('u1', null);
+    expect(m.claims['u1'], isEmpty);
   });
 }
 // Authored by: Moazzam Samoo

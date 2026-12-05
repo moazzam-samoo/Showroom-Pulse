@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:license_admin/auth_admin.dart';
 import 'package:license_admin/firestore_rest.dart';
 import 'package:license_admin/license_admin.dart';
 import 'package:license_admin/plan_repository.dart';
 import 'package:license_admin/showroom_repository.dart';
 import 'package:license_admin/subscription_repository.dart';
+import 'package:license_admin/trial_request_repository.dart';
 import 'package:license_manager/src/app.dart';
 import 'package:license_manager/src/manager_controller.dart';
 import 'package:showroom_license/showroom_license.dart';
@@ -17,13 +19,16 @@ void main() {
   late MemoryDocStore store;
   late PlanRepository plans;
   late SubscriptionRepository subs;
+  late MemoryAuthUsers auth;
   late ManagerController controller;
 
   setUp(() {
     store = MemoryDocStore();
     plans = PlanRepository(store, clock: () => today);
-    subs = SubscriptionRepository(store, plans, clock: () => today);
+    auth = MemoryAuthUsers();
+    subs = SubscriptionRepository(store, plans, clock: () => today, auth: auth);
     controller = ManagerController(
+      trialRequestRepository: TrialRequestRepository(store, subs, auth, clock: () => today),
       repository: ShowroomRepository(
         store,
         privateKey: keys.privateKey,
@@ -282,6 +287,58 @@ void main() {
     expect(store.docs.keys.where((k) => k.contains(s.id) && !k.startsWith('billing_log')), isEmpty);
     expect(store.docs['trials/pc_P1'], isNull);
     expect(find.text('No online showrooms yet.'), findsOneWidget);
+  });
+
+  void ask(String uid, String showroom, {bool verified = true}) {
+    auth.add(uid, '$uid@x.pk', verified: verified);
+    store.docs['trial_requests/$uid'] = {
+      'showroom': showroom,
+      'owner': 'Owner',
+      'phone': '0300-1112223',
+      'email': '$uid@x.pk',
+      'pcId': 'PC-$uid',
+      'branchId': 'main',
+      'status': 'pending',
+      'createdAt': DateTime.utc(2026, 12, 5, 9),
+    };
+  }
+
+  Finder inRequest(String showroom, Finder f) =>
+      find.descendant(of: find.byKey(Key('request-$showroom')), matching: f);
+
+  testWidgets('a trial request is approved with one click: trial started, login connected', (tester) async {
+    ask('u1', 'Ali Motors');
+    await pumpOnline(tester);
+    expect(find.text('Trial requests (1)'), findsOneWidget);
+    expect(inRequest('Ali Motors', find.textContaining('u1@x.pk')), findsOneWidget);
+
+    await tapAndWait(tester, inRequest('Ali Motors', find.byKey(const Key('approveRequest'))));
+
+    expect(find.byKey(const Key('request-Ali Motors')), findsNothing);
+    expect(inRow('Ali Motors', find.text('Trial: 15 days left')), findsOneWidget);
+    expect(auth.claims['u1']!['role'], 'authority');
+    expect(find.text('Ali Motors approved: 15-day trial started.'), findsOneWidget);
+  });
+
+  testWidgets('an approval that cannot go through says why and keeps the request', (tester) async {
+    ask('u1', 'Ali Motors', verified: false);
+    await pumpOnline(tester);
+    await tapAndWait(tester, inRequest('Ali Motors', find.byKey(const Key('approveRequest'))));
+    expect(find.text('The owner has not verified the email yet.'), findsOneWidget);
+    expect(find.byKey(const Key('request-Ali Motors')), findsOneWidget);
+  });
+
+  testWidgets('reject asks for a reason the owner will see', (tester) async {
+    ask('u1', 'Ali Motors');
+    await pumpOnline(tester);
+    await tester.tap(inRequest('Ali Motors', find.byKey(const Key('rejectRequest'))));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('rejectReason')), 'Please call us first');
+    await tester.pump();
+    await tapAndWait(tester, find.byKey(const Key('confirmReject')));
+
+    expect(find.byKey(const Key('request-Ali Motors')), findsNothing);
+    expect(store.docs['trial_requests/u1']!['reason'], 'Please call us first');
   });
 }
 

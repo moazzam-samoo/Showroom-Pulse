@@ -305,10 +305,20 @@ class ShowroomRepository {
     }
   }
 
+  /// Last history seq given out: the Windows clock can return the same
+  /// microsecond twice, so each seq is at least one above the last.
+  static int _lastSeq = 0;
+
+  static int _nextSeq() {
+    final now = DateTime.now().microsecondsSinceEpoch;
+    _lastSeq = now > _lastSeq ? now : _lastSeq + 1;
+    return _lastSeq;
+  }
+
   Future<void> _log(String id, String action, Showroom s, {int amount = 0, String note = ''}) =>
       _store.add('showrooms/$id/history', {
         'at': _clock().toUtc(),
-        'seq': DateTime.now().microsecondsSinceEpoch,
+        'seq': _nextSeq(),
         'action': action,
         'validUntil': formatIsoDate(s.validUntil),
         'amount': amount,

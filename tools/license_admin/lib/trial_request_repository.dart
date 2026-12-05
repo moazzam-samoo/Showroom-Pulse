@@ -1,0 +1,136 @@
+import 'package:showroom_license/showroom_license.dart';
+
+import 'auth_admin.dart';
+import 'firestore_rest.dart';
+import 'subscription_repository.dart';
+
+/// A trial asked for by a showroom's Windows app, in `trial_requests/<Auth uid>`.
+class TrialRequest {
+  const TrialRequest({
+    required this.id,
+    required this.showroom,
+    required this.owner,
+    required this.phone,
+    required this.email,
+    required this.pcId,
+    required this.branchId,
+    required this.status,
+    required this.createdAt,
+    this.workspace = '',
+    this.reason = '',
+  });
+
+  /// The owner's Firebase Auth uid (the app can write only its own request).
+  final String id;
+  final String showroom;
+  final String owner;
+  final String phone;
+  final String email;
+  final String pcId;
+  final String branchId;
+
+  /// pending, approved or rejected.
+  final String status;
+  final DateTime createdAt;
+  final String workspace;
+  final String reason;
+
+  static TrialRequest fromDoc(String id, Map<String, Object?> d) => TrialRequest(
+        id: id,
+        showroom: (d['showroom'] as String? ?? '').trim(),
+        owner: d['owner'] as String? ?? '',
+        phone: d['phone'] as String? ?? '',
+        email: (d['email'] as String? ?? '').trim().toLowerCase(),
+        pcId: d['pcId'] as String? ?? '',
+        branchId: d['branchId'] as String? ?? '',
+        status: d['status'] as String? ?? 'pending',
+        createdAt: d['createdAt'] as DateTime? ?? DateTime.utc(2000),
+        workspace: d['workspace'] as String? ?? '',
+        reason: d['reason'] as String? ?? '',
+      );
+}
+
+/// Option A: the developer approves each trial in the License Manager.
+/// Approve = start the trial + give the owner's login its workspace claims
+/// + mark the request; all or nothing.
+class TrialRequestRepository {
+  TrialRequestRepository(this._store, this._subs, this._auth, {DateTime Function()? clock})
+      : _clock = clock ?? DateTime.now;
+
+  final DocStore _store;
+  final SubscriptionRepository _subs;
+  final AuthUsers _auth;
+  final DateTime Function() _clock;
+
+  /// Requests waiting for a decision, oldest first.
+  Future<List<TrialRequest>> pending() async {
+    final all = [
+      for (final d in await _store.list('trial_requests')) TrialRequest.fromDoc(d.id, d.data),
+    ].where((r) => r.status == 'pending').toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    return all;
+  }
+
+  Future<TrialRequest> _pending(String id) async {
+    final d = await _store.get('trial_requests/$id');
+    if (d == null) throw ArgumentError('Request not found.');
+    final r = TrialRequest.fromDoc(id, d);
+    if (r.status != 'pending') throw ArgumentError('This request was already ${r.status}.');
+    return r;
+  }
+
+  /// A PC with an offline (Lifetime) license that is not disabled.
+  Future<bool> _hasLifetime(String pcId) async {
+    final pc = LicenseData.normalizeDevice(pcId);
+    for (final d in await _store.list('showrooms')) {
+      final devices = (d.data['devices'] as List? ?? const []).map((e) => LicenseData.normalizeDevice('$e'));
+      if (d.data['plan'] == 'offline' && d.data['disabled'] != true && devices.contains(pc)) return true;
+    }
+    return false;
+  }
+
+  Future<Subscription> approve(String id) async {
+    final r = await _pending(id);
+    final user = await _auth.user(id);
+    if (user == null) throw ArgumentError('This login no longer exists.');
+    if (!user.emailVerified) throw ArgumentError('The owner has not verified the email yet.');
+    if (user.email.trim().toLowerCase() != r.email) {
+      throw ArgumentError('The email in the request does not match the login.');
+    }
+    final s = await _subs.startTrial(
+      showroom: r.showroom,
+      email: r.email,
+      pcId: r.pcId,
+      lifetime: await _hasLifetime(r.pcId),
+      ownerUid: id,
+      branchId: r.branchId,
+    );
+    try {
+      await _subs.giveClaims(s);
+    } catch (_) {
+      await _subs.removeEntry(s.id, claims: false); // nothing half done
+      rethrow;
+    }
+    final d = (await _store.get('trial_requests/$id'))!;
+    await _store.set('trial_requests/$id', {
+      ...d,
+      'status': 'approved',
+      'workspace': s.id,
+      'decidedAt': _clock().toUtc(),
+    });
+    return s;
+  }
+
+  Future<void> reject(String id, String reason) async {
+    if (reason.trim().isEmpty) throw ArgumentError('Write a reason; the owner sees it.');
+    await _pending(id);
+    final d = (await _store.get('trial_requests/$id'))!;
+    await _store.set('trial_requests/$id', {
+      ...d,
+      'status': 'rejected',
+      'reason': reason.trim(),
+      'decidedAt': _clock().toUtc(),
+    });
+  }
+}
+// Authored by: Moazzam Samoo

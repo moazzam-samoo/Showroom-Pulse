@@ -112,7 +112,8 @@ Future<({FirestoreRest store, http.Client client, String projectId})>
   final projectId = json['project_id'] as String;
   final client = await clientViaServiceAccount(
     ServiceAccountCredentials.fromJson(json),
-    const ['https://www.googleapis.com/auth/datastore'],
+    // Firestore, and Firebase Auth admin calls (trial approval, claims).
+    const ['https://www.googleapis.com/auth/cloud-platform'],
   );
   return (store: FirestoreRest(client, projectId: projectId), client: client, projectId: projectId);
 }

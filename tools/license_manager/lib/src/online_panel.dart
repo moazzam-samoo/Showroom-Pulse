@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:license_admin/showroom_repository.dart' show formatDisplayDate;
 import 'package:license_admin/subscription_repository.dart';
+import 'package:license_admin/trial_request_repository.dart';
 
 import 'format.dart';
 import 'manager_controller.dart';
@@ -63,6 +64,10 @@ class OnlinePanel extends StatelessWidget {
             '(when this app opens, once a day while it is open, and every night on GitHub). '
             'The data on the showroom PC is never deleted. "Receipt received" keeps a showroom from the delete.',
           ),
+          if (c.trialRequests.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _RequestsCard(controller: c),
+          ],
           if (c.autoDeleted.isNotEmpty) ...[
             const SizedBox(height: 12),
             MaterialBanner(
@@ -113,6 +118,158 @@ class OnlinePanel extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Trials asked for from Windows apps (option A): Approve or Reject.
+class _RequestsCard extends StatelessWidget {
+  const _RequestsCard({required this.controller});
+  final ManagerController controller;
+
+  Future<void> _approve(BuildContext context, TrialRequest r) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final s = await controller.approveRequest(r.id);
+      final days = s.trialEndsAt.difference(s.trialStartedOn).inDays;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('${r.showroom} approved: $days-day trial started.'),
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(_err(e))));
+    }
+  }
+
+  Future<void> _reject(BuildContext context, TrialRequest r) async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => _RejectDialog(showroom: r.showroom),
+    );
+    if (reason == null || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await controller.rejectRequest(r.id, reason);
+      messenger.showSnackBar(
+        SnackBar(content: Text('${r.showroom} rejected.')),
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(_err(e))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    return Card(
+      color: const Color(0xFFEFF6FF),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Trial requests (${c.trialRequests.length})',
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Approve starts the free trial and connects the owner\'s login. '
+              'Lifetime customers are found from their offline license.',
+              style: TextStyle(fontSize: 12),
+            ),
+            for (final r in c.trialRequests)
+              Padding(
+                key: Key('request-${r.showroom}'),
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            r.showroom,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          SelectableText(
+                            '${r.owner} · ${r.phone} · ${r.email} · ${r.pcId}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          Text(
+                            'Asked ${formatDisplayDate(r.createdAt.toLocal())}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      key: const Key('rejectRequest'),
+                      onPressed: c.busy ? null : () => _reject(context, r),
+                      child: const Text('Reject'),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      key: const Key('approveRequest'),
+                      onPressed: c.busy ? null : () => _approve(context, r),
+                      child: const Text('Approve'),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RejectDialog extends StatefulWidget {
+  const _RejectDialog({required this.showroom});
+  final String showroom;
+
+  @override
+  State<_RejectDialog> createState() => _RejectDialogState();
+}
+
+class _RejectDialogState extends State<_RejectDialog> {
+  final reason = TextEditingController();
+
+  @override
+  void dispose() {
+    reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Reject ${widget.showroom}?'),
+    content: SizedBox(
+      width: 420,
+      child: TextField(
+        key: const Key('rejectReason'),
+        controller: reason,
+        autofocus: true,
+        onChanged: (_) => setState(() {}),
+        decoration: const InputDecoration(
+          labelText: 'Reason (the owner sees it in the app)',
+          border: OutlineInputBorder(),
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const Key('confirmReject'),
+        onPressed: reason.text.trim().isEmpty
+            ? null
+            : () => Navigator.pop(context, reason.text.trim()),
+        child: const Text('Reject'),
+      ),
+    ],
+  );
 }
 
 class _SubscriptionRow extends StatelessWidget {

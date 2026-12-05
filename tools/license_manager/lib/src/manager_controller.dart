@@ -3,10 +3,12 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:license_admin/auth_admin.dart';
 import 'package:license_admin/license_admin.dart';
 import 'package:license_admin/plan_repository.dart';
 import 'package:license_admin/showroom_repository.dart';
 import 'package:license_admin/subscription_repository.dart';
+import 'package:license_admin/trial_request_repository.dart';
 import 'package:showroom_license/showroom_license.dart';
 
 import 'config.dart';
@@ -19,10 +21,17 @@ class ManagerController extends ChangeNotifier {
     ShowroomRepository? repository,
     PlanRepository? planRepository,
     SubscriptionRepository? subscriptionRepository,
+    TrialRequestRepository? trialRequestRepository,
     this.publicKey = '',
   }) : _repo = repository,
        _plans = planRepository,
-       _subs = subscriptionRepository;
+       _subs = subscriptionRepository,
+       _requests = trialRequestRepository;
+
+  TrialRequestRepository? _requests;
+
+  /// Trials asked for from Windows apps, oldest first.
+  List<TrialRequest> trialRequests = [];
 
   SubscriptionRepository? _subs;
   SubscriptionRepository get subsRepo => _subs!;
@@ -143,7 +152,9 @@ class ManagerController extends ChangeNotifier {
       projectId = fs.projectId;
       _repo = ShowroomRepository(fs.store, privateKey: privateKey);
       _plans = PlanRepository(fs.store);
-      _subs = SubscriptionRepository(fs.store, _plans!);
+      final auth = AuthAdmin(fs.client, projectId: fs.projectId);
+      _subs = SubscriptionRepository(fs.store, _plans!, auth: auth);
+      _requests = TrialRequestRepository(fs.store, _subs!, auth);
       // Looks again once a day while open, so due deletes show up.
       _daily?.cancel();
       _daily = Timer.periodic(const Duration(hours: 24), (_) => refresh());
@@ -172,6 +183,7 @@ class ManagerController extends ChangeNotifier {
       plans = await _plans!.list();
       billing = await _plans!.config();
     }
+    if (_requests != null) trialRequests = await _requests!.pending();
     if (_subs != null) {
       subscriptions = await _subs!.list();
       // Unpaid trials past their delete date go on their own (plan §4.6).
@@ -252,6 +264,21 @@ class ManagerController extends ChangeNotifier {
       _subsChange(() => _subs!.setPaymentPending(id, pending));
 
   Future<int> deleteNow(String id) => _subsChange(() => _subs!.deleteNow(id));
+
+  Future<Subscription> approveRequest(String id) async {
+    try {
+      return await _subsChange(() => _requests!.approve(id));
+    } finally {
+      trialRequests = await _requests!.pending();
+      notifyListeners();
+    }
+  }
+
+  Future<void> rejectRequest(String id, String reason) async {
+    await _requests!.reject(id, reason);
+    trialRequests = await _requests!.pending();
+    notifyListeners();
+  }
 
   Future<int> removeEntry(String id) =>
       _subsChange(() => _subs!.removeEntry(id));

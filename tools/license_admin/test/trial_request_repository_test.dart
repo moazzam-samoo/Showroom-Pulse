@@ -1,0 +1,152 @@
+import 'package:license_admin/auth_admin.dart';
+import 'package:license_admin/firestore_rest.dart';
+import 'package:license_admin/plan_repository.dart';
+import 'package:license_admin/subscription_repository.dart';
+import 'package:license_admin/trial_request_repository.dart';
+import 'package:test/test.dart';
+
+/// Option A (owner decision, 2026-12-05): the Windows app asks for a trial,
+/// the developer approves it in the License Manager, which starts the trial
+/// and gives the owner's login its workspace claims.
+void main() {
+  late MemoryDocStore store;
+  late MemoryAuthUsers auth;
+  late SubscriptionRepository subs;
+  late TrialRequestRepository requests;
+  var today = DateTime.utc(2026, 12, 5);
+
+  setUp(() {
+    today = DateTime.utc(2026, 12, 5);
+    store = MemoryDocStore();
+    auth = MemoryAuthUsers();
+    subs = SubscriptionRepository(store, PlanRepository(store, clock: () => today), clock: () => today, auth: auth);
+    requests = TrialRequestRepository(store, subs, auth, clock: () => today);
+  });
+
+  /// What the Windows app writes after the owner signs up.
+  void ask(String uid, {String email = 'ali@x.pk', String pc = 'PC-1', String showroom = 'Ali Motors', DateTime? at}) {
+    auth.add(uid, email);
+    store.docs['trial_requests/$uid'] = {
+      'showroom': showroom,
+      'owner': 'Ali',
+      'phone': '0300-1234567',
+      'email': email,
+      'pcId': pc,
+      'branchId': 'branch-main',
+      'status': 'pending',
+      'createdAt': at ?? DateTime.utc(2026, 12, 5, 9),
+    };
+  }
+
+  test('approve starts the trial, gives the login its workspace, marks the request', () async {
+    ask('u1');
+    final s = await requests.approve('u1');
+
+    expect((s.showroom, s.email, s.pcId, s.ownerUid, s.branchId), ('Ali Motors', 'ali@x.pk', 'PC-1', 'u1', 'branch-main'));
+    expect(subs.stateOf(s), SubscriptionState.trial);
+    expect(auth.claims['u1'], {'ws': s.id, 'branch': 'branch-main', 'role': 'authority', 'device': 'PC-1'});
+    final r = store.docs['trial_requests/u1']!;
+    expect((r['status'], r['workspace']), ('approved', s.id));
+    expect(await requests.pending(), isEmpty);
+  });
+
+  test('a Lifetime customer is found from its offline license, not from what the app says', () async {
+    store.docs['showrooms/a'] = {'name': 'Ali Motors', 'plan': 'offline', 'devices': ['PC-1'], 'disabled': false};
+    store.docs['showrooms/b'] = {'name': 'Cloud', 'plan': 'online', 'devices': ['PC-2'], 'disabled': false};
+    store.docs['showrooms/c'] = {'name': 'Off', 'plan': 'offline', 'devices': ['PC-3'], 'disabled': true};
+    ask('u1');
+    ask('u2', email: 'b@x.pk', pc: 'pc-2');
+    ask('u3', email: 'c@x.pk', pc: 'PC-3');
+    expect((await requests.approve('u1')).lifetime, isTrue);
+    expect((await requests.approve('u2')).lifetime, isFalse);
+    expect((await requests.approve('u3')).lifetime, isFalse);
+  });
+
+  test('refused while the email is not verified, or does not match the login', () async {
+    ask('u1');
+    auth.add('u1', 'ali@x.pk', verified: false);
+    await expectLater(requests.approve('u1'),
+        throwsA(isA<ArgumentError>().having((e) => e.message, 'message', contains('not verified'))));
+    ask('u2', email: 'b@x.pk', pc: 'PC-2');
+    auth.add('u2', 'other@x.pk');
+    await expectLater(requests.approve('u2'), throwsA(isA<ArgumentError>()));
+    expect(await subs.list(), isEmpty);
+    expect(auth.claims, isEmpty);
+    expect((await requests.pending()).length, 2);
+  });
+
+  test('a PC that already had a trial: the error is shown and the request stays pending', () async {
+    await subs.startTrial(showroom: 'Old', email: 'old@x.pk', pcId: 'PC-1');
+    ask('u1');
+    await expectLater(requests.approve('u1'),
+        throwsA(isA<ArgumentError>().having((e) => e.message, 'message', contains('already had a free trial'))));
+    expect((await requests.pending()).single.id, 'u1');
+  });
+
+  test('if the claims cannot be set, the new trial is taken back (nothing half done)', () async {
+    final failing = _FailingClaims()..add('u1', 'ali@x.pk');
+    subs = SubscriptionRepository(store, PlanRepository(store, clock: () => today), clock: () => today, auth: failing);
+    requests = TrialRequestRepository(store, subs, failing, clock: () => today);
+    ask('u1');
+    failing.add('u1', 'ali@x.pk');
+    await expectLater(requests.approve('u1'), throwsA(isA<StateError>()));
+    expect(await subs.list(), isEmpty);
+    expect(store.docs.keys.where((k) => k.startsWith('trials/')), isEmpty);
+    expect((await requests.pending()).single.id, 'u1');
+  });
+
+  test('reject needs a reason; the app shows it', () async {
+    ask('u1');
+    await expectLater(requests.reject('u1', ' '), throwsA(isA<ArgumentError>()));
+    await requests.reject('u1', 'Please call us first');
+    final r = store.docs['trial_requests/u1']!;
+    expect((r['status'], r['reason']), ('rejected', 'Please call us first'));
+    await expectLater(requests.approve('u1'), throwsA(isA<ArgumentError>()));
+  });
+
+  test('pending requests, oldest first', () async {
+    ask('u2', email: 'b@x.pk', pc: 'PC-2', showroom: 'B', at: DateTime.utc(2026, 12, 5, 10));
+    ask('u1', email: 'a@x.pk', pc: 'PC-1', showroom: 'A', at: DateTime.utc(2026, 12, 5, 8));
+    ask('u3', email: 'c@x.pk', pc: 'PC-3', showroom: 'C');
+    await requests.reject('u3', 'no');
+    expect((await requests.pending()).map((r) => r.showroom), ['A', 'B']);
+  });
+
+  group('claims follow the subscription', () {
+    test('deleting the online copy takes the workspace away; paying gives it back', () async {
+      ask('u1');
+      final s = await requests.approve('u1');
+      final plan = await PlanRepository(store).add(const PlanInput(name: 'M', days: 30, pricePkr: 3000));
+
+      today = DateTime.utc(2026, 12, 21); // trial over, not paid
+      await subs.deleteNow(s.id);
+      expect(auth.claims['u1'], isEmpty);
+
+      await subs.markPaid(s.id, plan.id);
+      expect(auth.claims['u1']!['ws'], s.id);
+    });
+
+    test('removing an entry takes the workspace away too', () async {
+      ask('u1');
+      final s = await requests.approve('u1');
+      await subs.removeEntry(s.id);
+      expect(auth.claims['u1'], isEmpty);
+    });
+
+    test('syncUntil tells the security rules until when sync is allowed', () async {
+      ask('u1');
+      final s = await requests.approve('u1');
+      expect(store.docs['subscriptions/${s.id}']!['syncUntil'], DateTime.utc(2026, 12, 20));
+      final plan = await PlanRepository(store).add(const PlanInput(name: 'M', days: 30, pricePkr: 3000));
+      await subs.markPaid(s.id, plan.id);
+      expect(store.docs['subscriptions/${s.id}']!['syncUntil'], DateTime.utc(2027, 1, 5),
+          reason: 'the day after the last paid day');
+    });
+  });
+}
+
+class _FailingClaims extends MemoryAuthUsers {
+  @override
+  Future<void> setClaims(String uid, SyncClaims? c) async => throw StateError('Auth is down');
+}
+// Authored by: Moazzam Samoo

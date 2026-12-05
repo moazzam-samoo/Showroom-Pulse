@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:showroom_license/showroom_license.dart';
 
+import 'auth_admin.dart';
 import 'firestore_rest.dart';
 import 'plan_repository.dart';
 import 'showroom_repository.dart' show formatDisplayDate, formatIsoDate;
@@ -29,7 +30,23 @@ class Subscription {
     this.paymentPending = false,
     this.deletedAt,
     this.deletedDocs = 0,
+    this.ownerUid = '',
+    this.branchId = '',
   });
+
+  /// The owner's Firebase Auth login (empty for a trial typed in by hand).
+  final String ownerUid;
+
+  /// The showroom's main branch (`AppSettings.mainBranchUid` on its PC).
+  final String branchId;
+
+  /// Until when the security rules allow sync: the trial end, or the day
+  /// after the last paid day; long past once the online copy is deleted.
+  DateTime get syncUntil => deletedAt != null
+      ? DateTime.utc(2000)
+      : paidUntil != null
+          ? DateTime.utc(paidUntil!.year, paidUntil!.month, paidUntil!.day + 1)
+          : trialEndsAt;
 
   /// The workspace id (`ws-…`).
   final String id;
@@ -77,6 +94,9 @@ class Subscription {
         'paymentPending': paymentPending,
         'deletedAt': deletedAt == null ? '' : formatIsoDate(deletedAt!),
         'deletedDocs': deletedDocs,
+        'ownerUid': ownerUid,
+        'branchId': branchId,
+        'syncUntil': syncUntil,
       };
 
   static Subscription fromDoc(String id, Map<String, Object?> d) => Subscription(
@@ -95,6 +115,8 @@ class Subscription {
         paymentPending: d['paymentPending'] as bool? ?? false,
         deletedAt: _date(d['deletedAt']),
         deletedDocs: d['deletedDocs'] as int? ?? 0,
+        ownerUid: d['ownerUid'] as String? ?? '',
+        branchId: d['branchId'] as String? ?? '',
       );
 
   Subscription copyWith({
@@ -123,6 +145,8 @@ class Subscription {
         paymentPending: paymentPending ?? this.paymentPending,
         deletedAt: clearDeleted ? null : deletedAt ?? this.deletedAt,
         deletedDocs: deletedDocs ?? this.deletedDocs,
+        ownerUid: ownerUid,
+        branchId: branchId,
       );
 }
 
@@ -130,11 +154,14 @@ class Subscription {
 /// an unpaid trial. The PC data is never touched: the PC re-publishes
 /// everything if the showroom pays later.
 class SubscriptionRepository {
-  SubscriptionRepository(this._store, this._plans, {DateTime Function()? clock, Random? random})
+  SubscriptionRepository(this._store, this._plans, {DateTime Function()? clock, Random? random, this.auth})
       : _clock = clock ?? DateTime.now,
         _random = random ?? Random.secure();
 
   final DocStore _store;
+
+  /// Gives and takes the owner's workspace claims (null: claims untouched).
+  final AuthUsers? auth;
   final PlanRepository _plans;
   final DateTime Function() _clock;
   final Random _random;
@@ -214,6 +241,8 @@ class SubscriptionRepository {
     required String pcId,
     bool lifetime = false,
     DateTime? startedOn,
+    String ownerUid = '',
+    String branchId = '',
   }) async {
     final name = showroom.trim();
     final mail = email.trim().toLowerCase();
@@ -240,6 +269,8 @@ class SubscriptionRepository {
       trialStartedOn: start,
       trialEndsAt: ends,
       deleteAt: _addDays(ends, config.deleteAfterDays),
+      ownerUid: ownerUid,
+      branchId: branchId,
     );
     await _store.set('subscriptions/${s.id}', s.toDoc());
     final trialDoc = {'usedOn': formatIsoDate(start), 'workspace': s.id};
@@ -275,6 +306,8 @@ class SubscriptionRepository {
       clearDeleted: true,
     );
     await _store.set('subscriptions/$id', paid.toDoc());
+    // Paying after the delete opens the same workspace again.
+    if (s.deletedAt != null) await _giveClaims(paid);
     await _log('paid', id,
         '${s.showroom}: ${plan.name}, Rs ${paid.pricePaidPkr}, until ${formatIsoDate(paid.paidUntil!)}');
     return paid;
@@ -335,9 +368,11 @@ class SubscriptionRepository {
   /// Removes an entry from the list for good: its online data, its row and
   /// its trial records, so the same PC and email may start a trial again.
   /// For test entries and mistakes; the action is logged.
-  Future<int> removeEntry(String id) async {
+  /// [claims] false: leave the login alone (taking back a half-done approval).
+  Future<int> removeEntry(String id, {bool claims = true}) async {
     final s = await _get(id);
     final count = await _deleteWorkspace(s);
+    if (claims) await _takeClaims(s);
     await _store.delete('subscriptions/${s.id}');
     for (final key in ['trials/pc_${s.pcId}', 'trials/email_${s.email}']) {
       if ((await _store.get(key))?['workspace'] == s.id) await _store.delete(key);
@@ -348,9 +383,24 @@ class SubscriptionRepository {
 
   Future<int> _deleteCloudCopy(Subscription s) async {
     final count = await _deleteWorkspace(s);
+    await _takeClaims(s);
     await _store.set('subscriptions/${s.id}', s.copyWith(deletedAt: _today, deletedDocs: count).toDoc());
     await _log('online copy deleted', s.id, '${s.showroom}: $count documents');
     return count;
+  }
+
+  /// The owner's login may sync this workspace from this PC.
+  Future<void> giveClaims(Subscription s) => _giveClaims(s);
+
+  Future<void> _giveClaims(Subscription s) async {
+    if (auth == null || s.ownerUid.isEmpty) return;
+    await auth!.setClaims(
+        s.ownerUid, SyncClaims(ws: s.id, branch: s.branchId, role: SyncRole.authority, device: s.pcId));
+  }
+
+  Future<void> _takeClaims(Subscription s) async {
+    if (auth == null || s.ownerUid.isEmpty) return;
+    await auth!.setClaims(s.ownerUid, null);
   }
 
   /// Deletes `workspaces/<id>` and everything in it; checks nothing is left.

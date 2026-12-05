@@ -170,6 +170,13 @@ The security rules give clients no write to any of these. The service account us
 - It counts what it deleted, checks that nothing is left, and logs it in `billing_log`.
 - The PC app never deletes its local data because the cloud copy was deleted.
 
+**How a trial starts: option A (owner decision, 2026-12-05).** No server or Cloud Function:
+1. The Windows app signs the owner up (Firebase Auth email/password), waits for the email to be verified, and writes `trial_requests/<Auth uid>`: showroom, owner, phone, email, PC id, main branch uid, `status: pending`.
+2. The License Manager's Online tab lists **Trial requests (N)**. **Approve** (`TrialRequestRepository.approve`, all or nothing): checks the login exists, the email is verified and matches; starts the trial (`subscriptions/<ws>` with `ownerUid`, `branchId`); finds a Lifetime customer from its offline license on that PC (never from what the app says); sets the login's claims `{ws, branch, role: authority, device}`; marks the request `approved` with the workspace. If the claims cannot be set, the new trial is taken back. **Reject** needs a reason the app shows.
+3. The app sees `approved`, refreshes its token (claims) and starts publishing.
+4. Deleting the online copy or removing the entry takes the claims away; paying after a delete gives them back. `subscriptions/<ws>.syncUntil` (trial end, or the day after the last paid day) lets the rules stop sync without touching claims.
+Later (option B): a Cloud Function approves at once (Blaze plan).
+
 **One trial only:** one trial per PC (`pcId`, the same id as the license) and per email.
 
 **Lifetime customers get a discount** (owner decision, 2026-12-05). `billing/config.lifetimeDiscountPercent` (default 20%, changed in the panel) is taken off every plan price for a PC that holds a Lifetime (offline) license; the wizard shows both prices. Their Lifetime license keeps working offline if Cloud later expires.
@@ -183,6 +190,14 @@ match /plans/{id}        { allow read: if request.auth != null; allow write: if 
 match /billing/config    { allow read: if request.auth != null; allow write: if false; }
 match /billing_log/{id}  { allow read, write: if false; }
 match /subscriptions/{ws} { allow read: if request.auth.token.ws == ws; allow write: if false; }
+match /trial_requests/{uid} {
+  allow read: if request.auth.uid == uid;
+  allow create: if request.auth.uid == uid && request.auth.token.email_verified == true
+    && request.resource.data.status == 'pending' && request.resource.data.email == request.auth.token.email;
+  // asking again after a rejection
+  allow update: if request.auth.uid == uid && resource.data.status == 'rejected'
+    && request.resource.data.status == 'pending' && request.resource.data.email == request.auth.token.email;
+}
 match /trials/{id}       { allow read, write: if false; }
 ```
 
@@ -395,6 +410,7 @@ Each phase lists its scope, tasks, tests and exit criteria. Work inside a phase 
 | 3 | Publisher core on the PC (`CloudRecords`, `Publisher`, `SyncStore.publish`) | ✅ |
 | 4 | Owner decisions: plans and prices in Firebase, edited in the admin panel; 15-day trial, delete 5 days after an unpaid trial (§4.6) ✅. Lifetime customers get a discount (default 20%, set in the panel) ✅ | ✅ |
 | 4b | License Manager "Plans" and "Online" tabs: plans, trial settings, online showrooms, Mark paid, cleanup of unpaid trials (§4.6) | ✅ 2026-12-05 |
+| 4c | Trial approval, option A: trial requests, Approve (trial + claims + Lifetime check) / Reject in the License Manager (§4.6) | ✅ 2026-12-05 |
 | 5 | Firestore adapter in the app (Firebase Auth sign-in, publish on change and reconnect), sync status | ⬜ |
 | 6 | License Manager: workspace, owner login and claims after payment | ⬜ (`AuthAdmin` ready) |
 | 7 | Go Online wizard (account, plan, payment, first upload with totals check) | ⬜ |
