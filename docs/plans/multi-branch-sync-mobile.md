@@ -83,7 +83,7 @@ Three architecture choices shape everything else:
 
 ### 4.2 Buying and activation
 - **Lifetime:** the company activates a PC and issues a signed license file. No store involvement.
-- **Cloud:** the owner buys **inside the Windows app** (Go Online wizard, W2): account, plan, payment by JazzCash, EasyPaisa or bank transfer with a receipt photo, then company verification. A payment gateway (card or wallet API) comes in R4.
+- **Cloud:** the owner buys **inside the Windows app** (Go Online wizard, W2): account, plan, payment by JazzCash, EasyPaisa or bank transfer with the transaction ID and an optional receipt picture (kept in Firestore, §4.6), then company verification. A payment gateway (card or wallet API) comes in R4.
 - **Mobile apps never sell.** They show no prices, plan comparisons, upgrade buttons or purchase links. Renewal copy says "Renew from your showroom's Windows app." This keeps the apps outside store billing rules for purchases. The rules change over time, so they are re-checked before every store submission (§14).
 
 ### 4.3 Subscription lifecycle
@@ -179,6 +179,25 @@ Later (option B): a Cloud Function approves at once (Blaze plan).
 
 **One trial only:** one trial per PC (`pcId`, the same id as the license) and per email.
 
+**Go Online on Windows: screens and owner decisions (2026-12-05).** R1 has five screens plus three small pieces; W5 (branches) and W6 (operator PIN) come in R2.
+
+| # | Screen | What it does |
+|---|---|---|
+| 1 | Upgrade to Cloud card (Settings, W1) | Benefits, plans and prices from the cloud (Lifetime sees the discounted price too), "the offline app keeps working", **Go Online** |
+| 2 | Go Online wizard (W2), 5 steps | 1 **Account**: showroom, owner, phone, email, password, or **Sign in**. 2 **Verify email**: link sent, **Send again**; the app notices the click by itself. 3 **Free trial**: **Request free trial** → "Waiting for approval"; on approval it moves on by itself; on rejection it shows the reason and **Send again**. 4 **Upload & check**: progress, then PC vs cloud totals (stock, outstanding EMIs, cash pools, tax) and **Approve**; a failed upload offers **Retry** and never changes PC data. 5 **Connected**: **Pair a phone** |
+| 3 | Pay / Renew (W2b) | Choose a plan, pay by JazzCash, EasyPaisa or bank transfer, type the **transaction ID (required)**, attach a receipt picture from a file (optional), then "Payment is being checked" |
+| 4 | Pair a phone (W3) | **QR code and the 6-digit code together**, 10-minute countdown, **New code**; waiting, paired and expired states. Owner phone only in R1. Built with the mobile app |
+| 5 | Cloud & Subscription (Settings, W4) | Plan, paid until / trial days left / unpaid, **Pay / Renew**, paired phones with **Revoke**, **Export data**, **Turn off Cloud** |
+| — | Banner | "Trial: N days left"; after an unpaid trial "Sync stopped. Pay within N days or the online copy is deleted. Your data on this PC is safe." |
+| — | Sync indicator | Synced, Offline, Needs attention |
+| — | Release after restore | After a backup or checkpoint restore or a factory reset (`cloud_publish_hold`): "Send this restored data online?" → `Publisher.releaseHold` |
+
+Build order: services first (sign up, verify, trial request, waiting for approval, upload), then screen 2, screen 1 with the sync indicator, screen 5 with the banner, screen 3, the release dialog, and screen 4 with the mobile app.
+
+- **Email verification uses Firebase's link, not an OTP.** Firebase Auth sends verification links for free; an emailed OTP needs our own mail sending (Blaze plan + a mail service), and SMS sign-in does not run on Windows. Every trial is approved by hand anyway (option A).
+- **Payment receipts are kept in Firestore, not Firebase Storage** (Storage needs the Blaze plan on new projects). The app shrinks the picture to about 150 KB (JPEG) and writes `payment_proofs/<ws>`: `planId`, `planName`, `amountPkr`, `method`, `tid`, `image` (bytes, optional), `status: sent`, `sentAt`. Writing it marks the payment as waiting, so the workspace is never deleted while it waits. The License Manager shows **View receipt** (picture, plan, amount, TID) on that row; **Mark paid** or **Reject** (with a reason the app shows) closes it. The picture is deleted 30 days after the decision (nightly cleanup); the TID stays in `billing_log`.
+- **Pairing shows a QR and the code together** (changes the earlier "no QR" decision). The QR holds only the one-time pairing code, never a password or showroom data, and expires with it. The phone offers **Scan QR** and **Type code**; the camera permission is asked only when the owner taps Scan QR, and typing always works.
+
 **Lifetime customers get a discount** (owner decision, 2026-12-05). `billing/config.lifetimeDiscountPercent` (default 20%, changed in the panel) is taken off every plan price for a PC that holds a Lifetime (offline) license; the wizard shows both prices. Their Lifetime license keeps working offline if Cloud later expires.
 
 **Built 2026-12-05:** `PlanRepository` (`tools/license_admin/lib/plan_repository.dart`: add, edit, hide/show, reorder, trial settings, `billing_log`) and the License Manager **Plans** tab (`plans_panel.dart`). Also built 2026-12-05: `SubscriptionRepository` (`tools/license_admin/lib/subscription_repository.dart`: start trial, states, mark paid with the Lifetime discount, receipt received, delete now, cleanup, `billing_log`) and the License Manager **Online** tab (`online_panel.dart`). Delete is automatic (when the manager opens and once a day while open, with a note of what went) and manual ("Delete now" on an unpaid trial). `license_admin workspace-seed` / `workspace-count` put sample data in a workspace for manual testing. Still to build: the wizard (it starts the trial itself), and removing phone logins on delete (with the mobile app).
@@ -199,6 +218,14 @@ match /trial_requests/{uid} {
     && request.resource.data.status == 'pending' && request.resource.data.email == request.auth.token.email;
 }
 match /trials/{id}       { allow read, write: if false; }
+match /payment_proofs/{ws} {
+  allow read: if request.auth.token.ws == ws;
+  // a new proof, or a new one after a rejection; never while one waits
+  allow create, update: if request.auth.token.ws == ws
+    && (resource == null || resource.data.status == 'rejected' || resource.data.status == 'paid')
+    && request.resource.data.status == 'sent' && request.resource.data.tid is string
+    && request.resource.data.tid.size() > 0 && request.resource.size() < 400000;
+}
 ```
 
 Still open: the first prices (entered in the panel; nothing waits on them).
@@ -355,7 +382,7 @@ Rules that apply on every screen:
 - Statuses look different from each other: Synced, Offline, Draft, Waiting for branch PC, Cash received · Pending sync, Posted, Needs attention, Read-only, Demo.
 - Amounts use the numeric keypad and lakh grouping, with 48 dp touch targets.
 - **Store-safe copy:** no prices or purchase actions anywhere. Use "installment", "contract", "EMI" and "collection", never "loan", "credit" or "finance".
-- **No camera (owner decision, 2026-12-04):** everything is typed by hand. Devices join by signing in, or with a 6-digit pairing code shown on the PC, instead of a QR. No photos from the phone. Dialer and share intents instead of SMS or call-log permissions. No background location.
+- **Camera only to scan the pairing QR (owner decisions 2026-12-04, changed 2026-12-05):** everything else is typed by hand. Devices join by signing in, or with the pairing shown on the PC as a QR and a 6-digit code together; the camera permission is asked only when the owner taps **Scan QR**, and typing the code always works. No other photos from the phone. Dialer and share intents instead of SMS or call-log permissions. No background location.
 - **Demo mode** uses local synthetic data and saves nothing. It is the entry for the Play reviewer and for sales demos.
 
 ## 8. Windows app changes
@@ -364,7 +391,7 @@ Rules that apply on every screen:
 |---|---|---|
 | Lifetime edition | No visible change except an "Upgrade to Cloud" card in Settings (W1) and the license-file activation | R0/R1 |
 | Go Online | Wizard W2: account, plan, payment, upload with reconciliation report, connected | R1 |
-| Pairing | QR for phones and staff (W3). One QR opens the Play Store or pairs the installed app | R1 |
+| Pairing | QR and 6-digit code together for phones (W3); staff in R2 | R1 |
 | Cloud & Subscription | Plan, renewal, grace, devices, export, turn off Cloud (W4) | R1 |
 | App shell | Branch picker, sync indicator, operator with PIN switch (W5, W6), offline banner | R1 (sync), R2 (branches) |
 | Sidebar | Transfers, Cash & Day Close, Approvals (badge), Sync Center, Audit Log | R2 |
@@ -642,7 +669,7 @@ Tests:
 - [ ] Financial features declaration: business record keeping for showroom staff; the app does not offer personal loans. Re-check Google Play requirements specific to Pakistan.
 - [ ] Data safety form: customer names, phones, CNIC numbers and photos, encrypted in transit and at rest, shared with no third parties, deletion on request.
 - [ ] Privacy policy URL and an account deletion web page; in-app deletion request (screen 16).
-- [ ] Permissions: none beyond internet, biometric and notifications; no camera, SMS, call log, contacts or background location.
+- [ ] Permissions: internet, biometric, notifications, and the camera only for **Scan QR** at pairing (asked when tapped); no SMS, call log, contacts or background location.
 - [ ] Re-check every store rule above on the day of submission, because store policies change.
 
 ## 15. Risks

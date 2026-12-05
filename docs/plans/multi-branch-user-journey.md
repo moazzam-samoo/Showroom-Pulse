@@ -67,10 +67,12 @@ Owner sochta hai: "Main ghar par hoon, mujhe phone par showroom ka haal dekhna h
 
 1. **Account:** naam, **email aur password**. Isi se cloud ka account (Firebase Auth) banta hai, yaani showroom ke cloud "locker" ki chaabi.
    - Phone number + OTP **nahi**, kyunke Firebase ka phone OTP Windows app me nahi chalta (sirf Android, iOS aur web par). Email/password Windows par test ho chuka hai (spike S3, Q7).
-   - Email par verification link jata hai. "Forgot password" bhi email se hota hai.
-2. **Plan:** mahana, 6 mahine ya saalana, aur kitni branches. Qeemat **sirf Windows app** par dikhti hai.
-3. **Payment:** JazzCash, EasyPaisa ya bank transfer, raseed ki photo ke saath. "Verification ka intezar".
-   - Company (License Manager) payment verify karti hai, cloud par showroom ka **workspace** banati hai, aur owner ke account par likh deti hai: kaunsa showroom, kaunsi branch, role owner, aur ye PC branch PC hai.
+   - Email par verification **link** jata hai (OTP nahi; Firebase link free bhejta hai). Link click hote hi app khud agle qadam par chali jati hai. "Forgot password" bhi email se hota hai.
+2. **Free trial:** "15 din free". Owner **Request free trial** dabata hai, app "Approval ka intezar" dikhati hai.
+   - Developer License Manager me request dekh kar **Approve** karta hai: cloud par showroom ka **workspace** banta hai, aur owner ke account par likh diya jata hai: kaunsa showroom, kaunsi branch, role owner, aur ye PC branch PC hai. App khud agle qadam par chali jati hai.
+   - **Reject** ho to wajah dikhti hai aur owner dobara bhej sakta hai.
+3. **Payment (trial ke baad, Pay / Renew):** plan chunein (mahana, 6 mahine, saalana; qeemat **sirf Windows app** par), JazzCash, EasyPaisa ya bank transfer, **transaction ID zaroori**, raseed ki tasveer file se (optional). "Payment check ho rahi hai".
+   - Tasveer Firestore me jati hai (`payment_proofs`), developer License Manager me **View receipt** se dekhta hai aur **Mark paid** karta hai. Faisle ke 30 din baad tasveer khud delete.
    - Cloud ke rules isi likhai se tay karte hain ke ye account sirf apne showroom ka data dekh sake. Is ke liye koi alag server nahi chahiye.
 4. **Upload:**
    1. App pehle backup banati hai.
@@ -104,8 +106,8 @@ Naye PC par dono chahiye. **Proposal:** Unauthorized screen par "Cloud account h
 ## Marhala 4: Mobile app (R1: owner sirf dekhe, R3: kaam)
 
 1. Wizard ki aakhri screen (W3) batati hai ke phone kaise jodna hai.
-2. Phone par Play Store se app install karein, kholein aur **Sign in** dabayein (camera ya QR nahi, sab haath se):
-   - Apna cloud **email aur password** likhein.
+2. Phone par Play Store se app install karein, kholein aur **Sign in** dabayein (PC par QR aur 6 hindson ka code saath saath dikhte hain):
+   - **Scan QR** (camera sirf isi waqt maanga jata hai) ya **code likhein**, ya apna cloud **email aur password** likhein.
    - App pehle se hai to seedha jud jati hai.
 3. Phone par owner apna **password ek dafa** daalta hai.
 4. **App lock** (10): PIN ya fingerprint.
