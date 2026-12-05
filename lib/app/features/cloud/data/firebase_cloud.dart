@@ -1,0 +1,105 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+import '../domain/cloud_account.dart';
+
+const _timeout = Duration(seconds: 15);
+
+/// [CloudAuth] over the `firebase_auth` plugin (works on Windows, spike S3
+/// Q7). The session is kept by Firebase, so the owner signs in once.
+class FirebaseCloudAuth implements CloudAuth {
+  FirebaseCloudAuth([FirebaseAuth? auth]) : _auth = auth ?? FirebaseAuth.instance;
+  final FirebaseAuth _auth;
+
+  static CloudAuthErrorKind kindFor(String code) => switch (code) {
+        'email-already-in-use' => CloudAuthErrorKind.emailInUse,
+        'network-request-failed' => CloudAuthErrorKind.network,
+        'weak-password' => CloudAuthErrorKind.weakPassword,
+        'invalid-email' => CloudAuthErrorKind.invalidEmail,
+        'too-many-requests' => CloudAuthErrorKind.tooManyRequests,
+        'unknown-error' ||
+        'wrong-password' ||
+        'user-not-found' ||
+        'invalid-credential' ||
+        'user-disabled' =>
+          CloudAuthErrorKind.failed,
+        _ => CloudAuthErrorKind.other,
+      };
+
+  Future<T> _run<T>(Future<T> Function() f) async {
+    try {
+      return await f().timeout(_timeout);
+    } on FirebaseAuthException catch (e) {
+      throw CloudAuthError(kindFor(e.code), e.message ?? '');
+    } on TimeoutException {
+      throw const CloudAuthError(CloudAuthErrorKind.network);
+    }
+  }
+
+  CloudUser? _user(User? u) =>
+      u == null ? null : CloudUser(uid: u.uid, email: u.email ?? '', emailVerified: u.emailVerified);
+
+  @override
+  CloudUser? get currentUser => _user(_auth.currentUser);
+
+  @override
+  Future<CloudUser> signUp(String email, String password) => _run(() async =>
+      _user((await _auth.createUserWithEmailAndPassword(email: email, password: password)).user)!);
+
+  @override
+  Future<CloudUser> signIn(String email, String password) => _run(() async =>
+      _user((await _auth.signInWithEmailAndPassword(email: email, password: password)).user)!);
+
+  @override
+  Future<void> sendVerificationLink() => _run(() async => _auth.currentUser?.sendEmailVerification());
+
+  @override
+  Future<CloudUser?> reload() => _run(() async {
+        await _auth.currentUser?.reload();
+        return _user(_auth.currentUser);
+      });
+
+  @override
+  Future<Map<String, dynamic>> tokenClaims({bool refresh = false}) => _run(() async {
+        final token = await _auth.currentUser?.getIdToken(refresh);
+        return token == null ? <String, dynamic>{} : CloudAccount.tokenClaims(token);
+      });
+
+  @override
+  Future<void> signOut() => _auth.signOut();
+}
+
+/// [TrialRequestStore] over `cloud_firestore`; the security rules let a
+/// login read and write only its own request (plan §4.6).
+class FirestoreTrialRequests implements TrialRequestStore {
+  FirestoreTrialRequests([FirebaseFirestore? db]) : _db = db ?? FirebaseFirestore.instance;
+  final FirebaseFirestore _db;
+
+  static CloudAuthErrorKind kindFor(String code) => switch (code) {
+        'unavailable' || 'deadline-exceeded' => CloudAuthErrorKind.network,
+        _ => CloudAuthErrorKind.other,
+      };
+
+  DocumentReference<Map<String, dynamic>> _doc(String uid) => _db.collection('trial_requests').doc(uid);
+
+  Future<T> _run<T>(Future<T> Function() f) async {
+    try {
+      // An offline write waits for the server forever; stop it here.
+      return await f().timeout(_timeout);
+    } on FirebaseException catch (e) {
+      throw CloudAuthError(kindFor(e.code), e.message ?? '');
+    } on TimeoutException {
+      throw const CloudAuthError(CloudAuthErrorKind.network);
+    }
+  }
+
+  @override
+  Future<Map<String, dynamic>?> read(String uid) => _run(() async => (await _doc(uid).get()).data());
+
+  @override
+  Future<void> write(String uid, Map<String, dynamic> data) =>
+      _run(() => _doc(uid).set({...data, 'createdAt': FieldValue.serverTimestamp()}));
+}
+// Authored by: Moazzam Samoo

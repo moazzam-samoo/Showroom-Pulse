@@ -73,6 +73,8 @@ dependencies:
   # Firebase (Remote License Management)
   firebase_core: ^3.13.0
   cloud_firestore: ^5.6.9
+  # Go Online: the owner's cloud login (spike S3, Q7)
+  firebase_auth: ^5.7.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
