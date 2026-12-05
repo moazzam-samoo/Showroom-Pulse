@@ -44,6 +44,8 @@ import 'package:tahir_showroom/app/features/sales/presentation/bindings/new_sale
 import 'package:tahir_showroom/app/features/procurement/presentation/views/add_stock_view.dart';
 
 import 'package:local_notifier/local_notifier.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/bindings/go_online_binding.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/views/go_online_view.dart';
 
 void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -270,6 +272,11 @@ class _TahirShowroomAppState extends State<TahirShowroomApp>
       name: '/walkthrough',
       page: () => const WalkthroughView(),
       binding: WalkthroughBinding(),
+    ),
+    GetPage(
+      name: '/go-online',
+      page: () => const GoOnlineView(),
+      binding: GoOnlineBinding(),
     ),
   ];
 

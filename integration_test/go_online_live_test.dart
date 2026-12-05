@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
@@ -12,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:showroom_firestore/showroom_firestore.dart';
 import 'package:tahir_showroom/app/core/services/file_service.dart';
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
+import 'package:tahir_showroom/app/core/theme/app_theme.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
 import 'package:tahir_showroom/app/data/models/customer.dart';
 import 'package:tahir_showroom/app/data/models/installment_contract.dart';
@@ -20,6 +22,8 @@ import 'package:tahir_showroom/app/features/cloud/data/cloud_connection.dart';
 import 'package:tahir_showroom/app/features/cloud/data/firebase_cloud.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_account.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_upload.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/controllers/go_online_controller.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/views/go_online_view.dart';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
 import 'package:tahir_showroom/app/features/sync/domain/publisher.dart';
 import 'package:tahir_showroom/firebase_options.dart';
@@ -39,6 +43,10 @@ import 'package:tahir_showroom/firebase_options.dart';
 /// PHASE=open: the rules in firebase/firestore.rules are published; the
 /// whole flow (ask, reject, ask again, approve, upload with the totals
 /// check, a later change) and what the rules must refuse, with real tokens.
+///
+/// PHASE=wizard: screen 2 (the Go Online wizard) on screen, driven by taps:
+/// create account, the link click noticed by polling, request, rejection
+/// with its reason, send again, approval, upload, totals, Approve.
 ///
 /// Uses in-memory settings and a database in a temp folder, so the real
 /// app's settings and data on this PC are never touched. No email is sent
@@ -247,6 +255,122 @@ void main() {
     // ignore: avoid_print
     print('SIM_DONE');
   }, timeout: const Timeout(Duration(minutes: 30)), skip: phase != 'open');
+
+  testWidgets('Go Online wizard on screen (screen 2)', (tester) async {
+    expect(email, startsWith('sim-'), reason: 'pass --dart-define=EMAIL=sim-…@example.com');
+    final auth = _NoMailAuth(FirebaseCloudAuth());
+    if (auth.currentUser != null) await auth.signOut();
+    final pcId = 'SIM-PC-${email.substring(4, email.indexOf('@')).toUpperCase()}';
+    const branch = 'sim-branch';
+
+    // A small showroom on a test database.
+    SyncKeys.branchId = branch;
+    final dir = await Directory.systemTemp.createTemp('go_online_wizard_');
+    Get.put<FileService>(await FileService().initWithRoot(dir.path));
+    final isar = (Get.put<IsarService>(await IsarService().init())).isar;
+    final invest = InvestmentService();
+    await invest.addCapitalInvestment(amount: 2500000, date: DateTime(2026, 1, 1));
+    await isar.writeTxn(() async {
+      for (var i = 0; i < 20; i++) {
+        await isar.bikes.put(Bike()
+          ..engineNumber = 'WIZ-E$i'
+          ..chassisNumber = 'WIZ-C$i'
+          ..model = 'Honda'
+          ..brand = 'CD70'
+          ..color = 'Black'
+          ..modelYear = 2025
+          ..purchasePrice = 120000
+          ..cashSalePrice = 160000
+          ..fundedByPersonal = i < 10 ? 120000 : 0
+          ..status = BikeStatusEnum.available);
+      }
+    });
+
+    final account = CloudAccount(auth, FirestoreTrialRequests(), pcId: pcId, branchId: branch);
+    final c = Get.put(GoOnlineController(
+      account: account,
+      upload: (onStage) async => CloudUpload(isar, invest, CloudConnection.store(),
+              workspace: (await CloudAccount.savedWorkspace())!)
+          .run(onStage: onStage),
+      fallbackDetails: const OwnerDetails(showroom: 'Sim Motors', owner: 'Sim Owner', phone: '0300-0000000', email: ''),
+      loadTrialDays: cloudTrialDays,
+      pollEvery: const Duration(seconds: 3),
+    ));
+    await tester.pumpWidget(GetMaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lightTheme,
+      home: const Scaffold(body: SingleChildScrollView(padding: EdgeInsets.all(24), child: GoOnlinePanel())),
+    ));
+
+    /// Pumps until [f] is on screen; a problem shown by the wizard fails at once.
+    Future<void> until(Finder f, {String? step}) async {
+      if (step != null) {
+        // ignore: avoid_print
+        print('SIM_WAIT=$step');
+      }
+      final end = DateTime.now().add(const Duration(minutes: 6));
+      while (DateTime.now().isBefore(end)) {
+        await tester.pump();
+        if (f.evaluate().isNotEmpty) return;
+        if (c.error.value.isNotEmpty) fail('The wizard showed: ${c.error.value}');
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+      fail('Timed out waiting for $f');
+    }
+
+    Future<void> tap(String key) async {
+      await tester.tap(find.byKey(Key('goOnline.$key')));
+      await tester.pump();
+    }
+
+    // 1. Account: the showroom fields come from the settings.
+    await until(find.byKey(const Key('goOnline.email')));
+    expect(find.text('Sim Motors'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('goOnline.email')), email);
+    await tester.enterText(find.byKey(const Key('goOnline.password')), password);
+    await tap('createAccount');
+    await until(find.byKey(const Key('goOnline.sendAgain')));
+    // ignore: avoid_print
+    print('SIM_UID=${auth.currentUser!.uid}');
+    expect(find.textContaining(email), findsWidgets);
+    expect(auth.linksAsked, 1, reason: 'sign up asks for the link (not sent to the dummy address)');
+
+    // 2. Verify: the wizard notices the click by itself.
+    await until(find.byKey(const Key('goOnline.requestTrial')), step: 'verify');
+    await until(find.textContaining('${c.trialDays.value} days free'));
+    // ignore: avoid_print
+    print('SIM_TRIAL_DAYS=${c.trialDays.value}');
+
+    // 3. Free trial: request, rejection with its reason, send again.
+    await tap('requestTrial');
+    await until(find.textContaining('Waiting for approval'));
+    await until(find.textContaining('Sim: please call us first'), step: 'reject');
+    await tap('requestTrial');
+    await until(find.textContaining('Waiting for approval'));
+
+    // 4. Approved: upload and the totals check.
+    await until(find.byKey(const Key('goOnline.startUpload')), step: 'approve');
+    await tap('startUpload');
+    await until(find.byKey(const Key('goOnline.approve')));
+    for (final r in c.uploadResult.value!.rows) {
+      // ignore: avoid_print
+      print('SIM_TOTAL ${r.label}: PC ${r.pc} cloud ${r.cloud} ${r.matches ? 'ok' : 'DIFFERENT'}');
+    }
+    expect(c.uploadError.value, isEmpty);
+    expect(c.canApprove, isTrue);
+    expect(find.text('Bikes in stock'), findsOneWidget);
+
+    // 5. Approve: connected, and remembered.
+    await tap('approve');
+    await until(find.text('Your showroom is online'));
+    expect(find.byKey(const Key('goOnline.pairPhone')), findsOneWidget);
+    expect((await account.status()).step, GoOnlineStep.connected);
+
+    await isar.close(deleteFromDisk: true);
+    await account.signOut();
+    // ignore: avoid_print
+    print('SIM_DONE');
+  }, timeout: const Timeout(Duration(minutes: 30)), skip: phase != 'wizard');
 }
 
 Map<String, Object?> _request(String email, {String status = 'pending'}) => {
@@ -294,5 +418,27 @@ class _Raw {
         }),
       ))
           .statusCode;
+}
+/// The real Firebase Auth, except that no verification mail goes out: the
+/// dummy address must never be sent one (the tool marks it verified).
+class _NoMailAuth implements CloudAuth {
+  _NoMailAuth(this._real);
+  final CloudAuth _real;
+  int linksAsked = 0;
+
+  @override
+  CloudUser? get currentUser => _real.currentUser;
+  @override
+  Future<CloudUser> signUp(String email, String password) => _real.signUp(email, password);
+  @override
+  Future<CloudUser> signIn(String email, String password) => _real.signIn(email, password);
+  @override
+  Future<void> sendVerificationLink() async => linksAsked++;
+  @override
+  Future<CloudUser?> reload() => _real.reload();
+  @override
+  Future<Map<String, dynamic>> tokenClaims({bool refresh = false}) => _real.tokenClaims(refresh: refresh);
+  @override
+  Future<void> signOut() => _real.signOut();
 }
 // Authored by: Moazzam Samoo

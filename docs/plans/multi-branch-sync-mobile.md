@@ -438,10 +438,10 @@ Each phase lists its scope, tasks, tests and exit criteria. Work inside a phase 
 | 4 | Owner decisions: plans and prices in Firebase, edited in the admin panel; 15-day trial, delete 5 days after an unpaid trial (§4.6) ✅. Lifetime customers get a discount (default 20%, set in the panel) ✅ | ✅ |
 | 4b | License Manager "Plans" and "Online" tabs: plans, trial settings, online showrooms, Mark paid, cleanup of unpaid trials (§4.6) | ✅ 2026-12-05 |
 | 4c | Trial approval, option A: trial requests, Approve (trial + claims + Lifetime check) / Reject in the License Manager (§4.6) | ✅ 2026-12-05 |
-| 5 | Firestore adapter in the app (Firebase Auth sign-in, publish on change and reconnect), sync status | 🟡 2026-12-06: services done (`CloudAccount`, `CloudUpload` + `CloudTotals`, `CloudConnection`, `packages/showroom_firestore`); triggers and UI to do |
+| 5 | Firestore adapter in the app (Firebase Auth sign-in, publish on change and reconnect), sync status | 🟡 2026-12-06: services done (`CloudAccount`, `CloudUpload` + `CloudTotals`, `CloudConnection`, `packages/showroom_firestore`); 2026-12-06: screen 2 (Go Online wizard, `/go-online`) built and checked live (`go_online_sim.sh wizard`); store publishes without read-write transactions (owner logins get 403); triggers and the other screens to do |
 | 6 | License Manager: workspace, owner login and claims after payment | ⬜ (`AuthAdmin` ready) |
 | 7 | Go Online wizard (account, plan, payment, first upload with totals check) | ⬜ |
-| 8 | Security rules tested on a test workspace, then published by the owner | 🟡 drafted |
+| 8 | Security rules tested on a test workspace, then published by the owner | ✅ 2026-12-06: `firebase/firestore.rules` published by the owner, checked live (`go_online_sim.sh open`) |
 | 9 | Mobile app (sign-in, app lock, Demo, Home, Alerts, Reports, 4 read-only lists, Settings, Privacy, local EMI reminders) | ⬜ |
 | 10 | Full manual test of both apps | ⬜ (owner postponed it to the end) |
 | 11 | Play Store: privacy policy, deletion page, Data safety, declarations, closed test 12 × 14 days, production | ⬜ |

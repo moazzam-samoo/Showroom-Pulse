@@ -1,0 +1,258 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tahir_showroom/app/features/sync/domain/publisher.dart';
+
+import '../../domain/cloud_account.dart';
+import '../../domain/cloud_upload.dart';
+
+/// Runs the first upload and the totals check (`CloudUpload.run`).
+typedef UploadRunner = Future<CloudUploadResult> Function(void Function(UploadStage) onStage);
+
+/// Screen 2, the Go Online wizard (plan §4.6): Account, Verify email,
+/// Free trial, Upload & check, Connected. Everything comes from
+/// [CloudAccount.status], so the wizard can be closed and opened again at
+/// any step; while it waits for the link click or the approval it asks
+/// again every [pollEvery].
+class GoOnlineController extends GetxController {
+  GoOnlineController({
+    required this.account,
+    required this.upload,
+    this.releaseHold,
+    this.fallbackDetails,
+    this.loadTrialDays,
+    this.pollEvery = const Duration(seconds: 5),
+  });
+
+  final CloudAccount account;
+  final UploadRunner upload;
+
+  /// Lets restored data go online (`Publisher.releaseHold`).
+  final Future<void> Function()? releaseHold;
+
+  /// From the showroom settings, for a login that signed in on this PC
+  /// without signing up here.
+  final OwnerDetails? fallbackDetails;
+
+  /// `billing/config.trialDays` in the cloud.
+  final Future<int?> Function()? loadTrialDays;
+
+  /// Null: no timer (tests call [pollNow]).
+  final Duration? pollEvery;
+
+  static const defaultTrialDays = 15;
+
+  final step = GoOnlineStep.account.obs;
+  final email = ''.obs;
+  final reason = ''.obs;
+  final offline = false.obs;
+  final busy = false.obs;
+
+  /// The last problem, in plain words ('' = none).
+  final error = ''.obs;
+
+  /// A short note after an action, such as "A new link was sent".
+  final info = ''.obs;
+  final trialDays = defaultTrialDays.obs;
+
+  final uploading = false.obs;
+  final uploadStage = Rxn<UploadStage>();
+  final uploadResult = Rxn<CloudUploadResult>();
+  final uploadError = ''.obs;
+
+  Timer? _timer;
+  bool _trialDaysLoaded = false;
+
+  /// Stepper item (0-4) for the current step.
+  int get stepperIndex => switch (step.value) {
+        GoOnlineStep.account || GoOnlineStep.wrongPc => 0,
+        GoOnlineStep.verifyEmail => 1,
+        GoOnlineStep.requestTrial || GoOnlineStep.waitingApproval || GoOnlineStep.rejected => 2,
+        GoOnlineStep.upload => 3,
+        GoOnlineStep.connected => 4,
+      };
+
+  bool get canApprove => !uploading.value && (uploadResult.value?.allMatch ?? false);
+
+  bool get heldAfterRestore => uploadResult.value?.run.status == PublishStatus.heldAfterRestore;
+
+  /// Words for an upload that did not finish.
+  static String uploadMessage(PublishStatus s) => switch (s) {
+        PublishStatus.synced => '',
+        PublishStatus.offline =>
+          'No internet connection. Your data on this PC is unchanged. Connect to the internet and press Retry.',
+        PublishStatus.retryLater =>
+          'The online copy changed while uploading. Your data on this PC is unchanged. Press Retry.',
+        PublishStatus.duplicateIds =>
+          'Some records on this PC share an id. Nothing was sent. Restart the app (it repairs them), then press Retry.',
+        PublishStatus.heldAfterRestore =>
+          'This PC has restored data (from a backup, a checkpoint or a reset). Nothing was sent. '
+              'Press "Send this data" to put it online.',
+      };
+
+  static const _uploadFailed =
+      'The upload did not finish. Your data on this PC is unchanged. Press Retry, and contact your provider if it keeps failing.';
+
+  static const _mismatch =
+      'Some totals do not match. Your data on this PC is unchanged. Press Retry; contact your provider if they still differ.';
+
+  @override
+  void onInit() {
+    super.onInit();
+    refreshStatus();
+    final every = pollEvery;
+    if (every != null) _timer = Timer.periodic(every, (_) => pollNow());
+  }
+
+  @override
+  void onClose() {
+    _timer?.cancel();
+    super.onClose();
+  }
+
+  bool get _waiting => step.value == GoOnlineStep.verifyEmail || step.value == GoOnlineStep.waitingApproval;
+
+  /// One poll: asks again only while waiting for the link click or the
+  /// approval, and never while an action runs.
+  Future<void> pollNow() async {
+    if (busy.value || !_waiting) return;
+    await refreshStatus(quiet: true);
+  }
+
+  /// Reads where the owner is from Firebase.
+  Future<void> refreshStatus({bool quiet = false}) async {
+    try {
+      _apply(await account.status());
+      if (!quiet) error.value = '';
+    } on CloudAccountException catch (e) {
+      if (!quiet) error.value = e.message;
+    }
+    if (step.value == GoOnlineStep.requestTrial || step.value == GoOnlineStep.rejected) await _loadTrialDays();
+  }
+
+  void _apply(GoOnlineStatus s) {
+    if (s.step != step.value) info.value = '';
+    step.value = s.step;
+    email.value = s.email;
+    reason.value = s.reason;
+    offline.value = s.offline;
+  }
+
+  Future<void> _loadTrialDays() async {
+    final load = loadTrialDays;
+    if (_trialDaysLoaded || load == null) return;
+    try {
+      final d = await load();
+      if (d != null && d > 0) trialDays.value = d;
+      _trialDaysLoaded = true;
+    } catch (e) {
+      debugPrint('Go Online: trial days not read: $e');
+    }
+  }
+
+  /// Runs [action]; a [CloudAccountException] becomes [error]. True when it worked.
+  Future<bool> _act(Future<void> Function() action) async {
+    if (busy.value) return false;
+    busy.value = true;
+    error.value = '';
+    info.value = '';
+    try {
+      await action();
+      return true;
+    } on CloudAccountException catch (e) {
+      error.value = e.message;
+      return false;
+    } catch (e) {
+      debugPrint('Go Online: $e');
+      error.value = 'Something went wrong. Try again.';
+      return false;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  Future<bool> signUp(OwnerDetails details, String password) => _act(() async {
+        await account.signUp(details, password);
+        _apply(await account.status());
+      });
+
+  Future<bool> signIn(String email, String password) => _act(() async {
+        await account.signIn(email, password);
+        _apply(await account.status());
+        if (step.value == GoOnlineStep.requestTrial || step.value == GoOnlineStep.rejected) {
+          _trialDaysLoaded = false;
+          await _loadTrialDays();
+        }
+      });
+
+  Future<void> sendLinkAgain() async {
+    if (await _act(account.sendLinkAgain)) info.value = 'A new link was sent to ${email.value}.';
+  }
+
+  Future<void> requestTrial() => _act(() async {
+        await account.requestTrial(details: await _detailsIfNoneSaved());
+        _apply(await account.status());
+      });
+
+  /// The settings' details when sign up did not happen on this PC.
+  Future<OwnerDetails?> _detailsIfNoneSaved() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(CloudAccount.detailsKey);
+    if (saved != null) {
+      final d = OwnerDetails.fromJson(jsonDecode(saved) as Map<String, dynamic>);
+      if (d.showroom.isNotEmpty) return null;
+    }
+    return fallbackDetails;
+  }
+
+  /// Uploads everything and reads the cloud back for the totals check. The
+  /// PC data is only read, so Retry is always safe.
+  Future<void> startUpload() async {
+    if (uploading.value) return;
+    uploading.value = true;
+    busy.value = true;
+    uploadError.value = '';
+    uploadResult.value = null;
+    try {
+      final r = await upload((s) => uploadStage.value = s);
+      uploadResult.value = r;
+      if (!r.run.synced) {
+        uploadError.value = uploadMessage(r.run.status);
+      } else if (!r.allMatch) {
+        uploadError.value = _mismatch;
+      }
+    } catch (e) {
+      debugPrint('Go Online upload: $e');
+      uploadError.value = _uploadFailed;
+    } finally {
+      uploading.value = false;
+      busy.value = false;
+      uploadStage.value = null;
+    }
+  }
+
+  /// "Send this data": the owner lets restored data go online.
+  Future<void> sendRestoredData() async {
+    await releaseHold?.call();
+    await startUpload();
+  }
+
+  /// The owner checked the totals: the showroom is online.
+  Future<void> approveTotals() async {
+    if (!canApprove) return;
+    await account.markUploadApproved();
+    step.value = GoOnlineStep.connected;
+  }
+
+  /// Signs out of the online account (the PC data stays as it is).
+  Future<void> useAnotherAccount() => _act(() async {
+        await account.signOut();
+        uploadResult.value = null;
+        uploadError.value = '';
+        _apply(await account.status());
+      });
+}
+// Authored by: Moazzam Samoo

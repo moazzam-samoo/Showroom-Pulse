@@ -103,4 +103,11 @@ class FirestoreTrialRequests implements TrialRequestStore {
   Future<void> write(String uid, Map<String, dynamic> data) =>
       _run(() => _doc(uid).set({...data, 'createdAt': FieldValue.serverTimestamp()}));
 }
+/// The free trial length the developer set (`billing/config.trialDays`,
+/// readable by any signed-in login). Null when it is not set.
+Future<int?> cloudTrialDays([FirebaseFirestore? db]) async {
+  final d = await (db ?? FirebaseFirestore.instance).doc('billing/config').get().timeout(_timeout);
+  final v = d.data()?['trialDays'];
+  return v is int ? v : null;
+}
 // Authored by: Moazzam Samoo

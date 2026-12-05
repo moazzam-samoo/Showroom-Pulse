@@ -1,0 +1,259 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_account.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_totals.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_upload.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/controllers/go_online_controller.dart';
+import 'package:tahir_showroom/app/features/sync/domain/publisher.dart';
+
+import 'cloud_fakes.dart';
+
+/// Screen 2, the Go Online wizard (plan §4.6): the controller behind the
+/// five steps. The view only shows what it holds.
+void main() {
+  late FakeCloudAuth auth;
+  late MemoryTrialRequests requests;
+  late CloudAccount account;
+  late List<Object> uploads; // CloudUploadResult or an exception, one per run
+  late int holdsReleased;
+  late GoOnlineController c;
+
+  const owner = OwnerDetails(showroom: 'Ali Motors', owner: 'Ali', phone: '0300-1234567', email: 'ali@x.pk');
+  const matching = [TotalsRow('Bikes in stock', 3, 3, money: false), TotalsRow('Cash: Personal', 500000, 500000, money: true)];
+  const synced = PublishRun(published: 12, deleted: 0, status: PublishStatus.synced);
+
+  GoOnlineController make({OwnerDetails? fallback, Future<int?> Function()? trialDays}) => GoOnlineController(
+        account: account,
+        upload: (onStage) async {
+          onStage(UploadStage.uploading);
+          final next = uploads.removeAt(0);
+          if (next is Exception) throw next;
+          onStage(UploadStage.done);
+          return next as CloudUploadResult;
+        },
+        releaseHold: () async => holdsReleased++,
+        fallbackDetails: fallback,
+        loadTrialDays: trialDays,
+        pollEvery: null,
+      );
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    auth = FakeCloudAuth();
+    requests = MemoryTrialRequests();
+    account = CloudAccount(auth, requests, pcId: 'PC-1', branchId: 'branch-main', clock: () => auth.now);
+    uploads = [];
+    holdsReleased = 0;
+    c = make();
+  });
+
+  /// The License Manager's Approve.
+  void approve() {
+    requests.docs['u1']!
+      ..['status'] = 'approved'
+      ..['workspace'] = 'ws-1';
+    auth.claims = {'ws': 'ws-1', 'branch': 'branch-main', 'role': 'authority', 'device': 'PC-1'};
+  }
+
+  Future<void> toUploadStep() async {
+    await c.signUp(owner, 'secret123');
+    auth.verify();
+    await c.pollNow();
+    await c.requestTrial();
+    approve();
+    await c.pollNow();
+    expect(c.step.value, GoOnlineStep.upload);
+  }
+
+  test('a new PC opens on the Account step (stepper item 1)', () async {
+    await c.refreshStatus();
+    expect(c.step.value, GoOnlineStep.account);
+    expect(c.stepperIndex, 0);
+  });
+
+  test('sign up moves to Verify email and shows where the link went', () async {
+    expect(await c.signUp(owner, 'secret123'), isTrue);
+    expect((c.step.value, c.email.value, c.stepperIndex), (GoOnlineStep.verifyEmail, 'ali@x.pk', 1));
+    expect(c.error.value, isEmpty);
+  });
+
+  test('a bad form shows the problem and stays on Account', () async {
+    expect(await c.signUp(owner, 'short'), isFalse);
+    expect(c.step.value, GoOnlineStep.account);
+    expect(c.error.value, contains('at least 8'));
+    expect(c.busy.value, isFalse);
+  });
+
+  test('an email that already has an account says to sign in', () async {
+    await account.signUp(owner, 'secret123');
+    await auth.signOut();
+    expect(await c.signUp(owner, 'secret123'), isFalse);
+    expect(c.error.value, contains('Sign in'));
+  });
+
+  test('the wizard notices the link click by itself (polling)', () async {
+    c = make(trialDays: () async => 10);
+    await c.signUp(owner, 'secret123');
+    await c.pollNow();
+    expect(c.step.value, GoOnlineStep.verifyEmail);
+    auth.verify();
+    await c.pollNow();
+    expect((c.step.value, c.stepperIndex), (GoOnlineStep.requestTrial, 2));
+    expect(c.trialDays.value, 10, reason: 'the trial length comes from the cloud');
+  });
+
+  test('the trial length falls back to 15 days when the cloud cannot say', () async {
+    c = make(trialDays: () async => throw Exception('offline'));
+    await c.signUp(owner, 'secret123');
+    auth.verify();
+    await c.pollNow();
+    expect(c.trialDays.value, 15);
+  });
+
+  test('send again: a new link, at most once a minute', () async {
+    await c.signUp(owner, 'secret123');
+    await c.sendLinkAgain();
+    expect(c.error.value, contains('Wait a minute'));
+    auth.now = auth.now.add(const Duration(seconds: 61));
+    await c.sendLinkAgain();
+    expect((auth.sentLinks, c.error.value), (2, ''));
+    expect(c.info.value, contains('ali@x.pk'));
+  });
+
+  test('request, wait, approval: the wizard moves on to Upload by itself', () async {
+    await toUploadStep();
+    expect(c.stepperIndex, 3);
+  });
+
+  test('waiting for approval stays on the Free trial item', () async {
+    await c.signUp(owner, 'secret123');
+    auth.verify();
+    await c.pollNow();
+    await c.requestTrial();
+    expect((c.step.value, c.stepperIndex), (GoOnlineStep.waitingApproval, 2));
+    await c.pollNow();
+    expect(c.step.value, GoOnlineStep.waitingApproval);
+  });
+
+  test('a rejection shows the reason; sending again goes back to waiting', () async {
+    await c.signUp(owner, 'secret123');
+    auth.verify();
+    await c.pollNow();
+    await c.requestTrial();
+    requests.docs['u1']!
+      ..['status'] = 'rejected'
+      ..['reason'] = 'Please call us first';
+    await c.pollNow();
+    expect((c.step.value, c.reason.value), (GoOnlineStep.rejected, 'Please call us first'));
+    await c.requestTrial();
+    expect(c.step.value, GoOnlineStep.waitingApproval);
+  });
+
+  test('signed in on a login that never asked: the request uses the showroom settings', () async {
+    await account.signUp(owner, 'secret123');
+    auth.verify();
+    await account.signOut(); // also forgets the saved details
+    c = make(fallback: const OwnerDetails(showroom: 'Ali Motors', owner: 'Ali', phone: '0300', email: ''));
+    expect(await c.signIn('ali@x.pk', 'secret123'), isTrue);
+    expect(c.step.value, GoOnlineStep.requestTrial);
+    await c.requestTrial();
+    expect(requests.docs['u1']!['showroom'], 'Ali Motors');
+    expect(requests.docs['u1']!['email'], 'ali@x.pk');
+    expect(c.step.value, GoOnlineStep.waitingApproval);
+  });
+
+  test('a wrong password shows the sign-in message', () async {
+    await account.signUp(owner, 'secret123');
+    await auth.signOut();
+    expect(await c.signIn('ali@x.pk', 'wrong-pass'), isFalse);
+    expect(c.error.value, contains('Sign-in failed'));
+  });
+
+  test('upload: matching totals let the owner approve, then Connected', () async {
+    await toUploadStep();
+    uploads.add(const CloudUploadResult(synced, matching));
+    await c.startUpload();
+    expect(c.uploadResult.value!.allMatch, isTrue);
+    expect(c.canApprove, isTrue);
+    await c.approveTotals();
+    expect((c.step.value, c.stepperIndex), (GoOnlineStep.connected, 4));
+    await c.refreshStatus();
+    expect(c.step.value, GoOnlineStep.connected, reason: 'remembered');
+  });
+
+  test('upload: totals that do not match cannot be approved', () async {
+    await toUploadStep();
+    uploads.add(const CloudUploadResult(synced, [TotalsRow('Bikes in stock', 3, 2, money: false)]));
+    await c.startUpload();
+    expect(c.canApprove, isFalse);
+    expect(c.uploadError.value, contains('do not match'));
+    await c.approveTotals();
+    expect(c.step.value, GoOnlineStep.upload);
+  });
+
+  test('upload offline: the PC data is unchanged and Retry runs it again', () async {
+    await toUploadStep();
+    uploads
+      ..add(const CloudUploadResult(PublishRun(status: PublishStatus.offline)))
+      ..add(const CloudUploadResult(synced, matching));
+    await c.startUpload();
+    expect(c.uploadError.value, allOf(contains('internet'), contains('unchanged')));
+    expect(c.canApprove, isFalse);
+    await c.startUpload();
+    expect((c.uploadError.value, c.canApprove), ('', true));
+  });
+
+  test('an upload that fails with an error offers Retry too', () async {
+    await toUploadStep();
+    uploads.add(Exception('Firestore refused publish (403)'));
+    await c.startUpload();
+    expect(c.uploadError.value, contains('unchanged'));
+    expect((c.uploading.value, c.busy.value), (false, false));
+  });
+
+  test('restored data waits for the owner; "Send this data" releases it and uploads', () async {
+    await toUploadStep();
+    uploads
+      ..add(const CloudUploadResult(PublishRun(status: PublishStatus.heldAfterRestore)))
+      ..add(const CloudUploadResult(synced, matching));
+    await c.startUpload();
+    expect(c.heldAfterRestore, isTrue);
+    expect(c.uploadError.value, contains('restored'));
+    await c.sendRestoredData();
+    expect(holdsReleased, 1);
+    expect(c.canApprove, isTrue);
+  });
+
+  test('every upload status has words for the owner', () {
+    for (final s in PublishStatus.values.where((s) => s != PublishStatus.synced)) {
+      expect(GoOnlineController.uploadMessage(s), isNotEmpty, reason: '$s');
+    }
+  });
+
+  test('offline: the last step is kept and the wizard says so', () async {
+    await c.signUp(owner, 'secret123');
+    auth.offline = true;
+    requests.offline = true;
+    await c.refreshStatus();
+    expect((c.step.value, c.offline.value), (GoOnlineStep.verifyEmail, true));
+    auth.offline = false;
+    requests.offline = false;
+    await c.refreshStatus();
+    expect(c.offline.value, isFalse);
+  });
+
+  test('another PC\'s login: wrong PC, and "Use another account" starts again', () async {
+    await c.signUp(owner, 'secret123');
+    auth.verify();
+    await c.pollNow();
+    await c.requestTrial();
+    approve();
+    auth.claims = {...auth.claims, 'device': 'PC-2'};
+    await c.pollNow();
+    expect(c.step.value, GoOnlineStep.wrongPc);
+    await c.useAnotherAccount();
+    expect(c.step.value, GoOnlineStep.account);
+    expect(await CloudAccount.savedWorkspace(), isNull);
+  });
+}
+// Authored by: Moazzam Samoo
