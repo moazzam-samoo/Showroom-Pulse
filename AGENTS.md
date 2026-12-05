@@ -37,7 +37,7 @@ The brand was renamed from "Tahir Showroom" to **"Showroom Pulse"**. The package
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs   # after editing any @collection model
 flutter analyze            # 0 errors/warnings in app code; ~360 infos (withOpacity deprecations, generated files)
-flutter test               # ~531 tests, see §11
+flutter test               # ~557 tests, see §11
 flutter run -d windows
 ```
 The installer is `installer/setup.iss` (Inno Setup) with `installer/vc_redist.x64.exe`.
@@ -271,6 +271,7 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 - Screen 2, the wizard (`/go-online`): `GoOnlineController` (`step`, `busy`, `error`, `info`, `offline`, `trialDays` from `billing/config`, `uploading`, `uploadResult`, `uploadError`; polls `status()` every 5 s while waiting for the link click or the approval; `canApprove` only when every total matches) and `GoOnlineView` / `GoOnlinePanel` (left stepper, one step on the right, keys `goOnline.*`). `GoOnlineBinding` wires Firebase, the PC id (`SignedLicense.deviceId`), `mainBranchUid` and the showroom settings. Opened from Settings → Cloud.
 - Screen 1, Settings → **Cloud** (`CloudSettingsView`): `UpgradeCloudCard` + `UpgradeCloudController` (`stage` notStarted/inProgress/connected from prefs, `offer`, `offline`). `CloudOffer` (`domain/cloud_offer.dart`) reads the active `plans/*` in order and `billing/config` (trial days, Lifetime discount; a Lifetime license is `SignedLicense` plan `offline`) through `PlanSource` (`FirestorePlanSource`). Plans and billing are readable **without** signing in (rules).
 - `CloudSyncService` (`domain/cloud_sync_service.dart`, permanent, registered at the end of `initializeAsyncServices`): publishes with `Publisher` at start, every 5 min, after the wizard's Approve and when the indicator is tapped; only once `cloud_workspace` and `cloud_upload_approved` are set. `state`: hidden, syncing, synced, offline, needsAttention (+ `message`, `lastSynced`). `SyncIndicator` (sidebar, compact; expanded on the Cloud card). Publishing on each change is still to do.
+- Screen 5, Settings → Cloud once online (`CloudSettingsView` switches on `UpgradeCloudController.stage`): `CloudSubscriptionPanel` + `CloudSubscriptionController` (Pay / Renew → screen 3, not built yet; Sync; Phones placeholder; **Export data** = `CloudExport` writes the whole online copy as JSON in the PDF output folder; **Turn off Cloud** = confirm, sign out, forget the subscription, indicator hidden, PC data untouched). `CloudStatusService` (permanent, started in `initializeAsyncServices`, every 6 h, after Approve): reads `subscriptions/<ws>` over REST (`CloudConnection.subscriptionReader`; the Firestore plugin on Windows keeps a token without the `ws` claim and gets 403), caches it in prefs `cloud_subscription`. `CloudSubscription.statusOn(day)` gives the kind (trial, trialEnding, unpaid, paymentPending, active, expired, deleted), texts and the banner; `CloudBanner` sits on the Dashboard and the panel.
 
 ### walkthrough
 - `WalkthroughService` uses prefs `walkthrough_completed` and `walkthrough_completed_<tab>`. `WalkthroughController` has `currentPage`.
@@ -281,7 +282,7 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 **Before changing code, read [docs/testing/TESTING_GUIDE.md](docs/testing/TESTING_GUIDE.md): it lists the tests you must write for each kind of change** (money, installments, sales, deletes, new DB fields, PDFs, dialogs, ...).
 
 ```bash
-flutter test                      # whole suite (~531 tests, about 2.5 min)
+flutter test                      # whole suite (~557 tests, about 2.5 min)
 flutter test test/core            # services, utils, PDFs
 flutter test test/features/<x>    # one feature
 cd packages/showroom_domain && dart test   # domain package (~48 tests, not run by flutter test)

@@ -1,21 +1,31 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:intl/intl.dart';
 import 'package:tahir_showroom/app/core/constants/app_spacing.dart';
 import 'package:tahir_showroom/app/core/license/signed_license.dart';
+import 'package:tahir_showroom/app/core/services/pdf_output.dart';
+import 'package:tahir_showroom/app/features/settings/presentation/controllers/settings_controller.dart';
 
+import '../../data/cloud_connection.dart';
 import '../../data/firebase_cloud.dart';
+import '../../domain/cloud_account.dart';
+import '../../domain/cloud_export.dart';
+import '../../domain/cloud_status_service.dart';
+import '../../domain/cloud_sync_service.dart';
+import '../controllers/cloud_subscription_controller.dart';
 import '../controllers/upgrade_cloud_controller.dart';
+import '../widgets/cloud_subscription_panel.dart';
 import '../widgets/upgrade_cloud_card.dart';
 
-/// Settings → Cloud: screen 1, the Upgrade to Cloud card (plan §4.6).
+/// Settings → Cloud: screen 1 (Upgrade to Cloud) until the showroom is
+/// online, then screen 5 (Cloud & Subscription), plan §4.6.
 class CloudSettingsView extends StatelessWidget {
   const CloudSettingsView({super.key});
 
-  static UpgradeCloudController _controller() {
-    if (Get.isRegistered<UpgradeCloudController>()) {
-      final c = Get.find<UpgradeCloudController>()..load();
-      return c;
-    }
+  static UpgradeCloudController _upgrade() {
+    if (Get.isRegistered<UpgradeCloudController>()) return Get.find<UpgradeCloudController>()..load();
     return Get.put(UpgradeCloudController(
       source: FirestorePlanSource(),
       isLifetime: () => SignedLicense.current.value?.data?.plan == LicensePlan.offline,
@@ -23,12 +33,44 @@ class CloudSettingsView extends StatelessWidget {
     ));
   }
 
+  static CloudStatusService _status() => Get.isRegistered<CloudStatusService>()
+      ? Get.find<CloudStatusService>()
+      : Get.put(CloudStatusService(read: CloudConnection.subscriptionReader()), permanent: true);
+
+  static void _subscription(CloudStatusService status, UpgradeCloudController upgrade) {
+    if (Get.isRegistered<CloudSubscriptionController>()) return;
+    Get.put(CloudSubscriptionController(
+      status: status,
+      exportData: () async {
+        final ws = await CloudSyncService.connectedWorkspace();
+        if (ws == null) throw StateError('Not online');
+        final dir = await PdfOutput.outputDir();
+        final name = 'Showroom Pulse online copy ${DateFormat('yyyy-MM-dd').format(DateTime.now())}';
+        final file = File(PdfOutput.uniquePath(dir, name, ext: '.json'));
+        await CloudExport(CloudConnection.store(), workspace: ws).writeTo(file);
+        return file.path;
+      },
+      turnOff: () async {
+        final settings = Get.find<SettingsController>().settings.value;
+        await CloudAccount(FirebaseCloudAuth(), FirestoreTrialRequests(),
+                pcId: SignedLicense.deviceId, branchId: settings?.mainBranchUid ?? '')
+            .signOut();
+        await status.forget();
+        if (Get.isRegistered<CloudSyncService>()) await Get.find<CloudSyncService>().syncNow();
+      },
+      onTurnedOff: upgrade.load,
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
-    _controller();
-    return const SingleChildScrollView(
-      padding: EdgeInsets.all(AppSpacing.lg),
-      child: UpgradeCloudCard(),
+    final upgrade = _upgrade();
+    final status = _status()..refresh();
+    _subscription(status, upgrade);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Obx(() =>
+          upgrade.stage.value == CloudStage.connected ? const CloudSubscriptionPanel() : const UpgradeCloudCard()),
     );
   }
 }

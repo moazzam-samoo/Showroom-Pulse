@@ -1,0 +1,192 @@
+import 'package:intl/intl.dart';
+
+/// Where the online showroom stands, for screen 5 and the banner.
+enum CloudPlanKind { trial, trialEnding, unpaid, paymentPending, active, expired, deleted }
+
+enum BannerSeverity { info, warning, error }
+
+/// What the owner is told, on one day.
+class CloudPlanStatus {
+  const CloudPlanStatus({
+    required this.kind,
+    required this.title,
+    required this.untilText,
+    required this.daysLeft,
+    required this.syncing,
+    required this.canPay,
+    this.banner,
+    this.severity = BannerSeverity.info,
+  });
+
+  final CloudPlanKind kind;
+
+  /// "Free trial" or the plan's name.
+  final String title;
+
+  /// "Paid until 20 Jan 2027", "Free until 20 Dec 2026", …
+  final String untilText;
+
+  /// Days to the next date that matters (trial end, delete, plan end).
+  final int daysLeft;
+
+  /// The security rules still allow sync.
+  final bool syncing;
+
+  /// Pay / Renew is offered.
+  final bool canPay;
+
+  /// Null: no banner.
+  final String? banner;
+  final BannerSeverity severity;
+}
+
+/// `subscriptions/<ws>` as the License Manager writes it (dates as
+/// yyyy-MM-dd). The rules (`syncUntil`) decide the sync; this only explains
+/// it, with the same day rules as `SubscriptionRepository.stateOf`.
+class CloudSubscription {
+  const CloudSubscription({
+    required this.trialEndsAt,
+    required this.deleteAt,
+    this.paidUntil,
+    this.planName = '',
+    this.paymentPending = false,
+    this.deletedAt,
+    this.lifetime = false,
+  });
+
+  /// First day without the trial.
+  final DateTime trialEndsAt;
+  final DateTime deleteAt;
+
+  /// Last paid day.
+  final DateTime? paidUntil;
+  final String planName;
+  final bool paymentPending;
+  final DateTime? deletedAt;
+  final bool lifetime;
+
+  static DateTime? _date(Object? v) =>
+      v is String && v.isNotEmpty ? DateTime.tryParse('${v}T00:00:00Z') : null;
+
+  static String _iso(DateTime? d) => d == null ? '' : DateFormat('yyyy-MM-dd').format(d);
+
+  static CloudSubscription fromDoc(Map<String, Object?> d) => CloudSubscription(
+        trialEndsAt: _date(d['trialEndsAt']) ?? DateTime.utc(2000),
+        deleteAt: _date(d['deleteAt']) ?? DateTime.utc(2000),
+        paidUntil: _date(d['paidUntil']),
+        planName: d['planName'] is String ? d['planName'] as String : '',
+        paymentPending: d['paymentPending'] == true,
+        deletedAt: _date(d['deletedAt']),
+        lifetime: d['lifetime'] == true,
+      );
+
+  /// For the prefs cache (offline shows the last one read).
+  Map<String, Object?> toJson() => {
+        'trialEndsAt': _iso(trialEndsAt),
+        'deleteAt': _iso(deleteAt),
+        'paidUntil': _iso(paidUntil),
+        'planName': planName,
+        'paymentPending': paymentPending,
+        'deletedAt': _iso(deletedAt),
+        'lifetime': lifetime,
+      };
+
+  static CloudSubscription fromJson(Map<String, Object?> m) => fromDoc(m);
+
+  static String _show(DateTime d) => DateFormat('d MMM yyyy').format(d);
+  static String _days(int n) => '$n day${n == 1 ? '' : 's'}';
+
+  CloudPlanStatus statusOn(DateTime now) {
+    final today = DateTime.utc(now.year, now.month, now.day);
+    int until(DateTime d) => d.difference(today).inDays;
+    const safe = 'Your data on this PC is safe.';
+
+    final deleted = deletedAt;
+    if (deleted != null) {
+      return CloudPlanStatus(
+        kind: CloudPlanKind.deleted,
+        title: planName.isEmpty ? 'Free trial' : planName,
+        untilText: 'Online copy deleted ${_show(deleted)}',
+        daysLeft: 0,
+        syncing: false,
+        canPay: false,
+        banner: 'The online copy was deleted on ${_show(deleted)}. $safe',
+        severity: BannerSeverity.error,
+      );
+    }
+    final paid = paidUntil;
+    if (paid != null) {
+      final left = until(paid);
+      final name = planName.isEmpty ? 'Cloud plan' : planName;
+      if (left < 0) {
+        return CloudPlanStatus(
+          kind: CloudPlanKind.expired,
+          title: name,
+          untilText: 'Ended ${_show(paid)}',
+          daysLeft: 0,
+          syncing: false,
+          canPay: !paymentPending,
+          banner: paymentPending
+              ? 'Your payment is being checked. Sync starts again once it is confirmed. $safe'
+              : 'Your Cloud plan ended on ${_show(paid)}. Sync stopped. $safe Renew to sync again.',
+          severity: paymentPending ? BannerSeverity.info : BannerSeverity.error,
+        );
+      }
+      return CloudPlanStatus(
+        kind: CloudPlanKind.active,
+        title: name,
+        untilText: 'Paid until ${_show(paid)}',
+        daysLeft: left,
+        syncing: true,
+        canPay: !paymentPending,
+        banner: paymentPending
+            ? 'Your payment is being checked.'
+            : left <= 7
+                ? (left == 0
+                    ? 'Your Cloud plan ends today. Renew to keep syncing.'
+                    : 'Your Cloud plan ends in ${_days(left)}. Renew to keep syncing.')
+                : null,
+        severity: paymentPending ? BannerSeverity.info : BannerSeverity.warning,
+      );
+    }
+    final trialLeft = until(trialEndsAt);
+    final lastFree = trialEndsAt.subtract(const Duration(days: 1));
+    if (trialLeft > 0) {
+      return CloudPlanStatus(
+        kind: trialLeft <= 3 ? CloudPlanKind.trialEnding : CloudPlanKind.trial,
+        title: 'Free trial',
+        untilText: 'Free until ${_show(lastFree)}',
+        daysLeft: trialLeft,
+        syncing: true,
+        canPay: !paymentPending,
+        banner: paymentPending ? 'Your payment is being checked.' : 'Trial: ${_days(trialLeft)} left',
+        severity: trialLeft <= 3 && !paymentPending ? BannerSeverity.warning : BannerSeverity.info,
+      );
+    }
+    if (paymentPending) {
+      return CloudPlanStatus(
+        kind: CloudPlanKind.paymentPending,
+        title: 'Free trial',
+        untilText: 'Trial ended ${_show(lastFree)}',
+        daysLeft: 0,
+        syncing: false,
+        canPay: false,
+        banner: 'Your payment is being checked. Sync starts again once it is confirmed. $safe',
+      );
+    }
+    final deleteIn = until(deleteAt).clamp(0, 9999);
+    return CloudPlanStatus(
+      kind: CloudPlanKind.unpaid,
+      title: 'Free trial',
+      untilText: 'Online copy deleted on ${_show(deleteAt)} if unpaid',
+      daysLeft: deleteIn,
+      syncing: false,
+      canPay: true,
+      banner: deleteIn == 0
+          ? 'Sync stopped. Pay today or the online copy is deleted. $safe'
+          : 'Sync stopped. Pay within ${_days(deleteIn)} or the online copy is deleted. $safe',
+      severity: BannerSeverity.error,
+    );
+  }
+}
+// Authored by: Moazzam Samoo

@@ -1,3 +1,4 @@
+import 'package:tahir_showroom/app/features/cloud/presentation/widgets/cloud_banner.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -126,6 +127,8 @@ class _DashboardViewState extends State<DashboardView> {
                       children: [
                         // License renewal warning (hidden when all is well)
                         const LicenseBanner(),
+                        // Cloud trial / plan (hidden when the PC is not online)
+                        const CloudBanner(),
                         // Quick Actions Row
                         QuickActionsRow(key: _quickActionsKey),
                         const SizedBox(height: AppSpacing.lg),

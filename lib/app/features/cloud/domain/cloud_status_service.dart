@@ -1,0 +1,82 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'cloud_subscription.dart';
+import 'cloud_sync_service.dart';
+
+/// The online showroom's trial or plan (`subscriptions/<ws>`), for screen 5
+/// and the banner. Read at start, every [every] and when Settings → Cloud
+/// opens; the last one read is kept, so offline still shows it.
+class CloudStatusService extends GetxService {
+  CloudStatusService({required this.read, this.every = const Duration(hours: 6), DateTime Function()? clock})
+      : clock = clock ?? DateTime.now;
+
+  /// `subscriptions/<ws>`, or null.
+  final Future<Map<String, Object?>?> Function(String workspace) read;
+  final Duration? every;
+  final DateTime Function() clock;
+
+  static const cacheKey = 'cloud_subscription';
+
+  final subscription = Rxn<CloudSubscription>();
+  final offline = false.obs;
+  final lastChecked = Rxn<DateTime>();
+
+  Timer? _timer;
+
+  /// Today's status, or null when this PC is not online.
+  CloudPlanStatus? get status => subscription.value?.statusOn(clock());
+
+  @override
+  void onInit() {
+    super.onInit();
+    final e = every;
+    if (e != null) _timer = Timer.periodic(e, (_) => refresh());
+  }
+
+  @override
+  void onClose() {
+    _timer?.cancel();
+    super.onClose();
+  }
+
+  Future<void> refresh() async {
+    final prefs = await SharedPreferences.getInstance();
+    final ws = await CloudSyncService.connectedWorkspace();
+    if (ws == null) {
+      subscription.value = null;
+      offline.value = false;
+      return;
+    }
+    try {
+      final d = await read(ws);
+      subscription.value = d == null ? null : CloudSubscription.fromDoc(d);
+      if (d == null) {
+        await prefs.remove(cacheKey);
+      } else {
+        await prefs.setString(cacheKey, jsonEncode(subscription.value!.toJson()));
+      }
+      offline.value = false;
+      lastChecked.value = clock();
+    } catch (e) {
+      debugPrint('Cloud subscription not read: $e');
+      offline.value = true;
+      final saved = prefs.getString(cacheKey);
+      if (saved != null && subscription.value == null) {
+        subscription.value = CloudSubscription.fromJson((jsonDecode(saved) as Map).cast<String, Object?>());
+      }
+    }
+  }
+
+  /// Turn off Cloud: forgets the subscription on this PC.
+  Future<void> forget() async {
+    subscription.value = null;
+    offline.value = false;
+    await (await SharedPreferences.getInstance()).remove(cacheKey);
+  }
+}
+// Authored by: Moazzam Samoo

@@ -7,6 +7,8 @@
 //   dart run tool/go_online_sim.dart ask     <uid>   writes the request as the app would (rules not published yet)
 //   dart run tool/go_online_sim.dart approve <uid>   the License Manager's Approve
 //   dart run tool/go_online_sim.dart reject  <uid>   the License Manager's Reject (with a reason)
+//   dart run tool/go_online_sim.dart expire  <uid>   the trial ended yesterday, unpaid (sync stops)
+//   dart run tool/go_online_sim.dart paid    <uid>   the License Manager's Mark paid (first active plan)
 //   dart run tool/go_online_sim.dart show    <uid>   what Firebase holds for this login
 //   dart run tool/go_online_sim.dart cleanup <uid>   deletes it all and checks nothing is left
 import 'dart:io';
@@ -21,7 +23,7 @@ final _simEmail = RegExp(r'^sim-[a-z0-9]+@example\.com$');
 
 Future<void> main(List<String> args) async {
   if (args.length != 2) {
-    stderr.writeln('usage: go_online_sim.dart <verify|ask|approve|reject|show|cleanup> <uid>');
+    stderr.writeln('usage: go_online_sim.dart <verify|ask|approve|reject|expire|paid|show|cleanup> <uid>');
     exit(64);
   }
   final (cmd, uid) = (args[0], args[1]);
@@ -60,6 +62,25 @@ Future<void> main(List<String> args) async {
       case 'reject':
         await requests.reject(uid, 'Sim: please call us first');
         print('rejected $email');
+      case 'expire':
+        final ws = (await store.get('trial_requests/$uid'))!['workspace'] as String;
+        final doc = (await store.get('subscriptions/$ws'))!;
+        final today = subs.today;
+        String iso(DateTime d) => d.toIso8601String().substring(0, 10);
+        final ended = today.subtract(const Duration(days: 1));
+        await store.set('subscriptions/$ws', {
+          ...doc,
+          'trialStartedOn': iso(today.subtract(const Duration(days: 16))),
+          'trialEndsAt': iso(ended),
+          'deleteAt': iso(today.add(const Duration(days: 4))),
+          'syncUntil': ended,
+        });
+        print('expired the trial of $ws (ended ${iso(ended)})');
+      case 'paid':
+        final ws = (await store.get('trial_requests/$uid'))!['workspace'] as String;
+        final plan = (await PlanRepository(store).list(activeOnly: true)).first;
+        final s = await subs.markPaid(ws, plan.id);
+        print('paid $ws: ${plan.name} until ${s.paidUntil}');
       case 'show':
         final r = await store.get('trial_requests/$uid');
         print('login: ${user?.email} verified=${user?.emailVerified}');

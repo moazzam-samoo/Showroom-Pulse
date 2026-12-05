@@ -223,9 +223,10 @@ bash tools/license_admin/tool/go_online_sim.sh closed   # before the new rules a
 bash tools/license_admin/tool/go_online_sim.sh open     # after firebase/firestore.rules is published
 bash tools/license_admin/tool/go_online_sim.sh wizard   # screen 2: the Go Online wizard driven by taps
 bash tools/license_admin/tool/go_online_sim.sh upgrade  # screen 1: plans before sign-in, sync indicator
+bash tools/license_admin/tool/go_online_sim.sh subscription  # screen 5: trial, export, trial end (rules stop sync), paid, turn off
 ```
 
 - Owner side: `integration_test/go_online_live_test.dart` (in-memory settings and a temp database: the real app's data on the PC is never touched). It prints `SIM_WAIT=<step>` and waits.
-- Developer side: `tools/license_admin/tool/go_online_sim.dart` (`verify`, `ask`, `approve`, `reject`, `show`, `cleanup`), only for `sim-…@example.com` logins. The script runs each step when asked (3 tries) and **always** runs `cleanup`, which checks that nothing is left.
+- Developer side: `tools/license_admin/tool/go_online_sim.dart` (`verify`, `ask`, `approve`, `reject`, `expire`, `paid`, `show`, `cleanup`), only for `sim-…@example.com` logins. The script runs each step when asked (3 tries) and **always** runs `cleanup`, which checks that nothing is left.
 - A screen phase pumps the real view (`testWidgets`) and drives it by its `Key('goOnline.…')` keys; verification mail is replaced by a no-op (`_NoMailAuth`), everything else is real.
 - A new cloud screen adds its steps to both files. Security checks use plain REST calls with the owner's real token and expect 403 (`_Raw` in the test).

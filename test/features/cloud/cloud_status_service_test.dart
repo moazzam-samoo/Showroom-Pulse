@@ -1,0 +1,119 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:showroom_sync/showroom_sync.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_account.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_export.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_status_service.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_subscription.dart';
+
+/// Screen 5's data: the subscription read from the cloud (remembered for
+/// offline), and the export of the online copy.
+void main() {
+  late Map<String, Object?>? doc;
+  late bool offline;
+  late List<String> asked;
+  late CloudStatusService s;
+
+  const trial = {
+    'trialEndsAt': '2026-12-21',
+    'deleteAt': '2026-12-26',
+    'paidUntil': '',
+    'planName': '',
+    'paymentPending': false,
+    'deletedAt': '',
+  };
+
+  CloudStatusService make() => CloudStatusService(
+        read: (ws) async {
+          asked.add(ws);
+          if (offline) throw const SocketException('down');
+          return doc;
+        },
+        every: null,
+        clock: () => DateTime(2026, 12, 6, 12),
+      );
+
+  Future<void> connect() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(CloudAccount.workspaceKey, 'ws-1');
+    await prefs.setBool(CloudAccount.uploadApprovedKey, true);
+  }
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    doc = Map.of(trial);
+    offline = false;
+    asked = [];
+    s = make();
+  });
+
+  test('not online: no subscription, no banner, nothing read', () async {
+    await s.refresh();
+    expect((s.subscription.value, s.status), (null, null));
+    expect(asked, isEmpty);
+  });
+
+  test('online: reads subscriptions/<ws> and explains it', () async {
+    await connect();
+    await s.refresh();
+    expect(asked, ['ws-1']);
+    expect(s.status!.kind, CloudPlanKind.trial);
+    expect(s.status!.banner, 'Trial: 15 days left');
+    expect((s.offline.value, s.lastChecked.value), (false, DateTime(2026, 12, 6, 12)));
+  });
+
+  test('offline: the last subscription read is shown, marked offline', () async {
+    await connect();
+    await s.refresh();
+    offline = true;
+    s = make();
+    await s.refresh();
+    expect(s.offline.value, isTrue);
+    expect(s.status!.kind, CloudPlanKind.trial);
+  });
+
+  test('forget() clears it (Turn off Cloud)', () async {
+    await connect();
+    await s.refresh();
+    await s.forget();
+    expect(s.subscription.value, isNull);
+    expect((await SharedPreferences.getInstance()).getString(CloudStatusService.cacheKey), isNull);
+  });
+
+  group('export', () {
+    late Directory dir;
+    setUp(() async => dir = await Directory.systemTemp.createTemp('cloud_export_'));
+    tearDown(() => dir.delete(recursive: true));
+
+    test('every record of the online copy goes in one JSON file (latest version, deletes marked)', () async {
+      final store = MemorySyncStore();
+      await store.publish(
+          'ws-1',
+          [
+            const SyncRecord(type: 'bike', uid: 'b1', branchId: 'main', data: {'maker': 'Honda'}),
+            const SyncRecord(type: 'bike', uid: 'b2', branchId: 'main', data: {'maker': 'Suzuki'}),
+          ],
+          afterSeq: 0);
+      await store.publish(
+          'ws-1',
+          [
+            const SyncRecord(type: 'bike', uid: 'b1', branchId: 'main', data: {'maker': 'Honda', 'color': 'Red'}),
+            const SyncRecord(type: 'bike', uid: 'b2', branchId: 'main', data: {}, deleted: true),
+          ],
+          afterSeq: 2);
+      final file = File('${dir.path}/copy.json');
+      final n = await CloudExport(store, workspace: 'ws-1', pageSize: 1).writeTo(file, now: DateTime(2026, 12, 6));
+      expect(n, 2);
+      final json = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      expect(json['workspace'], 'ws-1');
+      expect(json['exportedAt'], startsWith('2026-12-06'));
+      final records = (json['records'] as List).cast<Map<String, dynamic>>();
+      expect(records.firstWhere((r) => r['uid'] == 'b1')['data'], {'maker': 'Honda', 'color': 'Red'});
+      expect(records.firstWhere((r) => r['uid'] == 'b2')['deleted'], isTrue);
+    });
+  });
+}
+// Authored by: Moazzam Samoo

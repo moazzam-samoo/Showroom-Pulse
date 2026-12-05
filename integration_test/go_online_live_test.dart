@@ -21,10 +21,15 @@ import 'package:tahir_showroom/app/data/models/sync_key.dart';
 import 'package:tahir_showroom/app/features/cloud/data/cloud_connection.dart';
 import 'package:tahir_showroom/app/features/cloud/data/firebase_cloud.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_account.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_export.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_offer.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_status_service.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_subscription.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_sync_service.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_upload.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/controllers/cloud_subscription_controller.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/controllers/upgrade_cloud_controller.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/widgets/cloud_subscription_panel.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/widgets/sync_indicator.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/widgets/upgrade_cloud_card.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/controllers/go_online_controller.dart';
@@ -57,6 +62,10 @@ import 'package:tahir_showroom/firebase_options.dart';
 /// the plans before any sign-in; once online, the sync service publishes
 /// with the real Publisher and the indicator shows Synced, then Needs
 /// attention after a sign-out.
+///
+/// PHASE=subscription: screen 5 and the banner on the real subscription:
+/// trial, Export data, the trial ending unpaid (the rules stop the sync),
+/// Mark paid (sync again), Turn off Cloud.
 ///
 /// Uses in-memory settings and a database in a temp folder, so the real
 /// app's settings and data on this PC are never touched. No email is sent
@@ -496,6 +505,147 @@ void main() {
     // ignore: avoid_print
     print('SIM_DONE');
   }, timeout: const Timeout(Duration(minutes: 30)), skip: phase != 'upgrade');
+  testWidgets('Cloud & Subscription, banner, trial end and payment (screen 5)', (tester) async {
+    expect(email, startsWith('sim-'), reason: 'pass --dart-define=EMAIL=sim-…@example.com');
+    final auth = _NoMailAuth(FirebaseCloudAuth());
+    if (auth.currentUser != null) await auth.signOut();
+
+    // 1. Online: request, approval, first upload approved (test database).
+    final user = await auth.signUp(email, password);
+    // ignore: avoid_print
+    print('SIM_UID=${user.uid}');
+    final pcId = 'SIM-PC-${email.substring(4, email.indexOf('@')).toUpperCase()}';
+    const branch = 'sim-branch';
+    final account = CloudAccount(auth, FirestoreTrialRequests(), pcId: pcId, branchId: branch);
+    await waitFor('verify', () async => (await auth.reload())?.emailVerified ?? false);
+    await account.requestTrial(
+        details: const OwnerDetails(showroom: 'Sim Motors', owner: 'Sim Owner', phone: '0300-0000000', email: email));
+    await waitFor('approve', () async => (await account.status()).step == GoOnlineStep.upload);
+    final ws = (await CloudAccount.savedWorkspace())!;
+
+    SyncKeys.branchId = branch;
+    final dir = await Directory.systemTemp.createTemp('go_online_sub_');
+    Get.put<FileService>(await FileService().initWithRoot(dir.path));
+    final isar = (Get.put<IsarService>(await IsarService().init())).isar;
+    await isar.writeTxn(() async {
+      for (var i = 0; i < 3; i++) {
+        await isar.bikes.put(Bike()
+          ..engineNumber = 'SUB-E$i'
+          ..chassisNumber = 'SUB-C$i'
+          ..model = 'Yamaha'
+          ..brand = 'YBR125'
+          ..color = 'Grey'
+          ..modelYear = 2025
+          ..purchasePrice = 300000
+          ..cashSalePrice = 360000
+          ..status = BikeStatusEnum.available);
+      }
+    });
+    final store = CloudConnection.store();
+    var lastRun = const PublishRun(status: PublishStatus.offline);
+    final sync = Get.put(CloudSyncService(
+        publish: (w) async => lastRun = await Publisher(isar, store, workspace: w).run(), every: null));
+    await account.markUploadApproved();
+    await sync.syncNow();
+    expect((sync.state.value, lastRun.published), (SyncIndicatorState.synced, 3));
+
+    // 2. The real subscription: trial, banner, the panel.
+    final status = Get.put(CloudStatusService(read: CloudConnection.subscriptionReader(), every: null));
+    await status.refresh();
+    // ignore: avoid_print
+    print('SIM_SUB trial: ${status.status!.kind.name}, "${status.status!.banner}", ${status.status!.untilText}');
+    expect(status.status!.kind, CloudPlanKind.trial);
+    expect(status.status!.banner, startsWith('Trial: '));
+    final exportFile = File('${dir.path}/online copy.json');
+    var turnedOff = 0;
+    final c = Get.put(CloudSubscriptionController(
+      status: status,
+      exportData: () async {
+        await CloudExport(store, workspace: ws).writeTo(exportFile);
+        return exportFile.path;
+      },
+      turnOff: () async {
+        await account.signOut();
+        await status.forget();
+        await sync.syncNow();
+      },
+      onTurnedOff: () => turnedOff++,
+    ));
+    await tester.pumpWidget(GetMaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lightTheme,
+      home: const Scaffold(body: SingleChildScrollView(padding: EdgeInsets.all(24), child: CloudSubscriptionPanel())),
+    ));
+    await tester.pump();
+    expect(find.text('Free trial'), findsOneWidget);
+    expect(find.text(status.status!.banner!), findsOneWidget);
+
+    // 3. Export data: the whole online copy in a file.
+    await tester.tap(find.byKey(const Key('cloud.export')));
+    while (c.busy.value) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    await tester.pump();
+    final exported = jsonDecode(await exportFile.readAsString()) as Map<String, dynamic>;
+    // ignore: avoid_print
+    print('SIM_EXPORT ${(exported['records'] as List).length} records, "${c.message.value}"');
+    expect((exported['records'] as List).length, 3);
+    expect(c.error.value, isEmpty);
+
+    // 4. The trial ends unpaid: the banner says so and the rules stop the sync.
+    await waitFor('expire', () async {
+      await status.refresh();
+      return status.status?.kind == CloudPlanKind.unpaid;
+    });
+    await tester.pump();
+    // ignore: avoid_print
+    print('SIM_SUB unpaid: "${status.status!.banner}"');
+    expect(status.status!.banner, contains('Sync stopped. Pay within 4 days'));
+    final bike = (await isar.bikes.filter().engineNumberEqualTo('SUB-E1').findFirst())!;
+    await isar.writeTxn(() => isar.bikes.put(bike..cashSalePrice = 365000));
+    await sync.syncNow();
+    // ignore: avoid_print
+    print('SIM_SYNC after trial end: ${sync.state.value.name}, "${sync.message.value}"');
+    expect(sync.state.value, SyncIndicatorState.needsAttention);
+    expect(sync.message.value, contains('plan'));
+
+    // 5. Paid: the plan shows, the sync runs again and sends the change.
+    await waitFor('paid', () async {
+      await status.refresh();
+      return status.status?.kind == CloudPlanKind.active;
+    });
+    await tester.pump();
+    // ignore: avoid_print
+    print('SIM_SUB paid: ${status.status!.title}, ${status.status!.untilText}, banner ${status.status!.banner}');
+    expect(find.textContaining('Paid until'), findsOneWidget);
+    await sync.syncNow();
+    // ignore: avoid_print
+    print('SIM_SYNC after payment: ${sync.state.value.name}, ${lastRun.published} record');
+    expect((sync.state.value, lastRun.published), (SyncIndicatorState.synced, 1));
+
+    // 6. Turn off Cloud: confirm, signed out, nothing shown, PC data kept.
+    await tester.tap(find.byKey(const Key('cloud.turnOff')));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.textContaining('keeps all its data'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('cloud.turnOffConfirm')));
+    final end = DateTime.now().add(const Duration(seconds: 30));
+    while (turnedOff == 0 && DateTime.now().isBefore(end)) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    // ignore: avoid_print
+    print('SIM_TURN_OFF: signed in ${auth.currentUser != null}, sync ${sync.state.value.name}, '
+        'bikes on PC ${await isar.bikes.count()}');
+    expect(turnedOff, 1);
+    expect(auth.currentUser, isNull);
+    expect(status.subscription.value, isNull);
+    expect(sync.state.value, SyncIndicatorState.hidden);
+    expect(await isar.bikes.count(), 3);
+
+    await isar.close(deleteFromDisk: true);
+    // ignore: avoid_print
+    print('SIM_DONE');
+  }, timeout: const Timeout(Duration(minutes: 30)), skip: phase != 'subscription');
 }
 
 Map<String, Object?> _request(String email, {String status = 'pending'}) => {

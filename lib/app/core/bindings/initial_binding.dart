@@ -13,6 +13,7 @@ import '../services/notification_service.dart';
 import '../services/report_pdf_service.dart';
 import '../../features/cloud/data/cloud_connection.dart';
 import '../../features/cloud/domain/cloud_sync_service.dart';
+import '../../features/cloud/domain/cloud_status_service.dart';
 import '../../features/sync/domain/publisher.dart';
 import '../services/checkpoint_service.dart';
 import '../services/customer_export_service.dart';
@@ -111,6 +112,8 @@ Future<bool> initializeAsyncServices() async {
         .run();
   }), permanent: true)
       .syncNow();
+  final cloudStatus = Get.put(CloudStatusService(read: CloudConnection.subscriptionReader()), permanent: true);
+  cloudStatus.refresh();
 
   return isFreshDb;
 }
