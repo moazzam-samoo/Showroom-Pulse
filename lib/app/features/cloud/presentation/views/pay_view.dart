@@ -186,6 +186,7 @@ class _Form extends StatelessWidget {
               PayMethodTile(
                 key: Key('pay.method.${m.name}'),
                 method: m,
+                bankName: offer.accounts.bankName,
                 selected: c.method.value == m,
                 onTap: () => c.chooseMethod(m),
               ),
@@ -300,8 +301,21 @@ class _Note extends StatelessWidget {
 
 /// A way to pay with its own icon and colour; a tap chooses it.
 class PayMethodTile extends StatelessWidget {
-  const PayMethodTile({super.key, required this.method, required this.selected, required this.onTap});
+  const PayMethodTile(
+      {super.key, required this.method, required this.selected, required this.onTap, this.bankName = ''});
   final PayMethod method;
+
+  /// The bank of the account: Meezan Bank (or none given) shows its logo.
+  final String bankName;
+
+  /// The logo of [m] in `assets/pay/`, or null for the plain icon.
+  static String? logo(PayMethod m, {String bankName = ''}) => switch (m) {
+        PayMethod.jazzCash => 'assets/pay/jazzcash-com-pk-logo.png',
+        PayMethod.easyPaisa => 'assets/pay/easypaisa-com-pk-logo.png',
+        PayMethod.bank when bankName.trim().isEmpty || bankName.toLowerCase().contains('meezan') =>
+          'assets/pay/meezan-bank-logo.png',
+        PayMethod.bank => null,
+      };
   final bool selected;
   final VoidCallback onTap;
 
@@ -315,6 +329,7 @@ class PayMethodTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final (icon, color) = look(method);
+    final asset = logo(method, bankName: bankName);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
@@ -329,12 +344,28 @@ class PayMethodTile extends StatelessWidget {
             color: selected ? color.withValues(alpha: 0.10) : scheme.surface,
           ),
           child: Row(children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(AppRadius.sm + 4)),
-              child: Icon(icon, color: Colors.white, size: 20),
-            ),
+            if (asset != null)
+              Container(
+                width: 36,
+                height: 36,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(AppRadius.sm + 4),
+                  border: Border.all(color: Theme.of(context).dividerColor),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  child: Image.asset(asset, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
+                ),
+              )
+            else
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(AppRadius.sm + 4)),
+                child: Icon(icon, color: Colors.white, size: 20),
+              ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(child: Text(method.label, style: AppTypography.bodyBold())),
             AnimatedSwitcher(

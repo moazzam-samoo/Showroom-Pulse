@@ -93,5 +93,6 @@ flutter:
   
   assets:
     - assets/app_icon.ico
+    - assets/pay/
     - assets/app_logo.jpeg
     - assets/imcs_logo.jpg

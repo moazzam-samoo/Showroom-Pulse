@@ -59,6 +59,27 @@ void main() {
     expect(c.method.value?.name, 'easyPaisa');
   });
 
+  testWidgets('each way shows its logo (JazzCash, EasyPaisa, Meezan Bank)', (tester) async {
+    await show(tester);
+    Finder logo(String m, String file) => find.descendant(
+        of: find.byKey(Key('pay.method.$m')),
+        matching: find.byWidgetPredicate(
+            (w) => w is Image && w.image is AssetImage && (w.image as AssetImage).assetName == 'assets/pay/$file'));
+    expect(logo('jazzCash', 'jazzcash-com-pk-logo.png'), findsOneWidget);
+    expect(logo('easyPaisa', 'easypaisa-com-pk-logo.png'), findsOneWidget);
+    expect(logo('bank', 'meezan-bank-logo.png'), findsOneWidget);
+  });
+
+  testWidgets('another bank: the plain bank icon, not the Meezan logo', (tester) async {
+    offer = CloudOffer.from({
+      'm': {'name': 'Monthly', 'prices': {'monthly': 3000}, 'active': true},
+    }, {'accountNumber': 'PK00HABB0000', 'bankName': 'HBL'});
+    await show(tester);
+    expect(find.descendant(of: find.byKey(const Key('pay.method.bank')), matching: find.byType(Image)), findsNothing);
+    expect(find.descendant(of: find.byKey(const Key('pay.method.bank')), matching: find.byIcon(Icons.account_balance)),
+        findsOneWidget);
+  });
+
   testWidgets('opened from Go Online: the plan chosen there is already chosen here', (tester) async {
     await show(tester, planId: 'y');
     expect(c.plan.value?.id, 'y');
