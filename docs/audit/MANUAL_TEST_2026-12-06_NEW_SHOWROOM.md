@@ -9,6 +9,8 @@ Bugs are only written down during the run. They are all fixed together at the en
 
 The phone app does not exist yet. Step 21 checks the PC side of pairing only.
 
+**Scope change (owner, 2026-12-06):** only what is new is tested now: the License Manager (B) and Cloud on the Windows app (C), with the fixes of the 2026-12-06 audit. Steps 4–12 wait for the full test of both apps after the mobile app is built (logs watched then too). Before step 13 the online data was emptied again (one leftover sim login removed); plans and the Lifetime license of this PC were kept. The PC keeps the data of steps 1–3.
+
 ## Steps
 
 | # | Area | Status |
@@ -18,15 +20,15 @@ The phone app does not exist yet. Step 21 checks the PC side of pairing only.
 | 1 | Launch: license, splash, walkthrough, first login (admin / admin123) | OK (license, walkthrough, login, empty dashboard; log clean) |
 | 2 | Settings: profile, showroom info and logo, financial defaults, inventory lists, change password | OK (log clean) |
 | 3 | Investment: capital injection (each pool), withdrawal, history and filters | OK (log clean; the old M1 ListTile warning no longer shows) |
-| 4 | Procurement: supplier (photos, CNIC), purchase batch, cash guard, edit batch, remove a bike from a batch, bill image | pending |
-| 5 | Inventory: set sale prices, add single bike (new and used), edit, filters, details, delete | pending |
-| 6 | Sales: cash sale, installment sale, witnesses, papers, invoice PDF, sale details, delete sale | pending |
-| 7 | Installments: payment, partial and late payment, discount, admin complete, statements PDF | pending |
-| 8 | Customers: history, edit, PDF/ZIP export, delete | pending |
-| 9 | Sales tax: enable, taxed cash and installment sales, receipt, cancel, remittance, CSV | pending |
-| 10 | Reports: profit, charts, expenses (cash guard), PDF | pending |
-| 11 | Dashboard: KPIs, quick actions, stock card link, upcoming installments, alerts | pending |
-| 12 | Database: backup export, checkpoints, restart, logout, tray, exit | pending |
+| 4 | Procurement: supplier (photos, CNIC), purchase batch, cash guard, edit batch, remove a bike from a batch, bill image | postponed: full app test after the mobile app |
+| 5 | Inventory: set sale prices, add single bike (new and used), edit, filters, details, delete | postponed: full app test after the mobile app |
+| 6 | Sales: cash sale, installment sale, witnesses, papers, invoice PDF, sale details, delete sale | postponed: full app test after the mobile app |
+| 7 | Installments: payment, partial and late payment, discount, admin complete, statements PDF | postponed: full app test after the mobile app |
+| 8 | Customers: history, edit, PDF/ZIP export, delete | postponed: full app test after the mobile app |
+| 9 | Sales tax: enable, taxed cash and installment sales, receipt, cancel, remittance, CSV | postponed: full app test after the mobile app |
+| 10 | Reports: profit, charts, expenses (cash guard), PDF | postponed: full app test after the mobile app |
+| 11 | Dashboard: KPIs, quick actions, stock card link, upcoming installments, alerts | postponed: full app test after the mobile app |
+| 12 | Database: backup export, checkpoints, restart, logout, tray, exit | postponed: full app test after the mobile app |
 | **B** | **License Manager** | |
 | 13 | Plans tab: plans (price, days, phones), trial settings, where owners pay | pending |
 | **C** | **Cloud on the Windows app** | |
@@ -61,6 +63,8 @@ Steps 1–12 are the same as in [MANUAL_TEST_2026-12-03.md](MANUAL_TEST_2026-12-
 **16. Approval:**
 - In the License Manager → **Online**, open the trial request and press **Approve**.
 - On the PC, the wizard moves on, uploads, and shows PC and cloud totals side by side. They must match the figures noted in step 11.
+- Before the upload the wizard says "Saving a backup of this PC first…", then "Backup saved: …". The file is in `Documents\ShowroomPulse\Backups\Before_Go_Online_….showroompulse` (new, audit fix).
+- Every row must match exactly (to the paisa); there is no tolerance any more.
 - Press **Approve**, then **Connected**.
 - (Optional) Reject once first, check that the reason shows on the PC, then **Send again**.
 
@@ -79,11 +83,11 @@ Steps 1–12 are the same as in [MANUAL_TEST_2026-12-03.md](MANUAL_TEST_2026-12-
 2. Type any TID, attach a picture, and press **Send**. The screen shows "Your payment is being checked".
 3. In the License Manager → **Online** → **Payments to check**, press **View receipt**, then **Reject** with a reason.
 4. Back on the PC, press refresh in Settings → Cloud. The banner shows the reason.
-5. Send again with another TID, then press **Accept** in the License Manager.
+5. Send again with another TID, then press **Accept** in the License Manager. Press Accept quickly twice (or Refresh and look): the plan is credited **once** (30 days, not 60) (audit fix).
 6. Settings → Cloud shows the plan with **Paid until**.
 
 **20. Restore:**
-1. Settings → Database: import the backup from step 12. The app restarts.
+1. Make one change first (for example add capital), so the backup is older than the PC. Then Settings → Database: import the backup saved by Go Online (`Documents\ShowroomPulse\Backups\Before_Go_Online_….showroompulse`). The app restarts.
 2. On the Dashboard, "Send this restored data online?" opens. Press **Not now**. The sync icon shows **Needs attention**.
 3. Click the icon. The dialog opens again. Press **Send restored data online**. The icon shows Synced.
 
@@ -96,6 +100,7 @@ Steps 1–12 are the same as in [MANUAL_TEST_2026-12-03.md](MANUAL_TEST_2026-12-
 **22. Turn off Cloud:**
 - Read the confirmation, then confirm.
 - The sync icon disappears, the Upgrade card is back, and every record on the PC is still there.
+- Restart the app: the old plan and banner do not come back (audit fix).
 
 ## Bugs found
 
