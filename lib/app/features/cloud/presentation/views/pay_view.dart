@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:tahir_showroom/app/core/constants/app_radius.dart';
 import 'package:tahir_showroom/app/core/constants/app_spacing.dart';
@@ -140,7 +143,7 @@ class _Form extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.base),
         ],
-        Text('1. Choose a plan', style: AppTypography.bodyBold()),
+        _StepTitle('1. Choose a plan'),
         const SizedBox(height: AppSpacing.sm),
         if (c.plans.isEmpty)
           const _Note('No plans are on sale right now.', error: true)
@@ -172,7 +175,7 @@ class _Form extends StatelessWidget {
           ],
         ],
         const SizedBox(height: AppSpacing.lg),
-        Text('2. Pay', style: AppTypography.bodyBold()),
+        _StepTitle('2. Pay'),
         const SizedBox(height: AppSpacing.sm),
         if (ways.isEmpty)
           const _Note(
@@ -191,26 +194,11 @@ class _Form extends StatelessWidget {
                 onTap: () => c.chooseMethod(m),
               ),
           ]),
-          const SizedBox(height: AppSpacing.sm),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(AppSpacing.base),
-            decoration: BoxDecoration(
-              border: Border.all(color: Theme.of(context).dividerColor),
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (c.amount != null) Text('Send ${PayPanel.rs(c.amount!)} to:', style: AppTypography.bodyMedium()),
-                const SizedBox(height: AppSpacing.xs),
-                for (final line in c.details) SelectableText(line, style: AppTypography.body()),
-              ],
-            ),
-          ),
+          const SizedBox(height: AppSpacing.md),
+          PayToCard(amount: c.amount, details: c.details),
         ],
         const SizedBox(height: AppSpacing.lg),
-        Text('3. Send the payment details', style: AppTypography.bodyBold()),
+        _StepTitle('3. Send the payment details'),
         const SizedBox(height: AppSpacing.sm),
         AppTextField(
           key: const Key('pay.tid'),
@@ -275,6 +263,109 @@ class _Receipt extends StatelessWidget {
           ]),
         if (c.imageError.value.isNotEmpty) _Note(c.imageError.value, error: true),
       ],
+    );
+  }
+}
+
+/// A numbered step of the form ("2. Pay").
+class _StepTitle extends StatelessWidget {
+  const _StepTitle(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(text, style: AppTypography.h3());
+}
+
+/// Where to pay for the chosen way: the amount, then each detail (number,
+/// account title, IBAN ...) with its own Copy button.
+class PayToCard extends StatelessWidget {
+  const PayToCard({super.key, required this.amount, required this.details});
+  final int? amount;
+  final List<PayDetail> details;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final muted = scheme.onSurface.withValues(alpha: 0.65);
+    return Container(
+      width: double.infinity,
+      constraints: const BoxConstraints(maxWidth: 640),
+      decoration: BoxDecoration(
+        color: scheme.primary.withValues(alpha: 0.05),
+        border: Border.all(color: scheme.primary.withValues(alpha: 0.35)),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (amount != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.base, AppSpacing.base, AppSpacing.base, AppSpacing.sm),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('AMOUNT TO SEND', style: AppTypography.micro(color: muted).copyWith(letterSpacing: 0.8)),
+                const SizedBox(height: 2),
+                Text(PayPanel.rs(amount!),
+                    key: const Key('pay.sendAmount'), style: AppTypography.h2(color: scheme.primary)),
+              ]),
+            ),
+          Divider(height: 1, color: scheme.primary.withValues(alpha: 0.2)),
+          for (final d in details) _DetailRow(d, muted: muted),
+          const SizedBox(height: AppSpacing.xs),
+        ],
+      ),
+    );
+  }
+}
+
+class _DetailRow extends StatefulWidget {
+  const _DetailRow(this.detail, {required this.muted});
+  final PayDetail detail;
+  final Color muted;
+
+  @override
+  State<_DetailRow> createState() => _DetailRowState();
+}
+
+class _DetailRowState extends State<_DetailRow> {
+  bool copied = false;
+  Timer? _reset;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.detail.value));
+    if (!mounted) return;
+    setState(() => copied = true);
+    _reset?.cancel();
+    _reset = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.detail;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppSpacing.base, AppSpacing.sm, AppSpacing.sm, 0),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(d.label, style: AppTypography.caption(color: widget.muted)),
+            SelectableText(d.value, style: AppTypography.bodyBold()),
+          ]),
+        ),
+        IconButton(
+          key: Key('pay.copy.${d.label}'),
+          tooltip: copied ? 'Copied' : 'Copy ${d.label.toLowerCase()}',
+          icon: Icon(copied ? Icons.check : Icons.copy_rounded, size: 18),
+          color: copied ? Colors.green.shade600 : Theme.of(context).colorScheme.primary,
+          onPressed: _copy,
+        ),
+      ]),
     );
   }
 }

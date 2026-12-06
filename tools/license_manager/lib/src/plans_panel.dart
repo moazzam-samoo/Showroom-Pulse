@@ -186,10 +186,13 @@ class _BillingCardState extends State<_BillingCard> {
   late final delete = TextEditingController(text: '${widget.controller.billing.deleteAfterDays}');
   late final discount = TextEditingController(text: '${widget.controller.billing.lifetimeDiscountPercent}');
   late final jazzCash = TextEditingController(text: widget.controller.billing.jazzCash);
+  late final jazzCashTitle = TextEditingController(text: widget.controller.billing.jazzCashTitle);
   late final easyPaisa = TextEditingController(text: widget.controller.billing.easyPaisa);
+  late final easyPaisaTitle = TextEditingController(text: widget.controller.billing.easyPaisaTitle);
   late final bankName = TextEditingController(text: widget.controller.billing.bankName);
   late final accountTitle = TextEditingController(text: widget.controller.billing.accountTitle);
   late final accountNumber = TextEditingController(text: widget.controller.billing.accountNumber);
+  late final iban = TextEditingController(text: widget.controller.billing.iban);
   String? error;
 
   @override
@@ -197,7 +200,7 @@ class _BillingCardState extends State<_BillingCard> {
     trial.dispose();
     delete.dispose();
     discount.dispose();
-    for (final t in [jazzCash, easyPaisa, bankName, accountTitle, accountNumber]) {
+    for (final t in [jazzCash, jazzCashTitle, easyPaisa, easyPaisaTitle, bankName, accountTitle, accountNumber, iban]) {
       t.dispose();
     }
     super.dispose();
@@ -221,10 +224,13 @@ class _BillingCardState extends State<_BillingCard> {
           lifetimeDiscountPercent: p,
           currency: widget.controller.billing.currency,
           jazzCash: jazzCash.text,
+          jazzCashTitle: jazzCashTitle.text,
           easyPaisa: easyPaisa.text,
+          easyPaisaTitle: easyPaisaTitle.text,
           bankName: bankName.text,
           accountTitle: accountTitle.text,
           accountNumber: accountNumber.text,
+          iban: iban.text,
         ),
       );
       messenger.showSnackBar(const SnackBar(content: Text('Trial settings saved.')));
@@ -253,6 +259,20 @@ class _BillingCardState extends State<_BillingCard> {
     ),
   );
 
+  Widget _group(BuildContext context, String title, List<Widget> fields) => Padding(
+    padding: const EdgeInsets.only(bottom: 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        ),
+        ...fields,
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     padding: const EdgeInsets.all(16),
@@ -269,11 +289,20 @@ class _BillingCardState extends State<_BillingCard> {
         const SizedBox(height: 4),
         const Text("Shown in the app's Pay / Renew. Leave a way empty to hide it.", style: TextStyle(fontSize: 12)),
         const SizedBox(height: 12),
-        _text('payJazzCash', 'JazzCash number', jazzCash),
-        _text('payEasyPaisa', 'EasyPaisa number', easyPaisa),
-        _text('payBankName', 'Bank name', bankName),
-        _text('payAccountTitle', 'Account title', accountTitle),
-        _text('payAccountNumber', 'Account number or IBAN', accountNumber),
+        _group(context, 'JazzCash', [
+          _text('payJazzCash', 'JazzCash number', jazzCash),
+          _text('payJazzCashTitle', 'Account title', jazzCashTitle),
+        ]),
+        _group(context, 'EasyPaisa', [
+          _text('payEasyPaisa', 'EasyPaisa number', easyPaisa),
+          _text('payEasyPaisaTitle', 'Account title', easyPaisaTitle),
+        ]),
+        _group(context, 'Bank transfer', [
+          _text('payBankName', 'Bank name', bankName),
+          _text('payAccountTitle', 'Account title', accountTitle),
+          _text('payAccountNumber', 'Account number', accountNumber),
+          _text('payIban', 'IBAN', iban),
+        ]),
         if (error != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),

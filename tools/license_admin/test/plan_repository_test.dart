@@ -162,10 +162,13 @@ void main() {
         'lifetimeDiscountPercent': 25,
         'currency': 'PKR',
         'jazzCash': '',
+        'jazzCashTitle': '',
         'easyPaisa': '',
+        'easyPaisaTitle': '',
         'bankName': '',
         'accountTitle': '',
         'accountNumber': '',
+        'iban': '',
         'updatedAt': now,
       });
       final c = await repo.config();
@@ -185,6 +188,21 @@ void main() {
           ('0300-1234567', '0345-7654321', 'Meezan Bank', 'Moazzam Samoo', 'PK00MEZN0000000000000000'));
       expect(c.hasPaymentAccount, isTrue);
       expect(const BillingConfig().hasPaymentAccount, isFalse);
+    });
+
+    test('JazzCash and EasyPaisa have an account title; a bank can have an IBAN instead of a number', () async {
+      await repo.saveConfig(const BillingConfig(
+        jazzCash: '0300-1234567',
+        jazzCashTitle: ' Moazzam Samoo ',
+        easyPaisa: '0345-7654321',
+        easyPaisaTitle: 'M. Samoo',
+        bankName: 'Meezan Bank',
+        iban: ' PK36MEZN0001010123456789 ',
+      ));
+      final c = await repo.config();
+      expect((c.jazzCashTitle, c.easyPaisaTitle, c.iban, c.accountNumber),
+          ('Moazzam Samoo', 'M. Samoo', 'PK36MEZN0001010123456789', ''));
+      expect(const BillingConfig(bankName: 'Meezan Bank', iban: 'PK36').hasPaymentAccount, isTrue);
     });
 
     test('limits are checked', () async {

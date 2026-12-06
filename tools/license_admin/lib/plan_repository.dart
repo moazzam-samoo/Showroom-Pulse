@@ -184,10 +184,13 @@ class BillingConfig {
     this.lifetimeDiscountPercent = 20,
     this.currency = 'PKR',
     this.jazzCash = '',
+    this.jazzCashTitle = '',
     this.easyPaisa = '',
+    this.easyPaisaTitle = '',
     this.bankName = '',
     this.accountTitle = '',
     this.accountNumber = '',
+    this.iban = '',
   });
 
   /// Free trial length for a new Cloud workspace.
@@ -202,15 +205,22 @@ class BillingConfig {
 
   /// Where owners send payments (shown in the app's Pay / Renew).
   final String jazzCash;
+
+  /// The name the JazzCash / EasyPaisa account is registered in.
+  final String jazzCashTitle;
   final String easyPaisa;
+  final String easyPaisaTitle;
   final String bankName;
   final String accountTitle;
-
-  /// Account number or IBAN.
   final String accountNumber;
 
+  /// The bank account's IBAN (with or instead of the account number).
+  final String iban;
+
   bool get hasPaymentAccount =>
-      jazzCash.isNotEmpty || easyPaisa.isNotEmpty || (bankName.isNotEmpty && accountNumber.isNotEmpty);
+      jazzCash.isNotEmpty ||
+      easyPaisa.isNotEmpty ||
+      (bankName.isNotEmpty && (accountNumber.isNotEmpty || iban.isNotEmpty));
 
   /// The price a customer pays for a plan priced [pricePkr].
   int priceFor(int pricePkr, {required bool lifetime}) =>
@@ -222,10 +232,13 @@ class BillingConfig {
         lifetimeDiscountPercent: d['lifetimeDiscountPercent'] as int? ?? 20,
         currency: d['currency'] as String? ?? 'PKR',
         jazzCash: d['jazzCash'] as String? ?? '',
+        jazzCashTitle: d['jazzCashTitle'] as String? ?? '',
         easyPaisa: d['easyPaisa'] as String? ?? '',
+        easyPaisaTitle: d['easyPaisaTitle'] as String? ?? '',
         bankName: d['bankName'] as String? ?? '',
         accountTitle: d['accountTitle'] as String? ?? '',
         accountNumber: d['accountNumber'] as String? ?? '',
+        iban: d['iban'] as String? ?? '',
       );
 }
 
@@ -342,10 +355,13 @@ class PlanRepository {
       'lifetimeDiscountPercent': c.lifetimeDiscountPercent,
       'currency': c.currency,
       'jazzCash': c.jazzCash.trim(),
+      'jazzCashTitle': c.jazzCashTitle.trim(),
       'easyPaisa': c.easyPaisa.trim(),
+      'easyPaisaTitle': c.easyPaisaTitle.trim(),
       'bankName': c.bankName.trim(),
       'accountTitle': c.accountTitle.trim(),
       'accountNumber': c.accountNumber.trim(),
+      'iban': c.iban.trim(),
       'updatedAt': _now,
     });
     await _log('settings saved', 'config',

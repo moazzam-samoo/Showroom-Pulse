@@ -223,7 +223,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Pay for Yearly'), findsOneWidget);
       expect(find.byKey(const Key('pay.tid')), findsOneWidget);
-      expect(find.text('JazzCash number: 0300-1112223'), findsOneWidget);
+      expect(find.text('0300-1112223'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('goOnline.backToPlans')));
       await tester.pump(const Duration(milliseconds: 500));

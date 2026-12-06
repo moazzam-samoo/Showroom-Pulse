@@ -88,7 +88,7 @@ void main() {
     expect(c.plan.value!.name, 'Monthly');
     expect(c.method.value, PayMethod.jazzCash);
     expect(c.amount, 3000);
-    expect(c.details, ['JazzCash number: 0300-1234567']);
+    expect(c.details.map((d) => '${d.label}: ${d.value}'), ['JazzCash number: 0300-1234567']);
   });
 
   test('a Lifetime PC pays the discounted price', () async {

@@ -118,7 +118,7 @@ class PayController extends GetxController {
     }
   }
 
-  List<String> get details {
+  List<PayDetail> get details {
     final o = offer.value, m = method.value;
     return o == null || m == null ? const [] : o.accounts.detailsFor(m);
   }

@@ -158,6 +158,7 @@ void main() {
 
       await tester.enterText(find.byKey(const Key('trialDays')), '30');
       await tester.enterText(find.byKey(const Key('lifetimeDiscount')), '25');
+      await tester.ensureVisible(find.byKey(const Key('saveBilling')));
       await tapAndWait(tester, find.byKey(const Key('saveBilling')));
 
       final c = await tester.runAsync(plans.config);
@@ -182,6 +183,19 @@ void main() {
     expect((c!.jazzCash, c.easyPaisa, c.bankName, c.accountTitle, c.accountNumber),
         ('0300-1234567', '', 'Meezan Bank', 'Moazzam Samoo', 'PK00MEZN0000000000000000'));
     expect(c.trialDays, 15, reason: 'the other settings are kept');
+  });
+
+  testWidgets('where owners pay: account titles for JazzCash and EasyPaisa, and the bank IBAN', (tester) async {
+    await pumpPlans(tester);
+    await tester.enterText(find.byKey(const Key('payJazzCash')), '0300-1234567');
+    await tester.enterText(find.byKey(const Key('payJazzCashTitle')), 'Moazzam Samoo');
+    await tester.enterText(find.byKey(const Key('payEasyPaisaTitle')), 'M. Samoo');
+    await tester.enterText(find.byKey(const Key('payBankName')), 'Meezan Bank');
+    await tester.enterText(find.byKey(const Key('payIban')), 'PK36MEZN0001010123456789');
+    await tester.ensureVisible(find.byKey(const Key('saveBilling')));
+    await tapAndWait(tester, find.byKey(const Key('saveBilling')));
+    final c = await tester.runAsync(plans.config);
+    expect((c!.jazzCashTitle, c.easyPaisaTitle, c.iban), ('Moazzam Samoo', 'M. Samoo', 'PK36MEZN0001010123456789'));
   });
 
   testWidgets('the Showrooms tab is still the first screen', (tester) async {

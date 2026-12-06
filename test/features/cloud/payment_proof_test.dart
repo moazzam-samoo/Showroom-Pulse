@@ -24,9 +24,43 @@ void main() {
         'accountNumber': 'PK00MEZN0000',
       });
       expect(o.accounts.methods, [PayMethod.jazzCash, PayMethod.bank]);
-      expect(o.accounts.detailsFor(PayMethod.jazzCash), ['JazzCash number: 0300-1234567']);
-      expect(o.accounts.detailsFor(PayMethod.bank),
-          ['Bank: Meezan Bank', 'Account title: Moazzam Samoo', 'Account number: PK00MEZN0000']);
+      expect(o.accounts.detailsFor(PayMethod.jazzCash).map((d) => (d.label, d.value)), [
+        ('JazzCash number', '0300-1234567'),
+      ]);
+      expect(o.accounts.detailsFor(PayMethod.bank).map((d) => (d.label, d.value)), [
+        ('Bank', 'Meezan Bank'),
+        ('Account title', 'Moazzam Samoo'),
+        ('Account number', 'PK00MEZN0000'),
+      ]);
+    });
+
+    test('JazzCash and EasyPaisa show their account title; a bank shows its IBAN too', () {
+      final a = CloudOffer.from({}, {
+        'jazzCash': '0300-1234567',
+        'jazzCashTitle': 'Moazzam Samoo',
+        'easyPaisa': '0345-7654321',
+        'easyPaisaTitle': 'M. Samoo',
+        'bankName': 'Meezan Bank',
+        'accountTitle': 'Moazzam Samoo',
+        'accountNumber': '0101-0123456',
+        'iban': 'PK36MEZN0001010123456789',
+      }).accounts;
+      expect(a.detailsFor(PayMethod.jazzCash).map((d) => (d.label, d.value)), [
+        ('JazzCash number', '0300-1234567'),
+        ('Account title', 'Moazzam Samoo'),
+      ]);
+      expect(a.detailsFor(PayMethod.easyPaisa).map((d) => (d.label, d.value)), [
+        ('EasyPaisa number', '0345-7654321'),
+        ('Account title', 'M. Samoo'),
+      ]);
+      expect(a.detailsFor(PayMethod.bank).map((d) => d.label),
+          ['Bank', 'Account title', 'Account number', 'IBAN']);
+    });
+
+    test('a bank with only an IBAN is offered', () {
+      final a = CloudOffer.from({}, {'bankName': 'Meezan Bank', 'iban': 'PK36MEZN0001010123456789'}).accounts;
+      expect(a.methods, [PayMethod.bank]);
+      expect(a.detailsFor(PayMethod.bank).map((d) => d.label), ['Bank', 'IBAN']);
     });
 
     test('a bank needs its account number to be offered; nothing set: no way to pay', () {

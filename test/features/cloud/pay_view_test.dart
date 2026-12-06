@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_offer.dart';
@@ -42,11 +43,28 @@ void main() {
     expect(find.byKey(const Key('pay.plan.m')), findsOneWidget);
     expect(find.byKey(const Key('pay.plan.y')), findsOneWidget);
     expect(find.textContaining('3,000'), findsWidgets);
-    expect(find.text('JazzCash number: 0300-1234567'), findsOneWidget);
+    expect(find.text('JazzCash number'), findsOneWidget);
+    expect(find.text('0300-1234567'), findsOneWidget);
     await tester.tap(find.byKey(const Key('pay.method.bank')));
     await tester.pump();
-    expect(find.text('Account number: PK00MEZN0000'), findsOneWidget);
-    expect(find.text('Bank: Meezan Bank'), findsOneWidget);
+    expect(find.text('Account number'), findsOneWidget);
+    expect(find.text('PK00MEZN0000'), findsOneWidget);
+    expect(find.text('Meezan Bank'), findsWidgets);
+  });
+
+  testWidgets('where to pay: the amount stands out, each detail has a Copy button', (tester) async {
+    await show(tester);
+    expect(find.byKey(const Key('pay.sendAmount')), findsOneWidget);
+    expect(find.byKey(const Key('pay.copy.JazzCash number')), findsOneWidget);
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    await tester.tap(find.byKey(const Key('pay.copy.JazzCash number')));
+    await tester.pump();
+    expect(copied, '0300-1234567');
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('each way to pay is a tile with its icon; a tap chooses it', (tester) async {
@@ -148,6 +166,7 @@ void main() {
     await tester.tap(find.byKey(const Key('pay.plan.y')));
     await tester.pump();
     await tester.enterText(find.byKey(const Key('pay.tid')), 'TX-1');
+    await tester.ensureVisible(find.byKey(const Key('pay.send')));
     await tester.tap(find.byKey(const Key('pay.send')));
     await tester.pump();
     expect(proofs.docs['ws-1']!['planId'], 'y');

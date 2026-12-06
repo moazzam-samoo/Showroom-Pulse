@@ -19,48 +19,71 @@ enum PayMethod {
 
 /// Where to send the money (`billing/config`, set in the License Manager's
 /// Plans tab). A way left empty is not offered.
+/// One line of where to pay: a label ("IBAN") and the value to copy.
+typedef PayDetail = ({String label, String value});
+
 class PaymentAccounts {
   const PaymentAccounts({
     this.jazzCash = '',
+    this.jazzCashTitle = '',
     this.easyPaisa = '',
+    this.easyPaisaTitle = '',
     this.bankName = '',
     this.accountTitle = '',
     this.accountNumber = '',
+    this.iban = '',
   });
 
   final String jazzCash;
+
+  /// The name the JazzCash / EasyPaisa account is registered in.
+  final String jazzCashTitle;
   final String easyPaisa;
+  final String easyPaisaTitle;
   final String bankName;
   final String accountTitle;
   final String accountNumber;
+
+  /// The bank account's IBAN (with or instead of the account number).
+  final String iban;
 
   static PaymentAccounts fromConfig(Map<String, Object?>? c) {
     String s(String k) => c?[k] is String ? (c![k] as String).trim() : '';
     return PaymentAccounts(
       jazzCash: s('jazzCash'),
+      jazzCashTitle: s('jazzCashTitle'),
       easyPaisa: s('easyPaisa'),
+      easyPaisaTitle: s('easyPaisaTitle'),
       bankName: s('bankName'),
       accountTitle: s('accountTitle'),
       accountNumber: s('accountNumber'),
+      iban: s('iban'),
     );
   }
 
   List<PayMethod> get methods => [
         if (jazzCash.isNotEmpty) PayMethod.jazzCash,
         if (easyPaisa.isNotEmpty) PayMethod.easyPaisa,
-        if (accountNumber.isNotEmpty) PayMethod.bank,
+        if (accountNumber.isNotEmpty || iban.isNotEmpty) PayMethod.bank,
       ];
 
-  /// The lines shown under the chosen way.
-  List<String> detailsFor(PayMethod m) => switch (m) {
-        PayMethod.jazzCash => ['JazzCash number: $jazzCash'],
-        PayMethod.easyPaisa => ['EasyPaisa number: $easyPaisa'],
-        PayMethod.bank => [
-            if (bankName.isNotEmpty) 'Bank: $bankName',
-            if (accountTitle.isNotEmpty) 'Account title: $accountTitle',
-            'Account number: $accountNumber',
-          ],
-      };
+  /// The lines shown under the chosen way; empty ones are left out.
+  List<PayDetail> detailsFor(PayMethod m) {
+    final lines = switch (m) {
+      PayMethod.jazzCash => [('JazzCash number', jazzCash), ('Account title', jazzCashTitle)],
+      PayMethod.easyPaisa => [('EasyPaisa number', easyPaisa), ('Account title', easyPaisaTitle)],
+      PayMethod.bank => [
+          ('Bank', bankName),
+          ('Account title', accountTitle),
+          ('Account number', accountNumber),
+          ('IBAN', iban),
+        ],
+    };
+    return [
+      for (final (label, value) in lines)
+        if (value.isNotEmpty) (label: label, value: value),
+    ];
+  }
 }
 
 /// What the owner sends: `payment_proofs/<ws>`. The License Manager marks
