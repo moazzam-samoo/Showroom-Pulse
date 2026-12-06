@@ -106,5 +106,6 @@ Steps 1–12 are the same as in [MANUAL_TEST_2026-12-03.md](MANUAL_TEST_2026-12-
 
 | ID | Step | Screen | What happened | Expected | Severity | Status |
 |---|---|---|---|---|---|---|
+| N1 | 15 | Go Online → Verify your email | After the link was clicked (the login was verified on the server) the wizard kept "Waiting for the click". Log: `Listen for query at trial_requests/<uid> failed: Missing or insufficient permissions`. The Firestore plugin on Windows did not pick up the login made in the same session. | The wizard moves on to Request free trial within a few seconds | Medium | fixed: trial requests read and sent over REST as the owner (`CloudConnection.trialRequests`, tests in `cloud_connection_test.dart`); confirm in the app |
 
 Severity: **High** = wrong money or lost data, **Medium** = a feature does not work, **Low** = looks wrong or confusing text.
