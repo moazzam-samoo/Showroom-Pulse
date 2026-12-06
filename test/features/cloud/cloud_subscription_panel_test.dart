@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_status_service.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_subscription.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/phone_pairing.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/controllers/cloud_subscription_controller.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/widgets/cloud_banner.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/widgets/cloud_subscription_panel.dart';
@@ -13,7 +14,9 @@ import '../../helpers/pump.dart';
 /// Screen 5, Cloud & Subscription (plan §4.6, W4), and the banner.
 void main() {
   late CloudStatusService status;
-  late int exports, turnOffs, turnedOff, pays;
+  late int exports, turnOffs, turnedOff, pays, pairs;
+  late List<PairedPhone> phones;
+  late List<String> revoked;
 
   CloudSubscription sub({String paidUntil = '', bool lifetime = false, String trialEnds = '2026-12-21'}) =>
       CloudSubscription.fromDoc({
@@ -27,7 +30,9 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     status = Get.put(CloudStatusService(read: (_) async => null, every: null, clock: () => DateTime(2026, 12, 6)));
-    exports = turnOffs = turnedOff = pays = 0;
+    exports = turnOffs = turnedOff = pays = pairs = 0;
+    phones = [];
+    revoked = [];
   });
   tearDown(Get.reset);
 
@@ -40,6 +45,9 @@ void main() {
         turnOff: () async => turnOffs++,
         onTurnedOff: () => turnedOff++,
         onPay: payable ? () => pays++ : null,
+        listPhones: () async => phones,
+        revokePhone: (uid) async => revoked.add(uid),
+        onPairPhone: () => pairs++,
       ));
 
   testWidgets('trial: title, until, days left, the banner and the Lifetime note', (tester) async {
@@ -97,6 +105,37 @@ void main() {
     controller();
     await pumpWidgetInApp(tester, const CloudSubscriptionPanel());
     expect(find.textContaining('offline'), findsWidgets);
+  });
+
+  testWidgets('Phones: none yet, Pair a phone opens the pairing screen', (tester) async {
+    status.subscription.value = sub();
+    final c = controller();
+    await tester.runAsync(c.loadPhones);
+    await pumpWidgetInApp(tester, const CloudSubscriptionPanel());
+    expect(find.textContaining('No phones paired yet'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('cloud.pairPhone')));
+    expect(pairs, 1);
+  });
+
+  testWidgets('Phones: the paired ones with Revoke after a confirm; revoked ones are not listed', (tester) async {
+    phones = [
+      PairedPhone(uid: 'p1', name: 'Pixel 7', active: true, pairedAt: DateTime(2026, 12, 6)),
+      const PairedPhone(uid: 'p0', name: 'Old phone', active: false),
+    ];
+    status.subscription.value = sub();
+    final c = controller();
+    await tester.runAsync(c.loadPhones);
+    await pumpWidgetInApp(tester, const CloudSubscriptionPanel());
+    expect(find.text('Pixel 7'), findsOneWidget);
+    expect(find.text('Old phone'), findsNothing);
+    await tester.tap(find.byKey(const Key('cloud.revoke.p1')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('stops seeing'), findsOneWidget);
+    phones = [const PairedPhone(uid: 'p1', name: 'Pixel 7', active: false)];
+    await tester.tap(find.byKey(const Key('cloud.revokeConfirm')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(revoked, ['p1']);
+    expect(find.text('Pixel 7'), findsNothing);
   });
 
   group('banner', () {

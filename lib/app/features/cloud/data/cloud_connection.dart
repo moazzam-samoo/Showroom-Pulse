@@ -7,6 +7,7 @@ import 'package:showroom_sync/showroom_sync.dart';
 import 'package:tahir_showroom/firebase_options.dart';
 
 import '../domain/payment_proof.dart';
+import '../domain/phone_pairing.dart';
 
 /// The cloud copy as this PC reaches it: Firestore over REST (the store
 /// proven in spike S3), called as the signed-in owner so the security
@@ -57,6 +58,114 @@ abstract final class CloudConnection {
 
   static PaymentProofStore paymentProofsWith(IdTokenSource token, {http.Client? client}) =>
       _RestPaymentProofs(token, client);
+
+  /// `pairings/<code>` and `workspaces/<ws>/members` (screen 4), over REST.
+  static PairingStore pairings([FirebaseAuth? auth]) => pairingsWith(_owner(auth));
+
+  static PairingStore pairingsWith(IdTokenSource token, {http.Client? client}) => _RestPairings(token, client);
+}
+
+class _RestPairings implements PairingStore {
+  _RestPairings(this.token, this.client);
+  final IdTokenSource token;
+  final http.Client? client;
+
+  static const _base = 'https://firestore.googleapis.com/v1';
+  static String get _docs => CloudConnection._docs;
+
+  Future<T> _call<T>(Future<T> Function(IdTokenClient c) f) async {
+    final c = IdTokenClient(client ?? http.Client(), token: token);
+    try {
+      return await f(c).timeout(const Duration(seconds: 30));
+    } finally {
+      c.close();
+    }
+  }
+
+  Future<http.Response> _commit(IdTokenClient c, List<Map<String, Object?>> writes) => c.post(
+        Uri.parse('$_base/$_docs:commit'),
+        headers: {'content-type': 'application/json'},
+        body: jsonEncode({'writes': writes}),
+      );
+
+  static Map<String, Object?> _set(String path, Map<String, Object?> fields,
+          {List<String> serverTime = const [], bool? exists, bool mask = false}) =>
+      {
+        'update': {'name': '$_docs/$path', 'fields': FirestoreCodec.encodeFields(fields)},
+        if (mask) 'updateMask': {'fieldPaths': fields.keys.toList()},
+        if (exists != null) 'currentDocument': {'exists': exists},
+        if (serverTime.isNotEmpty)
+          'updateTransforms': [
+            for (final f in serverTime) {'fieldPath': f, 'setToServerValue': 'REQUEST_TIME'}
+          ],
+      };
+
+  static void _ok(http.Response r, String what) {
+    if (r.statusCode != 200) throw FirestoreException(r.statusCode, r.body, what);
+  }
+
+  @override
+  Future<bool> create(String code, {required String workspace, required String showroom}) => _call((c) async {
+        final r = await _commit(c, [
+          _set('pairings/$code', {'ws': workspace, 'showroom': showroom, 'status': 'waiting'},
+              serverTime: ['createdAt'], exists: false),
+        ]);
+        // Taken: it exists (precondition), or the rules see it as another
+        // showroom's pairing.
+        if (r.statusCode == 400 || r.statusCode == 403 || r.statusCode == 409) return false;
+        _ok(r, 'create pairing');
+        return true;
+      });
+
+  @override
+  Future<PairingState?> read(String code) => _call((c) async {
+        final r = await c.get(Uri.parse('$_base/$_docs/pairings/$code'));
+        if (r.statusCode == 404) return null;
+        _ok(r, 'read pairing');
+        return PairingState.fromDoc(
+            FirestoreCodec.decodeFields((jsonDecode(r.body) as Map)['fields'] as Map<String, dynamic>?));
+      });
+
+  @override
+  Future<void> allow(String code, {required String workspace, required String phoneUid, required String phoneName}) =>
+      _call((c) async {
+        final r = await _commit(c, [
+          _set('workspaces/$workspace/members/$phoneUid',
+              {'name': phoneName, 'role': 'ownerPhone', 'status': 'active', 'code': code},
+              serverTime: ['pairedAt'], exists: false),
+          _set('pairings/$code', {'status': 'paired'}, mask: true),
+        ]);
+        _ok(r, 'allow phone');
+      });
+
+  @override
+  Future<void> deny(String code) => _call((c) async {
+        _ok(await _commit(c, [_set('pairings/$code', {'status': 'denied'}, mask: true)]), 'deny phone');
+      });
+
+  @override
+  Future<void> remove(String code) => _call((c) async {
+        final r = await c.delete(Uri.parse('$_base/$_docs/pairings/$code'));
+        if (r.statusCode != 404) _ok(r, 'remove pairing');
+      });
+
+  @override
+  Future<List<PairedPhone>> phones(String workspace) => _call((c) async {
+        final r = await c.get(Uri.parse('$_base/$_docs/workspaces/$workspace/members?pageSize=100'));
+        _ok(r, 'list phones');
+        final docs = ((jsonDecode(r.body) as Map)['documents'] as List?) ?? const [];
+        return [
+          for (final d in docs.cast<Map<String, dynamic>>())
+            PairedPhone.fromDoc((d['name'] as String).split('/').last,
+                FirestoreCodec.decodeFields(d['fields'] as Map<String, dynamic>?)),
+        ];
+      });
+
+  @override
+  Future<void> revoke(String workspace, String phoneUid) => _call((c) async {
+        _ok(await _commit(c, [_set('workspaces/$workspace/members/$phoneUid', {'status': 'revoked'}, mask: true)]),
+            'revoke phone');
+      });
 }
 
 class _RestPaymentProofs implements PaymentProofStore {

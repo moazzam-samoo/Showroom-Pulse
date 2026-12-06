@@ -1,103 +1,161 @@
-rules_version = '2';
-// Showroom Pulse: Firestore security rules (the one copy; the owner pastes
-// this whole file in Firebase Console → Firestore → Rules → Publish).
-// Plan: docs/plans/multi-branch-sync-mobile.md §4.6 and spike-s3-sync.md.
-// The developer tools (License Manager, nightly cleanup) use the service
-// account, which these rules do not limit.
-service cloud.firestore {
-  match /databases/{database}/documents {
+  rules_version = '2';
+  // Showroom Pulse: Firestore security rules (the one copy; the owner pastes
+  // this whole file in Firebase Console → Firestore → Rules → Publish).
+  // Plan: docs/plans/multi-branch-sync-mobile.md §4.6 and spike-s3-sync.md.
+  // The developer tools (License Manager, nightly cleanup) use the service
+  // account, which these rules do not limit.
+  service cloud.firestore {
+    match /databases/{database}/documents {
 
-    // ---- Licenses (unchanged) ----
-    match /allowed_devices/{deviceId} { allow read: if true; allow write: if false; }
-    match /licenses/{deviceId}        { allow read: if true; allow write: if false; }
+      // ---- Licenses (unchanged) ----
+      match /allowed_devices/{deviceId} { allow read: if true; allow write: if false; }
+      match /licenses/{deviceId}        { allow read: if true; allow write: if false; }
 
-    // ---- Who is asking ----
-    function signedIn()       { return request.auth != null; }
-    function verified()       { return signedIn() && request.auth.token.email_verified == true; }
-    function inWs(wid)        { return signedIn() && request.auth.token.ws == wid; }
-    function authority(wid)   { return inWs(wid) && request.auth.token.role == 'authority'; }
-    function authorityOf(wid, branch) { return authority(wid) && request.auth.token.branch == branch; }
-    // Trial running or paid: subscriptions/<ws>.syncUntil (written by the License Manager).
-    function canSync(wid) {
-      return get(/databases/$(database)/documents/subscriptions/$(wid)).data.syncUntil > request.time;
-    }
+      // ---- Who is asking ----
+      function signedIn()       { return request.auth != null; }
+      function verified()       { return signedIn() && request.auth.token.email_verified == true; }
+      function inWs(wid)        { return signedIn() && request.auth.token.ws == wid; }
+      function authority(wid)   { return inWs(wid) && request.auth.token.role == 'authority'; }
+      function authorityOf(wid, branch) { return authority(wid) && request.auth.token.branch == branch; }
+      // A phone the owner allowed (screen 4): read only, until revoked.
+      function phoneOf(wid) {
+        return signedIn()
+          && exists(/databases/$(database)/documents/workspaces/$(wid)/members/$(request.auth.uid))
+          && get(/databases/$(database)/documents/workspaces/$(wid)/members/$(request.auth.uid)).data.status == 'active';
+      }
+      function canRead(wid)     { return inWs(wid) || phoneOf(wid); }
+      // Trial running or paid: subscriptions/<ws>.syncUntil (written by the License Manager).
+      function canSync(wid) {
+        return get(/databases/$(database)/documents/subscriptions/$(wid)).data.syncUntil > request.time;
+      }
 
-    // ---- Plans and trial (plan §4.6) ----
-    // Prices are public: the Upgrade card shows them before Go Online.
-    match /plans/{id}          { allow read: if true; allow write: if false; }
-    match /billing/{id}        { allow read: if true; allow write: if false; }
-    match /billing_log/{id}    { allow read, write: if false; }
-    match /trials/{id}         { allow read, write: if false; }
-    match /subscriptions/{wid} { allow read: if inWs(wid); allow write: if false; }
+      // ---- Plans and trial (plan §4.6) ----
+      // Prices are public: the Upgrade card shows them before Go Online.
+      match /plans/{id}          { allow read: if true; allow write: if false; }
+      match /billing/{id}        { allow read: if true; allow write: if false; }
+      match /billing_log/{id}    { allow read, write: if false; }
+      match /trials/{id}         { allow read, write: if false; }
+      match /subscriptions/{wid} { allow read: if canRead(wid); allow write: if false; }
 
-    // The Windows app asks for the free trial; the developer approves it.
-    match /trial_requests/{uid} {
-      function asked() {
-        return request.resource.data.keys().hasOnly(
-                 ['showroom', 'owner', 'phone', 'email', 'pcId', 'branchId', 'status', 'createdAt'])
-          && request.resource.data.status == 'pending'
-          && request.resource.data.email == request.auth.token.email
+      // The Windows app asks for the free trial; the developer approves it.
+      match /trial_requests/{uid} {
+        function asked() {
+          return request.resource.data.keys().hasOnly(
+                  ['showroom', 'owner', 'phone', 'email', 'pcId', 'branchId', 'status', 'createdAt'])
+            && request.resource.data.status == 'pending'
+            && request.resource.data.email == request.auth.token.email
+            && request.resource.data.createdAt == request.time;
+        }
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if verified() && request.auth.uid == uid && asked();
+        // asking again after a rejection
+        allow update: if verified() && request.auth.uid == uid
+          && resource.data.status == 'rejected' && asked();
+        allow delete: if false;
+      }
+
+      // Payment proof: transaction id (required) and an optional small picture.
+      match /payment_proofs/{wid} {
+        allow read: if inWs(wid);
+        allow create, update: if inWs(wid)
+          && (resource == null || resource.data.status in ['rejected', 'paid'])
+          && request.resource.data.status == 'sent'
+          && request.resource.data.tid is string && request.resource.data.tid.size() > 0
+          && request.resource.size() < 400000;
+        allow delete: if false;
+      }
+
+      // ---- Pair a phone (screen 4) ----
+      // The owner's PC shows a one-time 6-digit code (also as a QR) for 10
+      // minutes; a signed-in phone (anonymous) asks on it; only the owner's
+      // Allow on the PC makes it a member. A guessed code gets nothing.
+      match /pairings/{code} {
+        allow read: if resource == null
+          || authority(resource.data.ws)
+          || (signedIn() && resource.data.get('phoneUid', '') == request.auth.uid);
+        allow create: if code.matches('^[0-9]{6}$')
+          && authority(request.resource.data.ws)
+          && request.resource.data.keys().hasOnly(['ws', 'showroom', 'status', 'createdAt'])
+          && request.resource.data.status == 'waiting'
           && request.resource.data.createdAt == request.time;
-      }
-      allow read: if signedIn() && request.auth.uid == uid;
-      allow create: if verified() && request.auth.uid == uid && asked();
-      // asking again after a rejection
-      allow update: if verified() && request.auth.uid == uid
-        && resource.data.status == 'rejected' && asked();
-      allow delete: if false;
-    }
-
-    // Payment proof: transaction id (required) and an optional small picture.
-    match /payment_proofs/{wid} {
-      allow read: if inWs(wid);
-      allow create, update: if inWs(wid)
-        && (resource == null || resource.data.status in ['rejected', 'paid'])
-        && request.resource.data.status == 'sent'
-        && request.resource.data.tid is string && request.resource.data.tid.size() > 0
-        && request.resource.size() < 400000;
-      allow delete: if false;
-    }
-
-    // ---- Sync (spike S3) ----
-    match /workspaces/{wid} {
-      allow read: if inWs(wid);
-      // changeSeq only, only upward, only by a branch PC while sync is allowed
-      allow create: if authority(wid) && canSync(wid)
-        && request.resource.data.keys().hasOnly(['changeSeq']);
-      allow update: if authority(wid) && canSync(wid)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['changeSeq'])
-        && request.resource.data.changeSeq > resource.data.changeSeq;
-      allow delete: if false;
-
-      match /commands/{uid} {
-        allow read: if inWs(wid);
-        // any device of the workspace, as itself, new and pending only
-        allow create: if inWs(wid) && canSync(wid)
-          && request.resource.data.deviceId == request.auth.token.device
-          && request.resource.data.status == 'pending'
-          && request.resource.data.createdAt == request.time
-          && request.resource.data.keys().hasOnly(['type', 'schemaVersion', 'branchId', 'deviceId',
-                                                   'payload', 'clientTime', 'status', 'createdAt']);
-        // only that branch's PC decides, once
-        allow update: if authorityOf(wid, resource.data.branchId) && canSync(wid)
-          && resource.data.status == 'pending'
-          && request.resource.data.status in ['applied', 'rejected']
+        // the phone asks, once, while the code is fresh
+        allow update: if signedIn()
+          && resource.data.status == 'waiting'
+          && request.time < resource.data.createdAt + duration.value(10, 'm')
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['status', 'appliedSeq', 'appliedAt', 'reason']);
-        allow delete: if false;
+              .hasOnly(['status', 'phoneUid', 'phoneName', 'requestedAt'])
+          && request.resource.data.status == 'requested'
+          && request.resource.data.phoneUid == request.auth.uid
+          && request.resource.data.requestedAt == request.time
+          && request.resource.data.phoneName is string
+          && request.resource.data.phoneName.size() > 0 && request.resource.data.phoneName.size() <= 60;
+        // the owner's PC decides
+        allow update: if authority(resource.data.ws)
+          && resource.data.status == 'requested'
+          && request.resource.data.status in ['paired', 'denied']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+        allow delete: if authority(resource.data.ws);
       }
 
-      match /records/{rid} {
-        allow read: if inWs(wid);
-        // a branch PC publishes its own branch's records; deletes are tombstones
-        allow create: if authorityOf(wid, request.resource.data.branchId) && canSync(wid);
-        allow update: if authorityOf(wid, resource.data.branchId) && canSync(wid)
-          && request.resource.data.branchId == resource.data.branchId;
+      // ---- Sync (spike S3) ----
+      match /workspaces/{wid} {
+        allow read: if canRead(wid);
+        // changeSeq only, only upward, only by a branch PC while sync is allowed
+        allow create: if authority(wid) && canSync(wid)
+          && request.resource.data.keys().hasOnly(['changeSeq']);
+        allow update: if authority(wid) && canSync(wid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['changeSeq'])
+          && request.resource.data.changeSeq > resource.data.changeSeq;
         allow delete: if false;
+
+        match /commands/{uid} {
+          allow read: if inWs(wid);
+          // any device of the workspace, as itself, new and pending only
+          allow create: if inWs(wid) && canSync(wid)
+            && request.resource.data.deviceId == request.auth.token.device
+            && request.resource.data.status == 'pending'
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.keys().hasOnly(['type', 'schemaVersion', 'branchId', 'deviceId',
+                                                    'payload', 'clientTime', 'status', 'createdAt']);
+          // only that branch's PC decides, once
+          allow update: if authorityOf(wid, resource.data.branchId) && canSync(wid)
+            && resource.data.status == 'pending'
+            && request.resource.data.status in ['applied', 'rejected']
+            && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['status', 'appliedSeq', 'appliedAt', 'reason']);
+          allow delete: if false;
+        }
+
+        // Phones the owner allowed. Added only for the phone that asked on
+        // this showroom's code; the owner revokes it.
+        match /members/{uid} {
+          allow read: if inWs(wid) || (signedIn() && request.auth.uid == uid);
+          allow create: if authority(wid)
+            && request.resource.data.keys().hasOnly(['name', 'role', 'status', 'code', 'pairedAt'])
+            && request.resource.data.role == 'ownerPhone'
+            && request.resource.data.status == 'active'
+            && request.resource.data.pairedAt == request.time
+            && get(/databases/$(database)/documents/pairings/$(request.resource.data.code)).data.ws == wid
+            && get(/databases/$(database)/documents/pairings/$(request.resource.data.code)).data.status == 'requested'
+            && get(/databases/$(database)/documents/pairings/$(request.resource.data.code)).data.phoneUid == uid;
+          allow update: if authority(wid)
+            && resource.data.status == 'active'
+            && request.resource.data.status == 'revoked'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+          allow delete: if false;
+        }
+
+        match /records/{rid} {
+          allow read: if canRead(wid);
+          // a branch PC publishes its own branch's records; deletes are tombstones
+          allow create: if authorityOf(wid, request.resource.data.branchId) && canSync(wid);
+          allow update: if authorityOf(wid, resource.data.branchId) && canSync(wid)
+            && request.resource.data.branchId == resource.data.branchId;
+          allow delete: if false;
+        }
       }
+
+      // Everything else is closed.
+      match /{document=**} { allow read, write: if false; }
     }
-
-    // Everything else is closed.
-    match /{document=**} { allow read, write: if false; }
   }
-}

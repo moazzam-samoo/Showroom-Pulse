@@ -38,6 +38,9 @@ import 'package:tahir_showroom/app/features/cloud/domain/payment_proof.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/controllers/pay_controller.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/views/pay_view.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/widgets/release_restore_dialog.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/phone_pairing.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/controllers/pair_phone_controller.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/views/pair_phone_view.dart';
 import 'package:image/image.dart' as img;
 import 'dart:math';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
@@ -84,6 +87,11 @@ import 'package:tahir_showroom/firebase_options.dart';
 ///
 /// PHASE=change: publish on each change: a price edit and a new bike reach
 /// the online copy by themselves a few seconds later (no sync tapped).
+///
+/// PHASE=pair: screen 4 with a simulated phone (an anonymous login over
+/// REST): nothing readable before pairing, a stranger denied, the owner's
+/// phone allowed (reads the records, cannot write), the plan's phone limit,
+/// Revoke, and what the rules refuse. Needs Anonymous sign-in turned on.
 ///
 /// Uses in-memory settings and a database in a temp folder, so the real
 /// app's settings and data on this PC are never touched. No email is sent
@@ -958,6 +966,217 @@ void main() {
     // ignore: avoid_print
     print('SIM_DONE');
   }, timeout: const Timeout(Duration(minutes: 30)), skip: phase != 'change');
+  testWidgets('Pair a phone: deny, allow, limit, revoke (screen 4)', (tester) async {
+    expect(email, startsWith('sim-'), reason: 'pass --dart-define=EMAIL=sim-…@example.com');
+    final auth = _NoMailAuth(FirebaseCloudAuth());
+    if (auth.currentUser != null) await auth.signOut();
+
+    // 1. Online with 2 bikes.
+    final user = await auth.signUp(email, password);
+    // ignore: avoid_print
+    print('SIM_UID=${user.uid}');
+    final pcId = 'SIM-PC-${email.substring(4, email.indexOf('@')).toUpperCase()}';
+    const branch = 'sim-branch';
+    final account = CloudAccount(auth, FirestoreTrialRequests(), pcId: pcId, branchId: branch);
+    await waitFor('verify', () async => (await auth.reload())?.emailVerified ?? false);
+    await account.requestTrial(
+        details: const OwnerDetails(showroom: 'Sim Motors', owner: 'Sim Owner', phone: '0300-0000000', email: email));
+    await waitFor('approve', () async => (await account.status()).step == GoOnlineStep.upload);
+    final ws = (await CloudAccount.savedWorkspace())!;
+    SyncKeys.branchId = branch;
+    final dir = await Directory.systemTemp.createTemp('go_online_pair_');
+    Get.put<FileService>(await FileService().initWithRoot(dir.path));
+    final isar = (Get.put<IsarService>(await IsarService().init())).isar;
+    await isar.writeTxn(() async {
+      for (var i = 0; i < 2; i++) {
+        await isar.bikes.put(Bike()
+          ..engineNumber = 'PAIR-E$i'
+          ..chassisNumber = 'PAIR-C$i'
+          ..model = 'Honda'
+          ..brand = 'CD70'
+          ..color = 'Red'
+          ..modelYear = 2025
+          ..purchasePrice = 150000
+          ..cashSalePrice = 180000
+          ..status = BikeStatusEnum.available);
+      }
+    });
+    await account.markUploadApproved();
+    expect((await Publisher(isar, CloudConnection.store(), workspace: ws).run()).status, PublishStatus.synced);
+
+    // 2. Two phones (anonymous logins); nothing is readable before pairing.
+    final owners = await _SimPhone.signUp('Sim Phone');
+    final stranger = await _SimPhone.signUp('Unknown phone');
+    // ignore: avoid_print
+    print('SIM_PHONES ${owners.uid} ${stranger.uid}');
+    expect(await owners.readRecords(ws), 403);
+
+    final pairings = CloudConnection.pairings();
+    PairPhoneController make() => PairPhoneController(
+          store: pairings,
+          workspace: () async => ws,
+          showroom: () => 'Sim Motors',
+          phoneLimit: () async => 1,
+          pollEvery: const Duration(seconds: 2),
+        );
+    var c = Get.put(make());
+    await c.start();
+    expect(c.stage.value, PairStage.waiting);
+    await tester.pumpWidget(GetMaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lightTheme,
+      home: const Scaffold(body: SingleChildScrollView(padding: EdgeInsets.all(24), child: PairPhonePanel())),
+    ));
+    await tester.pump();
+    Future<void> until(bool Function() done) async {
+      final end = DateTime.now().add(const Duration(seconds: 60));
+      while (!done() && DateTime.now().isBefore(end)) {
+        await tester.pump(const Duration(milliseconds: 300));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+      await tester.pump();
+    }
+
+    // 3. A stranger asks first: the owner denies; it still reads nothing.
+    final code1 = c.code.value;
+    expect(await stranger.ask('000000'), isNot(200), reason: 'no such code');
+    expect(await stranger.ask(code1), 200);
+    expect(await owners.ask(code1), 403, reason: 'one phone per code');
+    await until(() => c.stage.value == PairStage.requested);
+    expect(find.textContaining('Unknown phone'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('pair.deny')));
+    await until(() => c.stage.value == PairStage.denied);
+    expect(await stranger.readRecords(ws), 403);
+
+    // 4. New code; the owner's phone asks (as the QR would give it); Allow.
+    await tester.tap(find.byKey(const Key('pair.newCode')));
+    await until(() => c.stage.value == PairStage.waiting && c.code.value != code1);
+    final scanned = PairingCode.fromQr(c.qrText)!;
+    expect(await owners.ask(scanned), 200);
+    await until(() => c.stage.value == PairStage.requested);
+    await tester.tap(find.byKey(const Key('pair.allow')));
+    await until(() => c.stage.value == PairStage.paired);
+    expect(find.byKey(const Key('pair.paired')), findsOneWidget);
+    final (status, pairedWs) = await owners.pairing(scanned);
+    final records = await owners.readRecords(ws);
+    final write = await owners.writeRecord(ws);
+    final selfAdd = await stranger.addMember(ws, scanned);
+    // ignore: avoid_print
+    print('SIM_PAIRED $status $pairedWs, phone reads $records, writes $write, stranger self-add $selfAdd');
+    expect((status, pairedWs, records, write, selfAdd), ('paired', ws, 200, 403, 403));
+    expect(owners.lastRecordCount, 2);
+    final phones = await pairings.phones(ws);
+    expect(phones.where((p) => p.active).map((p) => p.name), ['Sim Phone']);
+
+    // 5. The trial allows one phone: no new code.
+    await c.close();
+    Get.delete<PairPhoneController>();
+    c = Get.put(make());
+    await c.start();
+    expect(c.stage.value, PairStage.full);
+
+    // 6. Revoke: the phone reads nothing any more.
+    await pairings.revoke(ws, owners.uid);
+    final afterRevoke = await owners.readRecords(ws);
+    // ignore: avoid_print
+    print('SIM_REVOKED phone reads $afterRevoke');
+    expect(afterRevoke, 403);
+
+    await c.close();
+    final left = [for (final code in [code1, scanned]) await pairings.read(code)];
+    // ignore: avoid_print
+    print('SIM_CODES left ${left.map((p) => p?.status.name)}');
+    await isar.close(deleteFromDisk: true);
+    await auth.signOut();
+    // ignore: avoid_print
+    print('SIM_DONE');
+  }, timeout: const Timeout(Duration(minutes: 30)), skip: phase != 'pair');
+}
+
+/// A phone, simulated: an anonymous Firebase login and plain REST calls,
+/// as the phone app will make them.
+class _SimPhone {
+  _SimPhone._(this.uid, this.idToken, this.name);
+  final String uid;
+  final String idToken;
+  final String name;
+  int lastRecordCount = 0;
+
+  static String get _project => DefaultFirebaseOptions.windows.projectId;
+  static String get _docs => 'projects/$_project/databases/(default)/documents';
+  static const _base = 'https://firestore.googleapis.com/v1';
+
+  static Future<_SimPhone> signUp(String name) async {
+    final r = await http.post(
+      Uri.parse('https://identitytoolkit.googleapis.com/v1/accounts:signUp'
+          '?key=${DefaultFirebaseOptions.windows.apiKey}'),
+      headers: {'content-type': 'application/json'},
+      body: jsonEncode({'returnSecureToken': true}),
+    );
+    if (r.statusCode != 200) {
+      throw StateError('Anonymous sign-in failed (${r.statusCode}): turn on Anonymous in Firebase Authentication');
+    }
+    final j = jsonDecode(r.body) as Map<String, dynamic>;
+    return _SimPhone._(j['localId'] as String, j['idToken'] as String, name);
+  }
+
+  Map<String, String> get _h => {'authorization': 'Bearer $idToken', 'content-type': 'application/json'};
+
+  Future<int> _commit(List<Map<String, Object?>> writes) async =>
+      (await http.post(Uri.parse('$_base/$_docs:commit'), headers: _h, body: jsonEncode({'writes': writes})))
+          .statusCode;
+
+  /// Enter Pairing Code: asks on [code].
+  Future<int> ask(String code) => _commit([
+        {
+          'update': {
+            'name': '$_docs/pairings/$code',
+            'fields': FirestoreCodec.encodeFields({'status': 'requested', 'phoneUid': uid, 'phoneName': name}),
+          },
+          'updateMask': {
+            'fieldPaths': ['status', 'phoneUid', 'phoneName']
+          },
+          'currentDocument': {'exists': true},
+          'updateTransforms': [
+            {'fieldPath': 'requestedAt', 'setToServerValue': 'REQUEST_TIME'}
+          ],
+        }
+      ]);
+
+  Future<(String, String)> pairing(String code) async {
+    final r = await http.get(Uri.parse('$_base/$_docs/pairings/$code'), headers: _h);
+    if (r.statusCode != 200) return ('http ${r.statusCode}', '');
+    final f = FirestoreCodec.decodeFields((jsonDecode(r.body) as Map)['fields'] as Map<String, dynamic>?);
+    return ('${f['status']}', '${f['ws']}');
+  }
+
+  Future<int> readRecords(String ws) async {
+    final r = await http.get(Uri.parse('$_base/$_docs/workspaces/$ws/records?pageSize=50'), headers: _h);
+    if (r.statusCode == 200) lastRecordCount = (((jsonDecode(r.body) as Map)['documents'] as List?) ?? []).length;
+    return r.statusCode;
+  }
+
+  Future<int> writeRecord(String ws) => _commit([
+        {
+          'update': {
+            'name': '$_docs/workspaces/$ws/records/bike_phone',
+            'fields': FirestoreCodec.encodeFields({'branchId': 'sim-branch', 'seq': 999, 'deleted': false}),
+          }
+        }
+      ]);
+
+  Future<int> addMember(String ws, String code) => _commit([
+        {
+          'update': {
+            'name': '$_docs/workspaces/$ws/members/$uid',
+            'fields': FirestoreCodec.encodeFields(
+                {'name': name, 'role': 'ownerPhone', 'status': 'active', 'code': code}),
+          },
+          'updateTransforms': [
+            {'fieldPath': 'pairedAt', 'setToServerValue': 'REQUEST_TIME'}
+          ],
+        }
+      ]);
 }
 
 Map<String, Object?> _request(String email, {String status = 'pending'}) => {

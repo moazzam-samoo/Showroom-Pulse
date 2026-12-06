@@ -78,6 +78,7 @@ dependencies:
   # Go Online: the owner's cloud login (spike S3, Q7)
   firebase_auth: ^5.7.0
   http: ^1.2.0
+  qr_flutter: ^4.1.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

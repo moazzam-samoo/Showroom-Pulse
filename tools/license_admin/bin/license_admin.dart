@@ -173,6 +173,7 @@ Future<void> _cleanup(ArgResults a) async {
     final subs = SubscriptionRepository(fs.store, PlanRepository(fs.store));
     // A payment waiting for the check keeps its copy; old receipt pictures go.
     await PaymentProofRepository(fs.store, subs).beforeCleanup();
+    await subs.removeOldPairings();
     final done = await subs.cleanup();
     stdout.writeln(SubscriptionRepository.report(done, names: a['names'] as bool));
   } finally {

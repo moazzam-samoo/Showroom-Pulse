@@ -18,6 +18,8 @@ import '../controllers/cloud_subscription_controller.dart';
 import '../controllers/upgrade_cloud_controller.dart';
 import '../widgets/cloud_subscription_panel.dart';
 import '../widgets/upgrade_cloud_card.dart';
+import '../../domain/phone_pairing.dart';
+import 'pair_phone_view.dart';
 import 'pay_view.dart';
 
 /// Settings → Cloud: screen 1 (Upgrade to Cloud) until the showroom is
@@ -64,6 +66,15 @@ class CloudSettingsView extends StatelessWidget {
       },
       onTurnedOff: upgrade.load,
       onPay: PayView.open,
+      listPhones: () async {
+        final ws = await CloudSyncService.connectedWorkspace();
+        return ws == null ? const <PairedPhone>[] : await CloudConnection.pairings().phones(ws);
+      },
+      revokePhone: (uid) async {
+        final ws = await CloudSyncService.connectedWorkspace();
+        if (ws != null) await CloudConnection.pairings().revoke(ws, uid);
+      },
+      onPairPhone: PairPhoneView.open,
     ));
   }
 
@@ -72,6 +83,7 @@ class CloudSettingsView extends StatelessWidget {
     final upgrade = _upgrade();
     final status = _status()..refresh();
     _subscription(status, upgrade);
+    Get.find<CloudSubscriptionController>().loadPhones();
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Obx(() =>

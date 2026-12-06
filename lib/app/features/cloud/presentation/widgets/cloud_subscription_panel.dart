@@ -7,6 +7,7 @@ import 'package:tahir_showroom/app/core/constants/app_typography.dart';
 import 'package:tahir_showroom/app/core/widgets/app_button.dart';
 
 import '../../domain/cloud_subscription.dart';
+import '../../domain/phone_pairing.dart';
 import '../controllers/cloud_subscription_controller.dart';
 import 'cloud_banner.dart';
 import 'sync_indicator.dart';
@@ -85,7 +86,38 @@ class CloudSubscriptionPanel extends StatelessWidget {
             ],
             section('Sync', const [SyncIndicator(expanded: true)]),
             section('Phones', [
-              Text('No phones paired yet. Pairing comes with the phone app.', style: AppTypography.body()),
+              if (c.phones.isEmpty)
+                Text('No phones paired yet.', style: AppTypography.body())
+              else
+                for (final p in c.phones)
+                  Row(key: Key('cloud.phone.${p.uid}'), children: [
+                    const Icon(Icons.smartphone, size: 20),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(p.name, style: AppTypography.bodyBold()),
+                        if (p.pairedAt != null)
+                          Text('Paired ${DateFormat('d MMM yyyy').format(p.pairedAt!.toLocal())}',
+                              style: AppTypography.caption(color: muted)),
+                      ]),
+                    ),
+                    TextButton(
+                      key: Key('cloud.revoke.${p.uid}'),
+                      onPressed: c.busy.value ? null : () => _confirmRevoke(context, c, p),
+                      child: const Text('Revoke'),
+                    ),
+                  ]),
+              if (c.onPairPhone != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: AppButton(
+                    key: const Key('cloud.pairPhone'),
+                    text: 'Pair a phone',
+                    icon: Icons.qr_code_2,
+                    variant: AppButtonVariant.secondary,
+                    onPressed: c.onPairPhone,
+                  ),
+                ),
             ]),
             section('Your data', [
               Wrap(spacing: AppSpacing.md, runSpacing: AppSpacing.sm, children: [
@@ -120,6 +152,25 @@ class CloudSubscriptionPanel extends StatelessWidget {
         ),
       );
     });
+  }
+
+  static Future<void> _confirmRevoke(BuildContext context, CloudSubscriptionController c, PairedPhone p) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Revoke ${p.name}?'),
+        content: const Text('The phone stops seeing this showroom at once. You can pair it again later.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          FilledButton(
+            key: const Key('cloud.revokeConfirm'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Revoke'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await c.revoke(p.uid);
   }
 
   static Future<void> _confirmTurnOff(BuildContext context, CloudSubscriptionController c) async {

@@ -195,6 +195,22 @@ void main() {
       expect(store.docs['workspaces/${unpaid.id}'], isNull);
     });
 
+    test('paired phones are deleted with the workspace and counted', () async {
+      final due = await trial(name: 'Due', pc: 'P1', email: 'd@x.pk', on: DateTime.utc(2026, 11, 1));
+      store.docs['workspaces/${due.id}'] = {'changeSeq': 1};
+      store.docs['workspaces/${due.id}/members/phone-1'] = {'name': 'Pixel 7', 'status': 'active'};
+      expect(await repo.cloudDocCount(due.id), 2);
+      await repo.cleanup();
+      expect(store.docs.keys.where((k) => k.startsWith('workspaces/${due.id}')), isEmpty);
+    });
+
+    test('pairing codes older than a day are removed (a PC closed without cleaning up)', () async {
+      store.docs['pairings/111111'] = {'ws': 'ws-a', 'status': 'waiting', 'createdAt': DateTime.utc(2026, 12, 3)};
+      store.docs['pairings/222222'] = {'ws': 'ws-b', 'status': 'waiting', 'createdAt': today.subtract(const Duration(hours: 2))};
+      expect(await repo.removeOldPairings(), 1);
+      expect(store.docs.keys.where((k) => k.startsWith('pairings/')), ['pairings/222222']);
+    });
+
     test('a workspace with no data is still marked deleted', () async {
       await trial(on: DateTime.utc(2026, 11, 1));
       expect((await repo.cleanup()).single.documents, 0);

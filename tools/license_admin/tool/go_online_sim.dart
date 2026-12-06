@@ -11,6 +11,7 @@
 //   dart run tool/go_online_sim.dart paid    <uid>   the License Manager's Mark paid (first active plan)
 //   dart run tool/go_online_sim.dart proofreject <uid>  the License Manager rejects the payment proof (with a reason)
 //   dart run tool/go_online_sim.dart proofaccept <uid>  the License Manager accepts it (Mark paid for the plan sent)
+//   dart run tool/go_online_sim.dart deletephone <uid>  removes a simulated phone (anonymous login only)
 //   dart run tool/go_online_sim.dart show    <uid>   what Firebase holds for this login
 //   dart run tool/go_online_sim.dart cleanup <uid>   deletes it all and checks nothing is left
 import 'dart:io';
@@ -26,7 +27,7 @@ final _simEmail = RegExp(r'^sim-[a-z0-9]+@example\.com$');
 
 Future<void> main(List<String> args) async {
   if (args.length != 2) {
-    stderr.writeln('usage: go_online_sim.dart <verify|ask|approve|reject|expire|paid|proofreject|proofaccept|show|cleanup> <uid>');
+    stderr.writeln('usage: go_online_sim.dart <verify|ask|approve|reject|expire|paid|proofreject|proofaccept|deletephone|show|cleanup> <uid>');
     exit(64);
   }
   final (cmd, uid) = (args[0], args[1]);
@@ -37,6 +38,17 @@ Future<void> main(List<String> args) async {
   final subs = SubscriptionRepository(store, PlanRepository(store), auth: auth);
   final requests = TrialRequestRepository(store, subs, auth);
   try {
+    if (cmd == 'deletephone') {
+      // A simulated phone: only an anonymous login (no email) is deleted.
+      final phone = await auth.user(uid);
+      if (phone == null) return print('no login $uid');
+      if (phone.email.isNotEmpty) {
+        stderr.writeln('Refused: $uid has an email, it is not a simulated phone.');
+        exit(65);
+      }
+      await auth.deleteUser(uid);
+      return print('deleted phone login $uid');
+    }
     final user = await auth.user(uid);
     final email = user?.email ?? (await store.get('trial_requests/$uid'))?['email'] as String? ?? '';
     if (!_simEmail.hasMatch(email)) {
@@ -110,6 +122,14 @@ Future<void> main(List<String> args) async {
       case 'cleanup':
         final ws = (await store.get('trial_requests/$uid'))?['workspace'] as String?;
         if (ws != null) {
+          // Phones the sim paired: anonymous logins only (never one with an email).
+          for (final m in await store.list('workspaces/$ws/members')) {
+            final phone = await auth.user(m.id);
+            if (phone != null && phone.email.isEmpty) await auth.deleteUser(m.id);
+          }
+          for (final p in await store.list('pairings')) {
+            if (p.data['ws'] == ws) await store.delete('pairings/${p.id}');
+          }
           if (await store.get('subscriptions/$ws') != null) await subs.removeEntry(ws);
           await store.delete('payment_proofs/$ws');
           for (final d in await store.list('billing_log')) {
@@ -124,6 +144,7 @@ Future<void> main(List<String> args) async {
           if (ws != null && await store.get('subscriptions/$ws') != null) 'subscription',
           if (ws != null && await subs.cloudDocCount(ws) > 0) 'workspace data',
           if (ws != null && await store.get('payment_proofs/$ws') != null) 'payment proof',
+          if (ws != null && (await store.list('pairings')).any((p) => p.data['ws'] == ws)) 'pairing code',
         ];
         print(left.isEmpty ? 'cleaned: nothing left for $email' : 'LEFT: $left');
         if (left.isNotEmpty) exit(1);

@@ -11,6 +11,7 @@ import '../../domain/cloud_account.dart';
 import '../../domain/cloud_totals.dart';
 import '../../domain/cloud_upload.dart';
 import '../controllers/go_online_controller.dart';
+import 'pair_phone_view.dart';
 
 /// Screen 2, the Go Online wizard (plan §4.6, W2), as a page.
 class GoOnlineView extends StatelessWidget {
@@ -544,13 +545,13 @@ class _ConnectedStep extends StatelessWidget {
           Expanded(child: _title('Your showroom is online')),
         ]),
         _para('Your data is copied online and keeps working offline on this PC. '
-            'Pairing your phone comes with the phone app.'),
+            'Pair your phone to see the showroom on it.'),
         Wrap(spacing: AppSpacing.md, runSpacing: AppSpacing.sm, children: [
           const AppButton(
             key: Key('goOnline.pairPhone'),
             text: 'Pair a phone',
             icon: Icons.qr_code_2,
-            onPressed: null,
+            onPressed: PairPhoneView.open,
           ),
           AppButton(
             key: const Key('goOnline.done'),

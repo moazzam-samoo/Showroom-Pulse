@@ -354,7 +354,23 @@ class SubscriptionRepository {
   Future<int> cloudDocCount(String id) async =>
       (await _store.list('workspaces/$id/records')).length +
       (await _store.list('workspaces/$id/commands')).length +
+      (await _store.list('workspaces/$id/members')).length +
       (await _store.get('workspaces/$id') == null ? 0 : 1);
+
+  /// Removes pairing codes (screen 4) made more than a day ago: the PC
+  /// removes its own, this catches the ones left by a PC that was closed.
+  Future<int> removeOldPairings() async {
+    final before = _clock().toUtc().subtract(const Duration(days: 1));
+    var n = 0;
+    for (final d in await _store.list('pairings')) {
+      final at = d.data['createdAt'];
+      if (at is! DateTime || at.isBefore(before)) {
+        await _store.delete('pairings/${d.id}');
+        n++;
+      }
+    }
+    return n;
+  }
 
   /// Manual testing only: writes [records] sample records and one command
   /// into an online showroom's workspace, so a delete can be seen.
@@ -412,7 +428,7 @@ class SubscriptionRepository {
     if (!_workspaceId.hasMatch(s.id)) throw StateError('Refusing to delete an odd workspace id: ${s.id}');
     final ws = 'workspaces/${s.id}';
     var count = 0;
-    for (final sub in ['records', 'commands']) {
+    for (final sub in ['records', 'commands', 'members']) {
       for (final d in await _store.list('$ws/$sub')) {
         await _store.delete('$ws/$sub/${d.id}');
         count++;
@@ -422,7 +438,9 @@ class SubscriptionRepository {
       await _store.delete(ws);
       count++;
     }
-    final left = (await _store.list('$ws/records')).length + (await _store.list('$ws/commands')).length;
+    final left = (await _store.list('$ws/records')).length +
+        (await _store.list('$ws/commands')).length +
+        (await _store.list('$ws/members')).length;
     if (left != 0 || await _store.get(ws) != null) {
       throw StateError('The delete of ${s.showroom} left $left documents. Run it again.');
     }

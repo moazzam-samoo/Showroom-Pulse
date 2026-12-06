@@ -3,13 +3,14 @@
 # integration test (owner side) and go_online_sim.dart (developer side) in
 # step, then always cleans up the dummy owner.
 #
-#   bash tools/license_admin/tool/go_online_sim.sh [closed|open|wizard|upgrade|subscription|payment|restore|change]
+#   bash tools/license_admin/tool/go_online_sim.sh [closed|open|wizard|upgrade|subscription|payment|restore|change|pair]
 #
 # closed: the new security rules are not published yet.
 # open:   the rules of plan §4.6 are published (full flow with upload).
 # wizard: screen 2 (the Go Online wizard) driven by taps, with the rules published.
 # upgrade: screen 1 (Upgrade card, plans read before sign-in) and the sync indicator.
 # subscription: screen 5 (Cloud & Subscription), the banner, trial end and payment, Turn off.
+# pair: screen 4 (Pair a phone) with a simulated phone: Deny, Allow, phone limit, Revoke, what the rules refuse.
 # change: publish on each change (an edit reaches the cloud by itself).
 # restore: the release dialog after a backup restore (held, Not now, Send).
 # payment: screen 3 (Pay / Renew): proof with TID and picture, rejected, sent again, accepted.
@@ -58,4 +59,5 @@ done
 wait "$app"
 grep -E '^[0-9]+:[0-9]+ \+|SIM_|Expected|Actual|Which|Timed out|Exception' "$log" | grep -v 'loading' | tail -40
 [ -n "$uid" ] && { echo "cleanup:"; sim cleanup "$uid"; }
+for phone in $(grep -o 'SIM_PHONES .*' "$log" | head -1 | cut -d' ' -f2-); do sim deletephone "$phone"; done
 grep -q 'All tests passed' "$log" && echo "RESULT: PASSED" || echo "RESULT: FAILED (log: $log)"
