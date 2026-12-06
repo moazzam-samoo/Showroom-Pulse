@@ -170,26 +170,26 @@ class TrialRequestRepository {
       if (started == null) await _subs.removeEntry(s.id, claims: false); // nothing half done
       rethrow;
     }
-    final d = (await _store.get('trial_requests/$id'))!;
-    await _store.set('trial_requests/$id', {
-      ...d,
-      'status': 'approved',
-      'workspace': s.id,
-      'decidedAt': _clock().toUtc(),
-    });
+    await _decide(id, {'status': 'approved', 'workspace': s.id, 'decidedAt': _clock().toUtc()});
     return s;
+  }
+
+  /// Writes only the decision fields (the request's receipt picture is not
+  /// sent back). The same fields again change nothing, so a write that
+  /// failed (a lost connection, or Google's 400 on a broken one) is tried
+  /// once more before the error is shown.
+  Future<void> _decide(String id, Map<String, Object?> fields) async {
+    try {
+      await _store.update('trial_requests/$id', fields);
+    } catch (_) {
+      await _store.update('trial_requests/$id', fields);
+    }
   }
 
   Future<void> reject(String id, String reason) async {
     if (reason.trim().isEmpty) throw ArgumentError('Write a reason; the owner sees it.');
     await _pending(id);
-    final d = (await _store.get('trial_requests/$id'))!;
-    await _store.set('trial_requests/$id', {
-      ...d,
-      'status': 'rejected',
-      'reason': reason.trim(),
-      'decidedAt': _clock().toUtc(),
-    });
+    await _decide(id, {'status': 'rejected', 'reason': reason.trim(), 'decidedAt': _clock().toUtc()});
   }
 }
 // Authored by: Moazzam Samoo

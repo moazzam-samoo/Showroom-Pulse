@@ -62,7 +62,9 @@ void main() {
       'branchId': 'branch-main',
       'status': 'pending',
     };
-    cut.cutNext = 'trial_requests/';
+    cut
+      ..cutNext = 'trial_requests/'
+      ..cuts = 2; // the write and its retry are both lost
     await expectLater(requests.approve('u1'), throwsA(isA<StateError>()));
     expect(cut.docs['trial_requests/u1']!['status'], 'pending');
 
@@ -138,9 +140,63 @@ void main() {
         'tid': 'TX-77',
       };
       cut.cutNext = 'trial_requests/';
+      cut.cuts = 2; // the write and its retry are both lost
       await expectLater(requests.approve('u1'), throwsA(isA<StateError>()));
       final s = await requests.approve('u1');
       expect(s.paidUntil, DateTime.utc(2027, 6, 3), reason: '180 days once, not 360');
+    });
+
+    test('the decision is written as status fields only: the receipt picture is not sent again (N11)', () async {
+      final rec = _CutStore();
+      subs = SubscriptionRepository(rec, PlanRepository(rec, clock: () => today), clock: () => today, auth: auth);
+      requests = TrialRequestRepository(rec, subs, auth, clock: () => today);
+      final plan = (await PlanRepository(rec, clock: () => today)
+              .add(const PlanInput(name: '6 Months', days: 180, pricePkr: 8000)))
+          .id;
+      auth.add('u1', 'ali@x.pk');
+      rec.docs['trial_requests/u1'] = {
+        'showroom': 'Ali Motors',
+        'email': 'ali@x.pk',
+        'pcId': 'PC-1',
+        'branchId': 'branch-main',
+        'status': 'pending',
+        'createdAt': DateTime.utc(2026, 12, 5, 9),
+        'planId': plan,
+        'planName': '6 Months',
+        'amountPkr': 6400,
+        'method': 'jazzCash',
+        'tid': 'TX-77',
+        'image': 'A' * 62000,
+      };
+      final s = await requests.approve('u1');
+      expect(rec.fullWrites.where((p) => p.startsWith('trial_requests/')), isEmpty);
+      final r = rec.docs['trial_requests/u1']!;
+      expect((r['status'], r['workspace'], (r['image'] as String).length), ('approved', s.id, 62000));
+      expect(r['createdAt'], DateTime.utc(2026, 12, 5, 9));
+
+      rec.docs['trial_requests/u2'] = {...rec.docs['trial_requests/u1']!, 'status': 'pending'};
+      auth.add('u2', 'ali@x.pk');
+      await requests.reject('u2', 'TID not found');
+      expect(rec.fullWrites.where((p) => p.startsWith('trial_requests/')), isEmpty);
+      expect((rec.docs['trial_requests/u2']!['image'] as String).length, 62000);
+    });
+
+    test('the decision write fails once (Google answered 400): it is tried again and Approve finishes', () async {
+      final cut = _CutStore();
+      subs = SubscriptionRepository(cut, PlanRepository(cut, clock: () => today), clock: () => today, auth: auth);
+      requests = TrialRequestRepository(cut, subs, auth, clock: () => today);
+      auth.add('u1', 'ali@x.pk');
+      cut.docs['trial_requests/u1'] = {
+        'showroom': 'Ali Motors',
+        'email': 'ali@x.pk',
+        'pcId': 'PC-1',
+        'branchId': 'branch-main',
+        'status': 'pending',
+      };
+      cut.cutNext = 'trial_requests/';
+      final s = await requests.approve('u1');
+      expect(cut.docs['trial_requests/u1']!['status'], 'approved');
+      expect(auth.claims['u1']!['ws'], s.id);
     });
 
     test('reject (a wrong TID): the owner sees the reason and can pay again', () async {
@@ -254,16 +310,31 @@ void main() {
 }
 
 /// A store whose next write under [cutNext] is lost (the network drops).
+/// Also records the paths written whole ([set]).
 class _CutStore extends MemoryDocStore {
   String? cutNext;
-  @override
-  Future<void> set(String path, Map<String, Object?> data) async {
+  int cuts = 1;
+  final fullWrites = <String>[];
+
+  void _maybeCut(String path) {
     final c = cutNext;
     if (c != null && path.startsWith(c)) {
-      cutNext = null;
+      if (--cuts <= 0) cutNext = null;
       throw StateError('connection closed');
     }
+  }
+
+  @override
+  Future<void> set(String path, Map<String, Object?> data) async {
+    _maybeCut(path);
+    fullWrites.add(path);
     return super.set(path, data);
+  }
+
+  @override
+  Future<void> update(String path, Map<String, Object?> fields) async {
+    _maybeCut(path);
+    return super.update(path, fields);
   }
 }
 

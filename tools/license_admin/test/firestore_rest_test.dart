@@ -231,6 +231,30 @@ void main() {
       (status, body) = (403, '{"error":{"status":"PERMISSION_DENIED"}}');
       await expectLater(s.commit([DocWrite.delete('a/1')]), throwsA(isA<FirestoreException>()));
     });
+    test('update changes only the named fields of a document that exists (a mask, not a rewrite)', () async {
+      late http.Request sent;
+      final s = FirestoreRest(
+          MockClient((r) async {
+            sent = r;
+            return http.Response('{}', 200);
+          }),
+          projectId: 'p1');
+      await s.update('trial_requests/u1', {'status': 'approved', 'workspace': 'ws-1'});
+      expect((sent.method, sent.url.path), ('PATCH', '/v1/$root/documents/trial_requests/u1'));
+      expect(sent.url.queryParametersAll['updateMask.fieldPaths'], ['status', 'workspace']);
+      expect(sent.url.queryParameters['currentDocument.exists'], 'true');
+      expect((jsonDecode(sent.body) as Map)['fields'], {
+        'status': {'stringValue': 'approved'},
+        'workspace': {'stringValue': 'ws-1'},
+      });
+    });
+
+    test('MemoryDocStore.update keeps the other fields; a missing document is an error', () async {
+      final m = MemoryDocStore()..docs['a/1'] = {'image': 'big', 'status': 'pending'};
+      await m.update('a/1', {'status': 'approved'});
+      expect(m.docs['a/1'], {'image': 'big', 'status': 'approved'});
+      await expectLater(m.update('a/2', {'x': 1}), throwsA(isA<StateError>()));
+    });
   });
 }
 // Authored by: Moazzam Samoo

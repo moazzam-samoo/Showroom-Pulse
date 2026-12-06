@@ -49,6 +49,10 @@ abstract interface class DocStore {
   /// Creates or fully replaces the document.
   Future<void> set(String path, Map<String, Object?> data);
 
+  /// Changes only [fields] of a document that exists; the other fields are
+  /// left as they are and are not sent (a receipt picture, for example).
+  Future<void> update(String path, Map<String, Object?> fields);
+
   /// Creates a document with a generated id and returns the id.
   Future<String> add(String collectionPath, Map<String, Object?> data);
 
@@ -118,6 +122,18 @@ class FirestoreRest implements DocStore {
         headers: {'content-type': 'application/json'},
         body: jsonEncode({'fields': FirestoreCodec.encodeFields(data)}));
     if (r.statusCode != 200) _fail(r, 'writing $path');
+  }
+
+  @override
+  Future<void> update(String path, Map<String, Object?> fields) async {
+    final r = await _client.patch(
+        Uri.https('firestore.googleapis.com', '/v1/$_root/documents/$path', {
+          'updateMask.fieldPaths': fields.keys.toList(),
+          'currentDocument.exists': 'true',
+        }),
+        headers: {'content-type': 'application/json'},
+        body: jsonEncode({'fields': FirestoreCodec.encodeFields(fields)}));
+    if (r.statusCode != 200) _fail(r, 'updating $path');
   }
 
   @override
@@ -228,6 +244,14 @@ class MemoryDocStore implements DocStore {
   @override
   Future<void> set(String path, Map<String, Object?> data) async {
     docs[path] = Map.of(data);
+    _touch(path);
+  }
+
+  @override
+  Future<void> update(String path, Map<String, Object?> fields) async {
+    final d = docs[path];
+    if (d == null) throw StateError('No document at $path');
+    d.addAll(fields);
     _touch(path);
   }
 
