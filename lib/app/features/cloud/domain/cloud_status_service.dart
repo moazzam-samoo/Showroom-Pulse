@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:showroom_firestore/showroom_firestore.dart';
 
 import 'cloud_subscription.dart';
 import 'cloud_sync_service.dart';
@@ -29,6 +30,10 @@ class CloudStatusService extends GetxService {
 
   final subscription = Rxn<CloudSubscription>();
   final offline = false.obs;
+
+  /// This PC is signed out of its online account (signed out, or the login
+  /// was removed online): the plan shown is the last one read.
+  final signedOut = false.obs;
   final lastChecked = Rxn<DateTime>();
 
   Timer? _timer;
@@ -62,6 +67,7 @@ class CloudStatusService extends GetxService {
     if (ws == null) {
       subscription.value = null;
       offline.value = false;
+      signedOut.value = false;
       return;
     }
     try {
@@ -84,11 +90,13 @@ class CloudStatusService extends GetxService {
         await prefs.setString(cacheKey, jsonEncode(subscription.value!.toJson()));
       }
       offline.value = false;
+      signedOut.value = false;
       lastChecked.value = clock();
     } catch (e) {
       debugPrint('Cloud subscription not read: $e');
       if (await stale()) return;
-      offline.value = true;
+      signedOut.value = e is NotSignedInException;
+      offline.value = !signedOut.value;
       final saved = prefs.getString(cacheKey);
       if (saved != null && subscription.value == null) {
         subscription.value = CloudSubscription.fromJson((jsonDecode(saved) as Map).cast<String, Object?>());
@@ -101,6 +109,7 @@ class CloudStatusService extends GetxService {
     _generation++;
     subscription.value = null;
     offline.value = false;
+    signedOut.value = false;
     await (await SharedPreferences.getInstance()).remove(cacheKey);
   }
 }

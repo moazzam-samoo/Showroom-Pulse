@@ -13,6 +13,7 @@ class CloudSubscriptionController extends GetxController {
     required this.backUp,
     required this.turnOff,
     this.onGoOnlineAgain,
+    this.onSignIn,
     this.onPay,
     this.onTurnedOff,
     this.listPhones,
@@ -79,6 +80,10 @@ class CloudSubscriptionController extends GetxController {
   /// The online copy was deleted: Go Online again from the PC (a new
   /// online showroom; the data is uploaded again).
   final void Function()? onGoOnlineAgain;
+
+  /// Signed out of the online account: opens the sign-in (the Go Online
+  /// wizard at its account step).
+  final void Function()? onSignIn;
 
   /// Stops Cloud on this PC (signs out; the PC data is not touched).
   final Future<void> Function() turnOff;

@@ -68,7 +68,7 @@ class _LoadError extends StatelessWidget {
         children: [
           _Note(c.loadError.value.isEmpty ? 'The plans could not be loaded.' : c.loadError.value, error: true),
           const SizedBox(height: AppSpacing.sm),
-          AppButton(key: const Key('pay.retry'), text: 'Try again', onPressed: c.load),
+          if (!c.signedOut.value) AppButton(key: const Key('pay.retry'), text: 'Try again', onPressed: c.load),
         ],
       );
 }

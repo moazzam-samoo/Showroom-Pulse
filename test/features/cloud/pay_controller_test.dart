@@ -180,6 +180,14 @@ void main() {
     expect(c.proof.value, isNull);
   });
 
+  test('signed out of the online account: says to sign in, not "try again"', () async {
+    proofs.fail = const NotSignedInException();
+    final c = make();
+    await c.load();
+    expect(c.loadError.value, contains('Sign in'));
+    expect(c.signedOut.value, isTrue);
+  });
+
   test('plans not loaded: a message and Try again', () async {
     offerFail = const SocketException('down');
     final c = make();

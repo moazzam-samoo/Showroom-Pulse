@@ -60,12 +60,15 @@ class CloudSettingsView extends StatelessWidget {
         CloudPane.goOnline();
       },
       turnOff: () async {
-        await UpgradeCloudController.rememberPlan(status.subscription.value);
+        // A plan read while signed out may belong to an online showroom
+        // that was removed: only a confirmed one is remembered.
+        if (!status.signedOut.value) await UpgradeCloudController.rememberPlan(status.subscription.value);
         await _account().signOut();
         await status.forget();
         if (Get.isRegistered<CloudSyncService>()) await Get.find<CloudSyncService>().syncNow();
       },
       onTurnedOff: upgrade.load,
+      onSignIn: CloudPane.goOnline,
       onPay: CloudPane.pay,
       listPhones: () async {
         final ws = await CloudSyncService.connectedWorkspace();

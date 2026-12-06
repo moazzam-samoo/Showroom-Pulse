@@ -67,6 +67,32 @@ class CloudSubscriptionPanel extends StatelessWidget {
                   'You are offline: this is the plan as last checked'
                   '${checked == null ? '' : ' (${DateFormat('d MMM, h:mm a').format(checked)})'}.',
                   style: AppTypography.caption(color: muted)),
+            if (c.status.signedOut.value)
+              Container(
+                key: const Key('cloud.signedOut'),
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: scheme.errorContainer.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(
+                      'This PC is signed out of its online account, so the plan below is the last one read. '
+                      'Sign in again to pay, sync and pair phones. If this online showroom was removed, '
+                      'Turn off Cloud and Go Online again.',
+                      style: AppTypography.body()),
+                  if (c.onSignIn != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    AppButton(
+                        key: const Key('cloud.signIn'),
+                        text: 'Sign in again',
+                        icon: Icons.login,
+                        onPressed: c.onSignIn),
+                  ],
+                ]),
+              ),
             if (s == null)
               Text('The plan could not be read yet. Press Check again.', style: AppTypography.body())
             else ...[
@@ -80,14 +106,16 @@ class CloudSubscriptionPanel extends StatelessWidget {
                 Text('Lifetime license: you get the Lifetime discount on every plan.',
                     style: AppTypography.caption(color: Colors.green.shade700)),
               const SizedBox(height: AppSpacing.md),
-              AppButton(
-                key: const Key('cloud.pay'),
-                text: s.kind == CloudPlanKind.active || s.kind == CloudPlanKind.grace || s.kind == CloudPlanKind.expired
-                    ? 'Renew'
-                    : 'Pay / Renew',
-                icon: Icons.payments_outlined,
-                onPressed: s.canPay ? c.onPay : null,
-              ),
+              if (!c.status.signedOut.value)
+                AppButton(
+                  key: const Key('cloud.pay'),
+                  text:
+                      s.kind == CloudPlanKind.active || s.kind == CloudPlanKind.grace || s.kind == CloudPlanKind.expired
+                          ? 'Renew'
+                          : 'Pay / Renew',
+                  icon: Icons.payments_outlined,
+                  onPressed: s.canPay ? c.onPay : null,
+                ),
               if (s.kind == CloudPlanKind.deleted && c.onGoOnlineAgain != null)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.sm),
@@ -109,7 +137,7 @@ class CloudSubscriptionPanel extends StatelessWidget {
                   Text("You're on the top plan: everything Cloud offers is included.",
                       key: const Key('cloud.topPlan'), style: AppTypography.body()),
                 ])
-              else if (c.upgrades.isNotEmpty && s.kind != CloudPlanKind.deleted)
+              else if (c.upgrades.isNotEmpty && s.kind != CloudPlanKind.deleted && !c.status.signedOut.value)
                 section('Upgrade', [
                   Text('The unused part of your plan is taken off the price. The new plan starts today.',
                       style: AppTypography.caption(color: muted)),

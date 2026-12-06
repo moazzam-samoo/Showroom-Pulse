@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:showroom_firestore/showroom_firestore.dart';
 import 'package:showroom_sync/showroom_sync.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_account.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_export.dart';
@@ -74,6 +75,19 @@ void main() {
     s = make();
     await s.refresh();
     expect(s.offline.value, isTrue);
+    expect(s.status!.kind, CloudPlanKind.trial);
+  });
+
+  test('signed out (the login is gone): marked signed out, not offline; the last plan is still shown', () async {
+    await connect();
+    await s.refresh();
+    s = CloudStatusService(
+      read: (_) async => throw const NotSignedInException(),
+      every: null,
+      clock: () => DateTime(2026, 12, 6, 12),
+    );
+    await s.refresh();
+    expect((s.signedOut.value, s.offline.value), (true, false));
     expect(s.status!.kind, CloudPlanKind.trial);
   });
 

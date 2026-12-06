@@ -16,7 +16,7 @@ import '../../helpers/pump.dart';
 /// Screen 5, Cloud & Subscription (plan §4.6, W4), and the banner.
 void main() {
   late CloudStatusService status;
-  late int exports, turnOffs, turnedOff, pays, pairs, againOnline;
+  late int exports, turnOffs, turnedOff, pays, pairs, againOnline, signIns;
   late List<PairedPhone> phones;
   late List<String> revoked;
   late List<(String, BillingPeriod)> upgrades;
@@ -54,7 +54,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     status = Get.put(CloudStatusService(read: (_) async => null, every: null, clock: () => DateTime(2026, 12, 6)));
-    exports = turnOffs = turnedOff = pays = pairs = againOnline = 0;
+    exports = turnOffs = turnedOff = pays = pairs = againOnline = signIns = 0;
     phones = [];
     revoked = [];
     limit = 1;
@@ -69,6 +69,7 @@ void main() {
           return r'C:\Users\me\Documents\ShowroomPulse\Backups\Backup_2026-12-06.showroompulse';
         },
         onGoOnlineAgain: () => againOnline++,
+        onSignIn: () => signIns++,
         turnOff: () async => turnOffs++,
         onTurnedOff: () => turnedOff++,
         onPay: payable ? () => pays++ : null,
@@ -108,6 +109,21 @@ void main() {
     expect(find.text('Trial: 15 days left'), findsOneWidget);
     expect(find.textContaining('Lifetime'), findsOneWidget);
     expect(find.textContaining('No phones paired yet'), findsOneWidget);
+  });
+
+  testWidgets('signed out: says so (not offline), Sign in again opens the sign-in; no Renew or upgrades',
+      (tester) async {
+    status.subscription.value = paidOn('pro', 'Pro');
+    status.signedOut.value = true;
+    controller(payable: true);
+    await pumpWidgetInApp(tester, const CloudSubscriptionPanel());
+    await tester.pumpAndSettle();
+    expect(find.textContaining('signed out of its online account'), findsOneWidget);
+    expect(find.textContaining('You are offline'), findsNothing);
+    expect(find.byKey(const Key('cloud.pay')), findsNothing);
+    expect(find.byKey(const Key('cloud.upgrades')), findsNothing);
+    await tester.tap(find.byKey(const Key('cloud.signIn')));
+    expect(signIns, 1);
   });
 
   testWidgets('Pay / Renew calls the payment screen when there is one', (tester) async {

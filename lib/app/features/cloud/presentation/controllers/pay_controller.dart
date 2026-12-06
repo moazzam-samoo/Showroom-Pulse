@@ -54,6 +54,10 @@ class PayController extends GetxController {
   final offer = Rxn<CloudOffer>();
   final loading = false.obs;
   final loadError = ''.obs;
+
+  /// The online account is signed out (or its login was removed): paying
+  /// needs it, so the screen asks to sign in first.
+  final signedOut = false.obs;
   final plan = Rxn<OfferPlan>();
   final period = BillingPeriod.monthly.obs;
   final method = Rxn<PayMethod>();
@@ -127,6 +131,7 @@ class PayController extends GetxController {
   Future<void> load() async {
     loading.value = true;
     loadError.value = '';
+    signedOut.value = false;
     try {
       final ws = await workspace();
       final o = await loadOffer();
@@ -157,7 +162,10 @@ class PayController extends GetxController {
       if (!ways.contains(method.value)) method.value = ways.firstOrNull;
     } catch (e) {
       debugPrint('Pay / Renew not loaded: $e');
-      loadError.value = _offline(e)
+      signedOut.value = e is NotSignedInException;
+      loadError.value = signedOut.value
+          ? 'This PC is signed out of its online account. Sign in again in Settings → Cloud, then pay.'
+          : _offline(e)
           ? 'No internet. The plans could not be loaded; try again when this PC is online.'
           : 'The plans could not be loaded. Try again.';
     } finally {
