@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -133,9 +134,7 @@ class StockAllocationChart extends StatelessWidget {
           const Divider(),
           // Footer
           InkWell(
-            onTap: () {
-              // TODO: Navigate to inventory audit
-            },
+            onTap: () => Get.offNamed('/inventory'),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Row(
