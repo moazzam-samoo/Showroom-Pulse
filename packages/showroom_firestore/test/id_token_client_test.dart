@@ -52,6 +52,40 @@ void main() {
     expect(calls, 2);
   });
 
+  test('refused (403) with a token from before the approval: a fresh token (new claims) is tried once', () async {
+    // After a restart Firebase on Windows hands back the token it saved,
+    // made before the License Manager gave the login its workspace.
+    final seen = <(String?, String)>[];
+    var refreshed = 0;
+    final c = IdTokenClient(
+      MockClient((r) async {
+        seen.add((r.headers['authorization'], r.body));
+        return http.Response('{}', r.headers['authorization'] == 'Bearer with-ws' ? 200 : 403);
+      }),
+      token: ({bool refresh = false}) async {
+        if (refresh) refreshed++;
+        return refresh ? 'with-ws' : 'no-ws';
+      },
+    );
+    expect((await c.get(Uri.parse('https://x/v1/sub'))).statusCode, 200);
+    expect((await c.post(Uri.parse('https://x/v1/y'), body: '{"a":1}')).statusCode, 200);
+    expect(refreshed, 2);
+    expect(seen.last, ('Bearer with-ws', '{"a":1}'));
+  });
+
+  test('still refused with a fresh token: the 403 is returned (no endless loop)', () async {
+    var calls = 0;
+    final c = IdTokenClient(
+      MockClient((r) async {
+        calls++;
+        return http.Response('{}', 403);
+      }),
+      token: ({bool refresh = false}) async => 't',
+    );
+    expect((await c.get(Uri.parse('https://x/v1/y'))).statusCode, 403);
+    expect(calls, 2);
+  });
+
   test('without a signed-in user nothing is sent', () async {
     var calls = 0;
     final c = IdTokenClient(

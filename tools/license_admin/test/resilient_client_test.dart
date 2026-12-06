@@ -37,6 +37,40 @@ void main() {
     await expectLater(c.post(Uri.parse('https://x/commit'), body: '{}'), throwsA(isA<HttpException>()));
     expect(calls, 1);
   });
+  group('every request leaves with its length (no chunked body: N10/N11)', () {
+    // googleapis_auth passes each request on as a stream without a length;
+    // dart:io then sends it chunked, even a GET, and Google's front end
+    // answered a later call on the same connection with a 400 page.
+    test('a GET without a length is sent with length 0', () async {
+      late http.BaseRequest seen;
+      late List<int> body;
+      final c = FixedLengthClient(_Fake((r) async {
+        seen = r;
+        body = await r.finalize().toBytes();
+        return http.StreamedResponse(const Stream.empty(), 200);
+      }));
+      final streamed = http.StreamedRequest('GET', Uri.parse('https://x/doc'))..headers['authorization'] = 'Bearer t';
+      unawaited(streamed.sink.close());
+      await c.send(streamed);
+      expect((seen.method, seen.contentLength, body.length, seen.headers['authorization']), ('GET', 0, 0, 'Bearer t'));
+    });
+
+    test('a PATCH body is passed on whole, with its length', () async {
+      late http.BaseRequest seen;
+      late String body;
+      final c = FixedLengthClient(_Fake((r) async {
+        seen = r;
+        body = await r.finalize().bytesToString();
+        return http.StreamedResponse(const Stream.empty(), 200);
+      }));
+      final streamed = http.StreamedRequest('PATCH', Uri.parse('https://x/doc?a=1'));
+      streamed.sink.add('{"fields":'.codeUnits);
+      streamed.sink.add('{}}'.codeUnits);
+      unawaited(streamed.sink.close());
+      await c.send(streamed);
+      expect((seen.method, seen.url.query, seen.contentLength, body), ('PATCH', 'a=1', 13, '{"fields":{}}'));
+    });
+  });
 }
 
 class _Fake extends http.BaseClient {

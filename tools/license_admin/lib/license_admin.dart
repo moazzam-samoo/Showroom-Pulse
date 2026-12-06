@@ -121,9 +121,34 @@ Future<({FirestoreRest store, http.Client client, String projectId})>
     ServiceAccountCredentials.fromJson(json),
     // Firestore, and Firebase Auth admin calls (trial approval, claims).
     const ['https://www.googleapis.com/auth/cloud-platform'],
-    baseClient: IOClient(io),
+    baseClient: FixedLengthClient(IOClient(io)),
   ));
   return (store: FirestoreRest(client, projectId: projectId), client: client, projectId: projectId);
+}
+
+/// Sends every request with its length. googleapis_auth passes requests on
+/// as streams without one, and dart:io then sends them chunked, even a GET;
+/// Google's front end answered a later call on the same kept-alive
+/// connection with a 400 page, and its real answer came "unsolicited".
+class FixedLengthClient extends http.BaseClient {
+  FixedLengthClient(this._inner);
+  final http.Client _inner;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final bytes = await request.finalize().toBytes();
+    final r = http.Request(request.method, request.url)
+      ..followRedirects = request.followRedirects
+      ..maxRedirects = request.maxRedirects
+      ..persistentConnection = request.persistentConnection
+      ..headers.addAll(request.headers)
+      ..bodyBytes = bytes;
+    r.headers.remove('transfer-encoding');
+    return _inner.send(r);
+  }
+
+  @override
+  void close() => _inner.close();
 }
 
 /// No answer in time from Google (the internet or a broken connection).

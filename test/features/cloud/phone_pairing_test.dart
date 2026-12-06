@@ -79,7 +79,8 @@ void main() {
     test('a code in use (already exists, or refused as another showroom\'s) is not taken', () async {
       replies.add(http.Response('{"error": {"status": "FAILED_PRECONDITION"}}', 400));
       expect(await store().create('123456', workspace: 'ws-1', showroom: 'A'), isFalse);
-      replies.add(http.Response('{"error": {"status": "PERMISSION_DENIED"}}', 403));
+      // refused, and refused again with a fresh token
+      replies.addAll([for (var i = 0; i < 2; i++) http.Response('{"error": {"status": "PERMISSION_DENIED"}}', 403)]);
       expect(await store().create('123456', workspace: 'ws-1', showroom: 'A'), isFalse);
     });
 
@@ -140,7 +141,7 @@ void main() {
     });
 
     test('refused calls are errors', () async {
-      replies.add(http.Response('{}', 403));
+      replies.addAll([http.Response('{}', 403), http.Response('{}', 403)]); // a fresh token too
       await expectLater(store().allow('1', workspace: 'w', phoneUid: 'p', phoneName: 'n'),
           throwsA(isA<FirestoreException>()));
     });

@@ -12,7 +12,9 @@ class NotSignedInException implements Exception {
 
 /// An [http.Client] that calls Firestore as the signed-in user, so the
 /// security rules apply (the developer tools use a service account instead).
-/// An expired token (401) is refreshed once and the request sent again.
+/// An expired token (401) is refreshed once and the request sent again; so
+/// is a refused one (403): after a restart Firebase may hand back a saved
+/// token made before the login got its workspace claims.
 class IdTokenClient extends http.BaseClient {
   IdTokenClient(this._inner, {required this.token});
 
@@ -24,7 +26,7 @@ class IdTokenClient extends http.BaseClient {
     // Kept so the request can be sent again after a refresh.
     final body = request is http.Request ? request.bodyBytes : null;
     final first = await _send(request, body, refresh: false);
-    if (first.statusCode != 401 || body == null) return first;
+    if ((first.statusCode != 401 && first.statusCode != 403) || body == null) return first;
     await first.stream.drain<void>();
     return _send(request, body, refresh: true);
   }
