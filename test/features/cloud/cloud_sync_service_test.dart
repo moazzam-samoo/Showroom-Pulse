@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:showroom_firestore/showroom_firestore.dart';
 import 'package:showroom_sync/showroom_sync.dart';
@@ -160,6 +161,95 @@ void main() {
       next.add(const PublishRun(status: PublishStatus.synced));
       await s.syncNow();
       expect(s.takeHeldPrompt(), isFalse);
+    });
+  });
+
+  group('publish on each change', () {
+    late StreamController<void> changes;
+    late int runs;
+    late Completer<void>? gate;
+    late PublishStatus result;
+
+    CloudSyncService watching() {
+      final svc = CloudSyncService(
+        publish: (_) async {
+          runs++;
+          final g = gate;
+          if (g != null) await g.future;
+          return PublishRun(status: result);
+        },
+        every: null,
+        changes: changes.stream,
+        quiet: const Duration(milliseconds: 60),
+        maxWait: const Duration(milliseconds: 250),
+        retryAfter: const Duration(milliseconds: 150),
+      );
+      svc.onInit();
+      addTearDown(svc.onClose);
+      return svc;
+    }
+
+    Future<void> wait(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
+
+    setUp(() async {
+      await connect();
+      changes = StreamController<void>.broadcast();
+      runs = 0;
+      gate = null;
+      result = PublishStatus.synced;
+    });
+
+    test('a change is sent after a quiet moment; a burst of changes is one publish', () async {
+      watching();
+      for (var i = 0; i < 5; i++) {
+        changes.add(null);
+        await wait(10);
+      }
+      expect(runs, 0, reason: 'still busy writing');
+      await wait(120);
+      expect(runs, 1);
+    });
+
+    test('changes that never stop are still sent within the longest wait', () async {
+      watching();
+      final end = DateTime.now().add(const Duration(milliseconds: 400));
+      while (DateTime.now().isBefore(end)) {
+        changes.add(null);
+        await wait(20);
+      }
+      expect(runs, greaterThanOrEqualTo(1));
+    });
+
+    test('a change during a publish is sent right after it', () async {
+      final svc = watching();
+      gate = Completer<void>();
+      final first = svc.syncNow();
+      await wait(10);
+      changes.add(null);
+      await wait(100);
+      expect(runs, 1, reason: 'waits for the running publish');
+      gate!.complete();
+      gate = null;
+      await first;
+      await wait(150);
+      expect(runs, 2);
+    });
+
+    test('offline: tries again by itself (the internet came back)', () async {
+      final svc = watching();
+      result = PublishStatus.offline;
+      await svc.syncNow();
+      result = PublishStatus.synced;
+      await wait(250);
+      expect(runs, 2);
+      expect(svc.state.value, SyncIndicatorState.synced);
+    });
+
+    test('synced: no extra retries', () async {
+      final svc = watching();
+      await svc.syncNow();
+      await wait(250);
+      expect(runs, 1);
     });
   });
 }

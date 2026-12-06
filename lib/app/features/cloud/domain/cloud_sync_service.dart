@@ -31,7 +31,20 @@ class CloudSyncService extends GetxService {
     this.every = const Duration(minutes: 5),
     DateTime Function()? clock,
     this.releaseHold,
+    this.changes,
+    this.quiet = const Duration(seconds: 3),
+    this.maxWait = const Duration(seconds: 30),
+    this.retryAfter = const Duration(minutes: 1),
   }) : clock = clock ?? DateTime.now;
+
+  /// One event per local write (`CloudRecords.changes`): published after
+  /// [quiet] without writes, or at most [maxWait] after the first one.
+  final Stream<void>? changes;
+  final Duration quiet;
+  final Duration maxWait;
+
+  /// Offline or busy: tried again after this (the internet came back).
+  final Duration? retryAfter;
 
   /// One publish to the workspace.
   final Future<PublishRun> Function(String workspace) publish;
@@ -56,6 +69,13 @@ class CloudSyncService extends GetxService {
 
   Timer? _timer;
   Future<void>? _running;
+  StreamSubscription<void>? _changesSub;
+  Timer? _quietTimer;
+  Timer? _maxTimer;
+  Timer? _retryTimer;
+
+  /// A change came while a publish ran: publish again after it.
+  bool _dirty = false;
 
   String get label => switch (state.value) {
         SyncIndicatorState.hidden => '',
@@ -78,16 +98,44 @@ class CloudSyncService extends GetxService {
     super.onInit();
     final e = every;
     if (e != null) _timer = Timer.periodic(e, (_) => syncNow());
+    _changesSub = changes?.listen((_) => _changed());
   }
 
   @override
   void onClose() {
     _timer?.cancel();
+    _changesSub?.cancel();
+    _quietTimer?.cancel();
+    _maxTimer?.cancel();
+    _retryTimer?.cancel();
     super.onClose();
   }
 
+  void _changed() {
+    _quietTimer?.cancel();
+    _quietTimer = Timer(quiet, _flush);
+    _maxTimer ??= Timer(maxWait, _flush);
+  }
+
+  void _flush() {
+    _quietTimer?.cancel();
+    _maxTimer?.cancel();
+    _quietTimer = _maxTimer = null;
+    if (_running != null) {
+      _dirty = true;
+      return;
+    }
+    syncNow();
+  }
+
   /// Sends what changed. A call while one runs waits for that one.
-  Future<void> syncNow() => _running ??= _run().whenComplete(() => _running = null);
+  Future<void> syncNow() => _running ??= _run().whenComplete(() {
+        _running = null;
+        if (_dirty) {
+          _dirty = false;
+          syncNow();
+        }
+      });
 
   /// The owner allowed the restored data online: release, then send it.
   Future<void> sendRestored() async {
@@ -114,6 +162,7 @@ class CloudSyncService extends GetxService {
       message.value = '';
       return;
     }
+    _retryTimer?.cancel();
     state.value = SyncIndicatorState.syncing;
     try {
       final r = await publish(ws);
@@ -152,6 +201,8 @@ class CloudSyncService extends GetxService {
   void _set(SyncIndicatorState s, String words) {
     state.value = s;
     message.value = words;
+    final r = retryAfter;
+    if (s == SyncIndicatorState.offline && r != null) _retryTimer = Timer(r, syncNow);
   }
 }
 // Authored by: Moazzam Samoo

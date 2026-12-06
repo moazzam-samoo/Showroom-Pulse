@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,7 @@ import 'package:tahir_showroom/app/data/models/bike.dart';
 import 'package:tahir_showroom/app/data/models/expense.dart';
 import 'package:tahir_showroom/app/data/models/investment.dart';
 import 'package:tahir_showroom/app/data/models/payment.dart';
+import 'package:tahir_showroom/app/data/models/publish_state.dart';
 import 'package:tahir_showroom/app/data/models/purchase_batch.dart';
 import 'package:tahir_showroom/app/data/models/sale.dart';
 import 'package:tahir_showroom/app/data/models/sales_tax.dart';
@@ -258,6 +260,40 @@ void main() {
     expect(taxes['S-1']!.data['saleUid'], firstUid);
     expect(taxes['OLD-1']!.data['saleUid'], isNull, reason: 'a cancelled legacy receipt cannot know its sale');
     expect(taxes.values.every((r) => !r.data.containsKey('saleId')), isTrue);
+  });
+
+  group('changes (publish on each change)', () {
+    Future<int> count(Future<void> Function() write) async {
+      var n = 0;
+      final sub = CloudRecords.changes(env.isar).listen((_) => n++);
+      await write();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await sub.cancel();
+      return n;
+    }
+
+    test('a write to a synced table is a change', () async {
+      expect(await count(() => env.addBike(engine: 'E9', chassis: 'C9')), greaterThan(0));
+      expect(
+          await count(() => env.isar.writeTxn(() => env.isar.expenses.put(Expense()
+            ..category = 'Rent'
+            ..amount = 100
+            ..date = DateTime(2026, 12, 6)))),
+          greaterThan(0));
+    });
+
+    test("the publisher's own bookkeeping and the users are not (no endless loop)", () async {
+      expect(
+          await count(() => env.isar.writeTxn(() async {
+                await env.isar.publishedRecords.put(PublishedRecord.of(
+                    key: 'bike/x', type: 'bike', uid: 'x', branchId: 'b', hash: 'h', deleted: false));
+                await env.isar.users.put(User()
+                  ..username = 'x'
+                  ..passwordHash = 'y'
+                  ..displayName = 'X');
+              })),
+          0);
+    });
   });
 }
 // Authored by: Moazzam Samoo

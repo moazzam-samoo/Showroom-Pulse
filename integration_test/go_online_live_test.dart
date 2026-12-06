@@ -41,6 +41,7 @@ import 'package:tahir_showroom/app/features/cloud/presentation/widgets/release_r
 import 'package:image/image.dart' as img;
 import 'dart:math';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
+import 'package:tahir_showroom/app/features/sync/domain/cloud_records.dart';
 import 'package:tahir_showroom/app/features/sync/domain/publisher.dart';
 import 'package:tahir_showroom/firebase_options.dart';
 
@@ -80,6 +81,9 @@ import 'package:tahir_showroom/firebase_options.dart';
 /// PHASE=restore: the release dialog after a backup restore: nothing goes
 /// online while held (Not now), the sync icon asks again, Send makes the
 /// online copy the same as the PC (a bike gone from the PC is gone online).
+///
+/// PHASE=change: publish on each change: a price edit and a new bike reach
+/// the online copy by themselves a few seconds later (no sync tapped).
 ///
 /// Uses in-memory settings and a database in a temp folder, so the real
 /// app's settings and data on this PC are never touched. No email is sent
@@ -885,6 +889,75 @@ void main() {
     // ignore: avoid_print
     print('SIM_DONE');
   }, timeout: const Timeout(Duration(minutes: 30)), skip: phase != 'restore');
+  test('Publish on each change', () async {
+    expect(email, startsWith('sim-'), reason: 'pass --dart-define=EMAIL=sim-…@example.com');
+    final auth = _NoMailAuth(FirebaseCloudAuth());
+    if (auth.currentUser != null) await auth.signOut();
+    final user = await auth.signUp(email, password);
+    // ignore: avoid_print
+    print('SIM_UID=${user.uid}');
+    final pcId = 'SIM-PC-${email.substring(4, email.indexOf('@')).toUpperCase()}';
+    const branch = 'sim-branch';
+    final account = CloudAccount(auth, FirestoreTrialRequests(), pcId: pcId, branchId: branch);
+    await waitFor('verify', () async => (await auth.reload())?.emailVerified ?? false);
+    await account.requestTrial(
+        details: const OwnerDetails(showroom: 'Sim Motors', owner: 'Sim Owner', phone: '0300-0000000', email: email));
+    await waitFor('approve', () async => (await account.status()).step == GoOnlineStep.upload);
+    final ws = (await CloudAccount.savedWorkspace())!;
+    SyncKeys.branchId = branch;
+    final dir = await Directory.systemTemp.createTemp('go_online_change_');
+    Get.put<FileService>(await FileService().initWithRoot(dir.path));
+    final isar = (Get.put<IsarService>(await IsarService().init())).isar;
+    Bike bike(String e) => Bike()
+      ..engineNumber = 'CHG-E$e'
+      ..chassisNumber = 'CHG-C$e'
+      ..model = 'Suzuki'
+      ..brand = 'GS150'
+      ..color = 'Black'
+      ..modelYear = 2025
+      ..purchasePrice = 280000
+      ..cashSalePrice = 330000
+      ..status = BikeStatusEnum.available;
+    await isar.writeTxn(() => isar.bikes.put(bike('0')));
+    final store = CloudConnection.store();
+    final sync = CloudSyncService(
+      publish: (w) => Publisher(isar, store, workspace: w).run(),
+      every: null,
+      changes: CloudRecords.changes(isar),
+      quiet: const Duration(seconds: 2),
+    );
+    await account.markUploadApproved();
+    await sync.syncNow();
+    sync.onInit(); // starts listening to the database
+    Future<Map<String, Object?>> cloudBikes() async => {
+          for (final r in await CloudExport.readAll(store, ws))
+            if (r.type == 'bike' && !r.deleted) r.data['engineNumber'] as String: r.data['cashSalePricePaisa'],
+        };
+    expect(await cloudBikes(), {'CHG-E0': 33000000});
+
+    // A price edit and a new bike, as the app writes them; nobody taps sync.
+    final started = DateTime.now();
+    final b0 = (await isar.bikes.filter().engineNumberEqualTo('CHG-E0').findFirst())!;
+    await isar.writeTxn(() => isar.bikes.put(b0..cashSalePrice = 335000));
+    await isar.writeTxn(() => isar.bikes.put(bike('1')));
+    final end = DateTime.now().add(const Duration(seconds: 60));
+    var seen = <String, Object?>{};
+    while (DateTime.now().isBefore(end)) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      seen = await cloudBikes();
+      if (seen.length == 2 && seen['CHG-E0'] == 33500000) break;
+    }
+    // ignore: avoid_print
+    print('SIM_CHANGE online after ${DateTime.now().difference(started).inSeconds}s: $seen, ${sync.state.value.name}');
+    expect(seen, {'CHG-E0': 33500000, 'CHG-E1': 33000000});
+    expect(sync.state.value, SyncIndicatorState.synced);
+
+    sync.onClose();
+    await isar.close(deleteFromDisk: true);
+    await auth.signOut();
+    // ignore: avoid_print
+    print('SIM_DONE');
+  }, timeout: const Timeout(Duration(minutes: 30)), skip: phase != 'change');
 }
 
 Map<String, Object?> _request(String email, {String status = 'pending'}) => {

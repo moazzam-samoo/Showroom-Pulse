@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:isar_community/isar.dart';
 import 'package:showroom_sync/showroom_sync.dart';
 import 'package:tahir_showroom/app/data/models/app_settings.dart';
@@ -26,6 +28,38 @@ import 'package:tahir_showroom/app/data/models/witness.dart';
 abstract final class CloudRecords {
   static int paisa(double rupees) => (rupees * 100).round();
   static String? _date(DateTime? d) => d?.toIso8601String();
+
+  /// One event per write to a table that [snapshot] publishes (not the
+  /// publisher's own `PublishedRecord`/`PublishState`, not users).
+  static Stream<void> changes(Isar isar) {
+    final sources = <Stream<void>>[
+      isar.bikes.watchLazy(),
+      isar.customers.watchLazy(),
+      isar.installmentContracts.watchLazy(),
+      isar.payments.watchLazy(),
+      isar.witness.watchLazy(),
+      isar.suppliers.watchLazy(),
+      isar.purchaseBatchs.watchLazy(),
+      isar.sales.watchLazy(),
+      isar.expenses.watchLazy(),
+      isar.investments.watchLazy(),
+      isar.appSettings.watchLazy(),
+      isar.taxConfigs.watchLazy(),
+      isar.saleTaxRecords.watchLazy(),
+      isar.taxRemittances.watchLazy(),
+    ];
+    late final StreamController<void> out;
+    final subs = <StreamSubscription<void>>[];
+    out = StreamController<void>(
+      onListen: () => subs.addAll(sources.map((s) => s.listen(out.add))),
+      onCancel: () async {
+        for (final s in subs) {
+          await s.cancel();
+        }
+      },
+    );
+    return out.stream;
+  }
 
   static Future<List<SyncRecord>> snapshot(Isar isar) => isar.txn(() async {
         final bikes = await isar.bikes.where().findAll();

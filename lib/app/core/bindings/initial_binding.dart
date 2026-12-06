@@ -13,6 +13,7 @@ import '../services/notification_service.dart';
 import '../services/report_pdf_service.dart';
 import '../../features/cloud/data/cloud_connection.dart';
 import '../../features/cloud/domain/cloud_sync_service.dart';
+import 'package:tahir_showroom/app/features/sync/domain/cloud_records.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/widgets/release_restore_dialog.dart';
 import '../../features/cloud/domain/cloud_status_service.dart';
 import '../../features/sync/domain/publisher.dart';
@@ -113,6 +114,8 @@ Future<bool> initializeAsyncServices() async {
                 workspace: ws, holdMarker: hold)
             .run(),
         releaseHold: () => Publisher.releaseHold(hold),
+        // Publish on each change: a few seconds after the owner stops typing.
+        changes: CloudRecords.changes(Get.find<IsarService>().isar),
       ),
       permanent: true);
   // Held after a restore or reset: the Dashboard asks once (if it is open
