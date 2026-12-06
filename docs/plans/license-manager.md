@@ -1,4 +1,4 @@
-# License Manager (developer admin app)
+# Showroom Pulse Admin (developer app)
 
 Date: 2026-12-04. Branch: `feature/multi-branch-sync`. Builds on [spike-s4-signed-license.md](spike-s4-signed-license.md).
 
@@ -8,7 +8,7 @@ A Windows app for the developer only. It is never shipped to clients. Use it to 
 
 | Item | Location |
 |---|---|
-| App | `tools/license_manager` (Flutter Windows). Run `flutter run -d windows`, or build with `flutter build windows --release` and start `build\windows\x64\runner\Release\license_manager.exe` |
+| App | `tools/license_manager` (Flutter Windows). Run `flutter run -d windows`, or build with `flutter build windows --release` and start `build\windows\x64\runner\Release\showroom_pulse_admin.exe` |
 | Logic | `tools/license_admin/lib/showroom_repository.dart` (pure Dart, also usable from the CLI), `firestore_rest.dart` (Firestore over REST with the service account) |
 | Signing key | `%USERPROFILE%\.showroom_pulse\license_signing.key` |
 | Firebase service account | `%USERPROFILE%\.showroom_pulse\firebase-admin.json` |

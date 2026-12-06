@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Version | 3.0 (2026-12-04). Replaces plan v2 (Roman Urdu draft) |
-| Status | R1 Windows side and License Manager done (2026-12-06); manual test of the Windows app in progress; mobile app (step 9) next. Owner decisions in §16 are due before the phase that needs them |
+| Status | R1 Windows side and License Manager done (2026-12-06; plan categories Basic / Pro / Max with upgrade credit added 2026-12-07); Cloud manual test (steps 13–22) done 2026-12-07 ([MANUAL_TEST_2026-12-06_NEW_SHOWROOM.md](../audit/MANUAL_TEST_2026-12-06_NEW_SHOWROOM.md)); mobile app (R1.7) next. Owner decisions in §16 are due before the phase that needs them |
 | User journey | [multi-branch-user-journey.md](multi-branch-user-journey.md) (Roman Urdu, owner's point of view) |
 | Screen design | [mobile-figma-ui-ux-prompt.md](../design/mobile-figma-ui-ux-prompt.md) (mobile 01–46, Windows W1–W6), [DESIGN_SYSTEM.md](../design/DESIGN_SYSTEM.md) |
 | Related | [sales-tax.md](sales-tax.md), [TESTING_GUIDE.md](../testing/TESTING_GUIDE.md), [AGENTS.md](../../AGENTS.md) |
@@ -374,7 +374,7 @@ The full screen list, states and flows are in the [Figma prompt](../design/mobil
 
 | Release | Screens (Figma IDs) | Capability |
 |---|---|---|
-| R1 | 01–16, plus **read-only** 19–20, 27–28, 30–31, 44 | Welcome, pairing code, Demo, sign-in, device access, app lock, owner Home, Alerts, Reports, More, Settings, Account & Privacy. **Read-only lists (owner decision, 2026-12-04):** Stock and Bike Detail, Installments and Contract Detail, Customers and Customer Profile, Investment and Capital. No add, edit, collect or sale buttons in R1 |
+| R1 | 01–16, plus **read-only** 19–20, 27–28, 30–31, 44 | Welcome, pairing code, Demo, sign-in, device access, app lock, owner Home, Alerts, Reports, More, Settings, Account & Privacy. **Read-only lists (owner decision, 2026-12-04):** Stock and Bike Detail, Installments and Contract Detail, Customers and Customer Profile, Investment and Capital. The owner can preview and download R1 PDFs from read-only data. Sales, collection and other business writes begin in later releases. |
 | R3 | 17–46 | Stock, transfers, sales wizard, installments and collection, customers, cash and day close, expenses, approvals, sync center, audit log, admin, suppliers, capital, tax |
 
 Rules that apply on every screen:
@@ -384,6 +384,24 @@ Rules that apply on every screen:
 - **Store-safe copy:** no prices or purchase actions anywhere. Use "installment", "contract", "EMI" and "collection", never "loan", "credit" or "finance".
 - **Camera only to scan the pairing QR (owner decisions 2026-12-04, changed 2026-12-05):** everything else is typed by hand. Devices join by signing in, or with the pairing shown on the PC as a QR and a 6-digit code together; the camera permission is asked only when the owner taps **Scan QR**, and typing the code always works. No other photos from the phone. Dialer and share intents instead of SMS or call-log permissions. No background location.
 - **Demo mode** uses local synthetic data and saves nothing. It is the entry for the Play reviewer and for sales demos.
+
+### R1 mobile PDF downloads
+
+An authorized owner can open **Download PDF** on the screens below. The phone generates a PDF from the selected single-branch snapshot, presents a preview, then lets the owner **Save PDF** to an Android-selected location or **Share** through the system sheet. Reports, statements and summaries are read-only exports. Posted sale invoices and collection receipts remain in the R3 sale and collection flows.
+
+| Entry point | R1 PDF |
+|---|---|
+| Reports (13) | Sales summary, Profit summary, Outstanding EMIs, Stock list and internal Tax summary. Use the selected report, period and branch. Label stock with its snapshot date and selected filters. |
+| Stock (19) | Stock list using current authorized filters, with the same generator as Reports. |
+| Contract Detail (28) | Individual installment statement with schedule, posted payments, due dates and verified remaining balance. |
+| Customer Profile (31) | Individual customer statement with cash and installment transaction history and verified balances. Mask identifiers and omit identity images and witness documents. |
+| Investment (44) | Capital and investment summary with pool balances and the applicable period. |
+
+- Generate PDF bytes on the phone from synced records already available to the owner. Reuse the Windows rendering styles and domain calculations where portable. The existing Windows save paths and PC-local files are separate from Android output. R1 needs no PDF upload to Firebase. [Synced records](../../lib/app/features/sync/domain/cloud_records.dart) · [Windows PDF service](../../lib/app/core/services/report_pdf_service.dart)
+- Build the preview and saved file from the same authorized snapshot and filters. Put the showroom, branch, period (if applicable), and data date on the document. Use an **As of** timestamp on cached exports. Allow generation offline, including read-only expiry, while the owner can still access a complete cached snapshot. If the data for the selection is incomplete, explain that it needs to sync before exporting. Use the normal empty state for a complete selection with no records.
+- Save through Android's system picker with MIME type `application/pdf`. Show **PDF saved** only once the write succeeds, with **Open** available from the confirmation. Cancellation returns to the preview. For a failed save or generation, keep the selection and show **Try again**. The picker gives access to the selected destination without a full storage permission. [Android save-file guidance](https://developer.android.com/training/data-storage/shared/documents-files#create-file)
+- Gate preview, save, and share by owner session, device and branch. Use app-private temporary files for preview/share, clear them after use and on sign-out or revocation, and use filenames without identity numbers. The saved copy is outside the app's cache and remains at the location chosen by the owner. Demo supports synthetic, visibly marked PDF previews and keeps save/share unavailable.
+- Test Windows-to-phone parity using the same synced fixtures, exact paisa totals, cancelled sales and tax adjustments, and multi-page lists. Cover offline valid cache, expired read-only, missing data, revoked access, no real records in Demo, picker cancel, failed write, saved file opening, and share dismissal. Include a manual Android pass that saves to Downloads and opens the result.
 
 ## 8. Windows app changes
 
@@ -463,7 +481,7 @@ Because the phone is read-only in R1, **the branch PC is the only writer**. That
 | Firebase Auth email/password + claims, security rules | Spike S3 Q7 | Staff logins in R2/R3 |
 | Go Online wizard: account, plan, manual payment check, first upload with totals check, connected | R1.5 | Payment gateway R4 |
 | License Manager: create workspace, owner login and claims after payment | No server or Cloud Function needed | Admin web console later |
-| Mobile app (new Flutter project): sign-in, pairing code, app lock, Demo, Home, Alerts, Reports, read-only Stock, Installments, Customers, Investment, Settings, Account & Privacy | R1.7 | Actions in R3 |
+| Mobile app (new Flutter project): sign-in, pairing code, app lock, Demo, Home, Alerts, Reports, read-only Stock, Installments, Customers, Investment, Settings, Account & Privacy, and owner PDF downloads | R1.7 | Sale invoices and collection receipts are in R3 |
 | Due-EMI reminders on the phone as **local notifications** scheduled from synced data | No push server needed | FCM push later |
 | Store items (§14), closed testing with 12 testers for 14 days | Personal developer account | — |
 
@@ -504,10 +522,10 @@ Tests:
 | R1.2 | Branch-authority command handlers from `showroom_domain`, run on the branch PC inside an Isar transaction; invariant checks I1–I7; idempotency by command uid (`packages/showroom_sync`) — ⏭ later (R1 phone is read-only, the PC publishes directly) |
 | R1.3 | Sync client: push worker with backoff, pull with paging, rebase, Needs Attention list, Sync Center (Windows) — **✅ PC side 2026-12-06:** `CloudRecords` + `Publisher`, Firestore adapter, publish on start, every 5 min, on each change and on reconnect, sync indicator. Pull, Needs Attention and Sync Center later (R2) |
 | R1.4 | Attachments queue and signed URLs — ⏭ later (no photos in the cloud in the first release) |
-| R1.5 | Go Online wizard (W1–W4): account (email and password, email verification), plan, manual payment verification through an **admin console** (internal web tool for the company), backup, upload, before/after reconciliation, approve, connected — **✅ 2026-12-06:** screens 1–3 and 5, payment proofs checked in the License Manager (no web console in R1) |
-| R1.6 | Owner phone joins by signing in (email/password) or a typed 6-digit pairing code (10 min); staff PIN on the PC (single owner in R1) — **🟡 PC side ✅ 2026-12-06** (screen 4: QR + 6-digit code, Allow/Deny, Revoke, phone limit per plan); the phone side comes with R1.7. Staff PIN in R2 |
-| R1.7 | Mobile app R1: screens 01–16, owner Home, Reports, Alerts, **read-only Stock, Installments, Customers and Investment** (screens 19–20, 27–28, 30–31, 44 without actions), Demo mode, app lock, push notifications for due EMIs and alerts — ⬜ to do |
-| R1.8 | Subscription states (active, grace, expired), banners, local-only posting after expiry, export — **✅ 2026-12-06** (trial, trial ending, unpaid, payment pending, active, expired, deleted; banner; Export data) |
+| R1.5 | Go Online wizard (W1–W4): account (email and password, email verification), plan, manual payment verification through an **admin console** (internal web tool for the company), backup, upload, before/after reconciliation, approve, connected — **✅ 2026-12-06:** screens 1–3 and 5, payment proofs checked in the License Manager (no web console in R1). **2026-12-07:** plan categories (Basic, Pro, Max × Monthly / 6 Months / Yearly), upgrade with credit, Your plan, account titles and IBAN for the ways to pay, done screen after a payment; Turn off and back on with one sign-in. Manual test of every screen done 2026-12-07 |
+| R1.6 | Owner phone joins by signing in (email/password) or a typed 6-digit pairing code (10 min); staff PIN on the PC (single owner in R1) — **🟡 PC side ✅ 2026-12-06** (screen 4: QR + 6-digit code, Allow/Deny, Revoke, phone limit per plan); the phone side comes with R1.7. Staff PIN in R2. PC side checked by hand 2026-12-07 |
+| R1.7 | Mobile app R1: screens 01–16, owner Home, Reports, Alerts, **read-only Stock, Installments, Customers and Investment** (screens 19–20, 27–28, 30–31, 44), [owner PDF downloads](#r1-mobile-pdf-downloads), Demo mode, app lock, push notifications for due EMIs and alerts — ⬜ to do |
+| R1.8 | Subscription states (active, grace, expired), banners, local-only posting after expiry, export — **✅ 2026-12-06** (trial, trial ending, unpaid, payment pending, active, expired, deleted; banner; Back up this PC; checked by hand 2026-12-07) |
 | R1.9 | Turn off Cloud: download everything, convert to a local workspace, schedule cloud deletion — ⏭ later. First release: Export data + Turn off Cloud (sign out, PC data untouched) ✅ |
 | R1.10 | Monitoring, nightly invariant job, daily database snapshots, cost alerts — 🟡 nightly cleanup of unpaid trials, old pairing codes and receipt pictures runs in GitHub Actions; cost alerts ⬜ (set a budget alert in the Firebase console) |
 | R1.11 | Play Store internal testing → closed testing (12+ testers for 14 days if the account is personal) → production — ⬜ to do |
@@ -655,6 +673,7 @@ Tests:
 | Gate | Criterion |
 |---|---|
 | Migration | Stock counts, contract balances, pool cash and tax totals match to the paisa before and after |
+| R1 mobile PDFs | Authorized owner can preview, save and reopen each supported PDF. Filtered figures match the source snapshot to the paisa, and cached PDFs display their data date. |
 | Isolation | A Branch A cashier cannot see Branch B finances or documents through the UI or the API |
 | Offline | Both primary PCs and two agents work a full day offline; after reconnecting, everything syncs once, receipt numbers are unique, and invariants hold |
 | Locks and drafts | A phone draft posts automatically when the PC comes online; a conflicting draft goes to Needs Attention |
