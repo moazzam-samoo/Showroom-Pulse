@@ -426,7 +426,9 @@ class _PlanStep extends StatelessWidget {
             const SizedBox(height: AppSpacing.base),
             _para('You can choose again and send the request again.'),
           ] else
-            _para('Every plan starts with ${c.trialDays.value} days free. We check every request by hand.'),
+            _para(plan == null
+                ? '${c.trialDays.value} days free, no payment now. We check every request by hand.'
+                : 'After approval you upload your data and pay for ${plan.name}. We check every request by hand.'),
           Wrap(spacing: AppSpacing.md, runSpacing: AppSpacing.md, children: [
             CloudPlanCard(
               key: const Key('goOnline.plan.trial'),
@@ -448,7 +450,7 @@ class _PlanStep extends StatelessWidget {
                   price: PriceFormatter.formatPKR(c.priceOf(p).toDouble()),
                   oldPrice: c.priceOf(p) != p.pricePkr ? PriceFormatter.formatPKR(p.pricePkr.toDouble()) : null,
                   lines: [
-                    '${c.trialDays.value} days free first',
+                    'Pay after approval',
                     '${p.phones} owner phone${p.phones == 1 ? '' : 's'}',
                     if (c.priceOf(p) != p.pricePkr) 'Lifetime discount ${offer.lifetimeDiscountPercent}%',
                   ],
@@ -475,19 +477,26 @@ class _WaitingStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Get.find<GoOnlineController>();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _title(c.chosenPlan == null ? 'Free trial requested' : '${c.chosenPlan!.name} plan requested'),
-        _waitingLine(Icons.hourglass_top_outlined, 'Waiting for approval. This page also checks by itself.'),
-        _para('We check every request by hand, usually within a day. You can close this page and the app; '
-            'come back to Go Online later to continue.'),
-        Obx(() => Wrap(spacing: AppSpacing.md, runSpacing: AppSpacing.sm, children: [
-              _checkNow(c, 'Check now'),
-              _anotherAccount(c),
-            ])),
-      ],
-    );
+    // All of it inside Obx: the plans arrive after the page is first built.
+    return Obx(() {
+      final plan = c.chosenPlan;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _title(plan == null ? 'Free trial requested' : '${plan.name} plan requested'),
+          _waitingLine(Icons.hourglass_top_outlined, 'Waiting for approval. This page also checks by itself.'),
+          if (plan != null)
+            _para('After approval you upload your data, then pay for ${plan.name} '
+                '(${PriceFormatter.formatPKR(c.priceOf(plan).toDouble())}). Cloud works while your payment is checked.'),
+          _para('We check every request by hand, usually within a day. You can close this page and the app; '
+              'come back to Go Online later to continue.'),
+          Wrap(spacing: AppSpacing.md, runSpacing: AppSpacing.sm, children: [
+            _checkNow(c, 'Check now'),
+            _anotherAccount(c),
+          ]),
+        ],
+      );
+    });
   }
 }
 

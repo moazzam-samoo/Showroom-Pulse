@@ -165,6 +165,23 @@ void main() {
     });
   });
 
+  testWidgets('a paid plan was chosen: waiting names that plan, not the free trial, once the plans load',
+      (tester) async {
+    await tester.runAsync(() async {
+      await account.signUp(owner, 'secret123');
+      auth.verify();
+      await account.requestTrial();
+    });
+    c.choose('y1');
+    c.step.value = GoOnlineStep.waitingApproval;
+    await pump(tester);
+    await tester.runAsync(c.refreshStatus); // the plans arrive after the page is built
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Yearly plan requested'), findsOneWidget);
+    expect(find.textContaining('Free trial'), findsNothing);
+    expect(find.textContaining('pay for Yearly'), findsOneWidget);
+  });
+
   testWidgets('choose a plan: the free trial first, then the plans; a tap selects one', (tester) async {
     await tester.runAsync(() async {
       await account.signUp(owner, 'secret123');

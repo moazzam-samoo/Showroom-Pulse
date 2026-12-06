@@ -65,7 +65,7 @@ class UpgradeCloudCard extends StatelessWidget {
             else if (c.offline.value)
               _Offline(onRetry: c.load)
             else if (offer != null) ...[
-              Text('Choose your plan. Every plan starts with ${offer.trialDays} days free.',
+              Text('Choose your plan: try it free for ${offer.trialDays} days, or start a paid plan.',
                   style: AppTypography.bodyBold()),
               const SizedBox(height: AppSpacing.md),
               Wrap(
@@ -92,7 +92,7 @@ class UpgradeCloudCard extends StatelessWidget {
                       oldPrice:
                           c.priceOf(p) != p.pricePkr ? PriceFormatter.formatPKR(p.pricePkr.toDouble()) : null,
                       lines: [
-                        '${offer.trialDays} days free first',
+                        'Pay after approval',
                         '${p.phones} owner phone${p.phones == 1 ? '' : 's'}',
                       ],
                       onTap: () => c.choose(p.id),
