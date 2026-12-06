@@ -90,8 +90,11 @@ class CloudSettingsView extends StatelessWidget {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: CloudPaneHost(
-        home: Obx(() =>
-            upgrade.stage.value == CloudStage.connected ? const CloudSubscriptionPanel() : const UpgradeCloudCard()),
+        home: Obx(() => !upgrade.known.value
+            ? const SizedBox.shrink()
+            : upgrade.stage.value == CloudStage.connected
+                ? const CloudSubscriptionPanel()
+                : const UpgradeCloudCard()),
       ),
     );
   }

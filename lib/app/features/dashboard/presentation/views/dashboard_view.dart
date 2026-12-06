@@ -27,6 +27,7 @@ import '../widgets/quick_actions.dart';
 import '../widgets/investment_snapshot.dart';
 import '../widgets/kpi_detail_dialogs.dart';
 import 'package:tahir_showroom/app/core/license/license_banner.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/widgets/sync_indicator.dart';
 
 /// Dashboard View - Main screen after login
 class DashboardView extends StatefulWidget {
@@ -317,6 +318,9 @@ class _DashboardViewState extends State<DashboardView> {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
+              // Cloud sync: state, last time, Sync now (only when online)
+              const SyncStatusChip(),
               const SizedBox(width: 16),
               // Theme Toggle
               IconButton(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
@@ -108,6 +110,44 @@ void main() {
       await c.load();
       expect(c.stage.value, CloudStage.connected);
     });
+  });
+
+  test('a PC that is online shows its panel at once: no online check, no Upgrade card first (N12)', () async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(CloudAccount.lastStepKey, GoOnlineStep.connected.name);
+    await prefs.setString(CloudAccount.workspaceKey, 'ws-1');
+    await prefs.setString(CloudAccount.uploadApprovedKey, 'ws-1');
+    var asked = 0;
+    final c = UpgradeCloudController(
+      source: source,
+      isLifetime: () => lifetime,
+      onGoOnline: () {},
+      checkStatus: () {
+        asked++;
+        return Completer<GoOnlineStep>().future; // the internet is slow
+      },
+    );
+    expect(c.known.value, isFalse, reason: 'nothing is shown before the stage is known');
+    unawaited(c.load());
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    expect((c.known.value, c.stage.value), (true, CloudStage.connected));
+    expect(asked, 0);
+  });
+
+  test('half way: the stage is shown from this PC first, then checked online', () async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(CloudAccount.lastStepKey, GoOnlineStep.waitingApproval.name);
+    final c = UpgradeCloudController(
+      source: source,
+      isLifetime: () => lifetime,
+      onGoOnline: () {},
+      checkStatus: () => Completer<GoOnlineStep>().future,
+    );
+    unawaited(c.load());
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    expect((c.known.value, c.stage.value), (true, CloudStage.inProgress));
   });
 
   group('card', () {

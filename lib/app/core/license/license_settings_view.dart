@@ -7,6 +7,8 @@ import '../constants/app_spacing.dart';
 import 'license_banner.dart';
 import 'license_code_dialog.dart';
 import 'signed_license.dart';
+import '../../features/cloud/domain/cloud_status_service.dart';
+import '../../features/cloud/domain/cloud_subscription.dart';
 
 /// Settings → License: what this PC is licensed for, and renewal.
 class LicenseSettingsView extends StatelessWidget {
@@ -22,6 +24,14 @@ class LicenseSettingsView extends StatelessWidget {
         LicenseState.none => 'No license code',
       };
 
+  /// A license that works offline is the one-time (Lifetime) license.
+  static String planLabel(LicensePlan plan, int branches) =>
+      '${plan == LicensePlan.online ? 'Online' : 'Lifetime (works offline)'} · '
+      '$branches branch${branches == 1 ? '' : 'es'}';
+
+  /// The Cloud plan next to the license, once the PC is online.
+  static String? cloudLabel(CloudPlanStatus? s) => s == null ? null : '${s.title} · ${s.untilText}';
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -30,6 +40,11 @@ class LicenseSettingsView extends StatelessWidget {
 
     return Obx(() {
       final check = SignedLicense.current.value;
+      final cloud = Get.isRegistered<CloudStatusService>()
+          ? (Get.find<CloudStatusService>().subscription.value == null
+              ? null
+              : cloudLabel(Get.find<CloudStatusService>().status))
+          : null;
       final data = check?.data;
       final state = check?.state ?? LicenseState.none;
       final ok = state == LicenseState.active;
@@ -80,9 +95,8 @@ class LicenseSettingsView extends StatelessWidget {
           if (data != null) ...[
             row('Showroom', data.showroom),
             row('License', data.licenseId),
-            row('Plan',
-                '${data.plan == LicensePlan.online ? 'Online' : 'Offline'} · '
-                '${data.branches} branch${data.branches == 1 ? '' : 'es'}'),
+            row('Plan', planLabel(data.plan, data.branches)),
+            if (cloud != null) row('Cloud', cloud, key: const Key('license.cloud')),
             if (data.features.isNotEmpty)
               row('Extra features', data.features.join(', ')),
             row('Valid until', formatLicenseDate(data.validUntil)),

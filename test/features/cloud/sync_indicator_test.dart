@@ -58,5 +58,36 @@ void main() {
     final tip = tester.widget<Tooltip>(find.byType(Tooltip));
     expect(tip.message, contains('No internet.'));
   });
+  group('Dashboard chip: state, last sync time and Sync now', () {
+    testWidgets('hidden when the PC is not online', (tester) async {
+      Get.put(s);
+      await pumpWidgetInApp(tester, const SyncStatusChip());
+      expect(find.byKey(const Key('dashboard.syncNow')), findsNothing);
+    });
+
+    testWidgets('Synced with the time; the button syncs by hand; busy while syncing', (tester) async {
+      Get.put(s);
+      s.state.value = SyncIndicatorState.synced;
+      s.lastSynced.value = DateTime.now().copyWith(hour: 15, minute: 42);
+      await pumpWidgetInApp(tester, const SyncStatusChip());
+      expect(find.text('Synced · 3:42 PM'), findsOneWidget);
+
+      s.lastSynced.value = DateTime(2026, 12, 1, 9, 5);
+      await tester.pump();
+      expect(find.text('Synced · 1 Dec, 9:05 AM'), findsOneWidget);
+
+      s.state.value = SyncIndicatorState.syncing;
+      await tester.pump();
+      expect(find.text('Syncing…'), findsOneWidget);
+      expect(tester.widget<IconButton>(find.byKey(const Key('dashboard.syncNow'))).onPressed, isNull);
+
+      s.state.value = SyncIndicatorState.offline;
+      await tester.pump();
+      expect(find.text('Offline · 1 Dec, 9:05 AM'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('dashboard.syncNow')));
+      await tester.pump();
+      expect(s.state.value, SyncIndicatorState.hidden, reason: 'the button ran a sync');
+    });
+  });
 }
 // Authored by: Moazzam Samoo

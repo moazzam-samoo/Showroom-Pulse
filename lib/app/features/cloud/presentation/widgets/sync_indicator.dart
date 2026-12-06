@@ -68,4 +68,58 @@ class SyncIndicator extends StatelessWidget {
     });
   }
 }
+
+/// Dashboard header: the sync state with the last sync time, and a button
+/// to sync by hand. Shown only while the PC is online.
+class SyncStatusChip extends StatelessWidget {
+  const SyncStatusChip({super.key});
+
+  static String when(DateTime t, DateTime now) =>
+      DateUtils.isSameDay(t, now) ? DateFormat('h:mm a').format(t) : DateFormat('d MMM, h:mm a').format(t);
+
+  @override
+  Widget build(BuildContext context) {
+    if (!Get.isRegistered<CloudSyncService>()) return const SizedBox.shrink();
+    final s = Get.find<CloudSyncService>();
+    return Obx(() {
+      final state = s.state.value;
+      if (state == SyncIndicatorState.hidden) return const SizedBox.shrink();
+      final (icon, color) = SyncIndicator.look(state, Theme.of(context).colorScheme);
+      final last = s.lastSynced.value;
+      final busy = state == SyncIndicatorState.syncing;
+      final text = busy || last == null ? s.label : '${s.label} · ${when(last, DateTime.now())}';
+      return Tooltip(
+        message: [if (s.message.value.isNotEmpty) s.message.value, 'Online copy of this PC']
+            .join('\n'),
+        child: Container(
+          padding: const EdgeInsets.only(left: 12, right: 2),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: color.withValues(alpha: 0.3)),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, color: color, size: 16),
+            const SizedBox(width: 6),
+            Text(text, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w500)),
+            IconButton(
+              key: const Key('dashboard.syncNow'),
+              tooltip: 'Sync now',
+              visualDensity: VisualDensity.compact,
+              iconSize: 16,
+              color: color,
+              icon: busy
+                  ? SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: color))
+                  : const Icon(Icons.sync),
+              onPressed: busy ? null : (s.held.value != null ? ReleaseRestoreDialog.show : s.syncNow),
+            ),
+          ]),
+        ),
+      );
+    });
+  }
+}
 // Authored by: Moazzam Samoo

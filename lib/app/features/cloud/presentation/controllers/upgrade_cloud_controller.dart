@@ -85,32 +85,43 @@ class UpgradeCloudController extends GetxController {
         _ => false,
       };
 
+  /// False until [stage] has been worked out once (the view shows nothing
+  /// rather than the wrong card).
+  final known = false.obs;
+
+  void _stageFrom(SharedPreferences prefs, bool online) {
+    lastStep.value = GoOnlineStep.values.asNameMap()[prefs.getString(CloudAccount.lastStepKey)];
+    choice.value = prefs.getString(chosenPlanKey) ?? trialChoice;
+    stage.value = online
+        ? CloudStage.connected
+        : (prefs.getString(CloudAccount.lastStepKey) != null || prefs.getString(CloudAccount.workspaceKey) != null)
+            ? CloudStage.inProgress
+            : CloudStage.notStarted;
+  }
+
   /// [open]: Settings → Cloud was just opened. Go Online left half way
   /// opens again at once, where it stopped (the wizard checks Firebase).
   Future<void> load({bool open = false}) async {
     loading.value = true;
     final prefs = await SharedPreferences.getInstance();
-    if (open &&
-        prefs.getString(CloudAccount.lastStepKey) != null &&
-        await CloudSyncService.connectedWorkspace() == null) {
+    // The stage is worked out from this PC first, so the right card shows
+    // at once; the online check below only corrects it.
+    final online = await CloudSyncService.connectedWorkspace() != null;
+    _stageFrom(prefs, online);
+    known.value = true;
+    if (open && prefs.getString(CloudAccount.lastStepKey) != null && !online) {
       stage.value = CloudStage.inProgress;
       onGoOnline();
     }
     final check = checkStatus;
-    if (check != null && prefs.getString(CloudAccount.lastStepKey) != null) {
+    if (!online && check != null && prefs.getString(CloudAccount.lastStepKey) != null) {
       try {
         await check().timeout(const Duration(seconds: 15));
       } catch (e) {
         debugPrint('Go Online status not read: $e');
       }
+      _stageFrom(prefs, await CloudSyncService.connectedWorkspace() != null);
     }
-    lastStep.value = GoOnlineStep.values.asNameMap()[prefs.getString(CloudAccount.lastStepKey)];
-    choice.value = prefs.getString(chosenPlanKey) ?? trialChoice;
-    stage.value = await CloudSyncService.connectedWorkspace() != null
-        ? CloudStage.connected
-        : (prefs.getString(CloudAccount.lastStepKey) != null || prefs.getString(CloudAccount.workspaceKey) != null)
-            ? CloudStage.inProgress
-            : CloudStage.notStarted;
     try {
       offer.value = await CloudOffer.load(source).timeout(const Duration(seconds: 15));
       offline.value = false;
