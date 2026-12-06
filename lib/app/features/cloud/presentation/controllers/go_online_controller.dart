@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tahir_showroom/app/features/sync/domain/publisher.dart';
 
 import '../../domain/cloud_account.dart';
+import '../../domain/cloud_offer.dart';
 import '../../domain/cloud_upload.dart';
 
 /// Runs the first upload and the totals check (`CloudUpload.run`).
@@ -25,8 +26,23 @@ class GoOnlineController extends GetxController {
     this.onConnected,
     this.fallbackDetails,
     this.loadTrialDays,
+    this.loadOffer,
+    this.isLifetime,
     this.pollEvery = const Duration(seconds: 5),
   });
+
+  /// The plans and the trial length for the plan step (`plans/*`,
+  /// `billing/config`); without it only the free trial is offered.
+  final Future<CloudOffer> Function()? loadOffer;
+
+  /// This PC has a Lifetime license: plans show the discounted price.
+  final bool Function()? isLifetime;
+
+  /// [choice] for the free trial; otherwise a plan id.
+  static const trialChoice = 'trial';
+
+  /// The plan chosen on the plan step, kept until it is paid.
+  static const chosenPlanKey = 'cloud_chosen_plan';
 
   final CloudAccount account;
   final UploadRunner upload;
@@ -62,6 +78,15 @@ class GoOnlineController extends GetxController {
   final info = ''.obs;
   final trialDays = defaultTrialDays.obs;
 
+  /// The plans read for the plan step (null: not read, e.g. offline).
+  final offer = Rxn<CloudOffer>();
+
+  /// The free trial ([trialChoice]) or a plan id.
+  final choice = trialChoice.obs;
+
+  /// Check now is running (the only spinner while waiting).
+  final checking = false.obs;
+
   final uploading = false.obs;
   final uploadStage = Rxn<UploadStage>();
   final uploadResult = Rxn<CloudUploadResult>();
@@ -69,6 +94,21 @@ class GoOnlineController extends GetxController {
 
   Timer? _timer;
   bool _trialDaysLoaded = false;
+  bool _offerLoaded = false;
+
+  /// The paid plan chosen, or null for the free trial.
+  OfferPlan? get chosenPlan =>
+      choice.value == trialChoice ? null : offer.value?.plans.where((p) => p.id == choice.value).firstOrNull;
+
+  /// Connected with a paid plan chosen on the plan step: Pay for it next.
+  OfferPlan? get planToPay => step.value == GoOnlineStep.connected ? chosenPlan : null;
+
+  bool get lifetime => isLifetime?.call() ?? false;
+
+  /// The plan's price for this PC (the Lifetime discount included).
+  int priceOf(OfferPlan p) => offer.value?.priceFor(p, lifetime: lifetime) ?? p.pricePkr;
+
+  void choose(String id) => choice.value = id;
 
   /// Stepper item (0-4) for the current step.
   int get stepperIndex => switch (step.value) {
@@ -109,7 +149,7 @@ class GoOnlineController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    refreshStatus();
+    restoreSaved().then((_) => refreshStatus());
     final every = pollEvery;
     if (every != null) _timer = Timer.periodic(every, (_) => pollNow());
   }
@@ -131,6 +171,7 @@ class GoOnlineController extends GetxController {
 
   /// Reads where the owner is from Firebase.
   Future<void> refreshStatus({bool quiet = false}) async {
+    if (!_restored) await restoreSaved();
     try {
       _apply(await account.status());
       if (!quiet) error.value = '';
@@ -138,6 +179,55 @@ class GoOnlineController extends GetxController {
       if (!quiet) error.value = e.message;
     }
     if (step.value == GoOnlineStep.requestTrial || step.value == GoOnlineStep.rejected) await _loadTrialDays();
+    if (step.value != GoOnlineStep.account && step.value != GoOnlineStep.verifyEmail) await _loadOffer();
+  }
+
+  /// The owner pressed Check now: looks at once and says what is still
+  /// missing (the page also looks by itself every few seconds, quietly).
+  Future<void> checkNow() async {
+    if (checking.value || busy.value) return;
+    checking.value = true;
+    final before = step.value;
+    try {
+      await refreshStatus();
+      if (step.value == before && error.value.isEmpty) {
+        info.value = switch (before) {
+          GoOnlineStep.verifyEmail =>
+            'Your email is not verified yet. Click the link in the email, then press Check again.',
+          GoOnlineStep.waitingApproval => 'Your request is not approved yet. We usually answer within a day.',
+          _ => '',
+        };
+      }
+    } finally {
+      checking.value = false;
+    }
+  }
+
+  Future<void> _loadOffer() async {
+    final load = loadOffer;
+    if (_offerLoaded || load == null) return;
+    try {
+      final o = await load();
+      offer.value = o;
+      if (o.trialDays > 0) trialDays.value = o.trialDays;
+      _offerLoaded = true;
+      if (choice.value != trialChoice && !o.plans.any((p) => p.id == choice.value)) choice.value = trialChoice;
+    } catch (e) {
+      debugPrint('Go Online: plans not read: $e');
+    }
+  }
+
+  bool _restored = false;
+
+  /// The step and the plan from the last time, shown at once when the
+  /// wizard opens again; Firebase is asked right after.
+  Future<void> restoreSaved() async {
+    _restored = true;
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(chosenPlanKey);
+    if (saved != null && saved.isNotEmpty) choice.value = saved;
+    final last = GoOnlineStep.values.asNameMap()[prefs.getString(CloudAccount.lastStepKey)];
+    if (last != null && step.value == GoOnlineStep.account) step.value = last;
   }
 
   void _apply(GoOnlineStatus s) {
@@ -200,6 +290,12 @@ class GoOnlineController extends GetxController {
   }
 
   Future<void> requestTrial() => _act(() async {
+        final prefs = await SharedPreferences.getInstance();
+        if (choice.value == trialChoice) {
+          await prefs.remove(chosenPlanKey);
+        } else {
+          await prefs.setString(chosenPlanKey, choice.value);
+        }
         await account.requestTrial(details: await _detailsIfNoneSaved());
         _apply(await account.status());
       });

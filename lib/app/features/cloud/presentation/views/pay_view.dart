@@ -16,8 +16,9 @@ class PayView extends StatelessWidget {
 
   static const route = '/cloud/pay';
 
-  /// Opens the page (from Settings → Cloud or the banner).
-  static void open() => Get.toNamed(route);
+  /// Opens the page (from Settings → Cloud, the banner, or Go Online with
+  /// the plan the owner chose there).
+  static void open([String? planId]) => Get.toNamed(route, arguments: planId);
 
   @override
   Widget build(BuildContext context) {

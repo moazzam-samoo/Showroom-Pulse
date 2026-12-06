@@ -12,6 +12,7 @@ import 'package:tahir_showroom/app/features/sync/domain/publisher.dart';
 import '../../data/cloud_connection.dart';
 import '../../data/firebase_cloud.dart';
 import '../../domain/cloud_account.dart';
+import '../../domain/cloud_offer.dart';
 import '../../domain/cloud_status_service.dart';
 import '../../domain/cloud_sync_service.dart';
 import '../../domain/cloud_upload.dart';
@@ -59,6 +60,8 @@ class GoOnlineBinding extends Bindings {
               phone: settings.showroomPhone ?? '',
               email: ''),
       loadTrialDays: cloudTrialDays,
+      loadOffer: () => CloudOffer.load(FirestorePlanSource()),
+      isLifetime: () => SignedLicense.current.value?.data?.plan == LicensePlan.offline,
     );
   }
 }

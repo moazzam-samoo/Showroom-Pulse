@@ -22,8 +22,10 @@ void main() {
   });
   tearDown(Get.reset);
 
-  Future<void> show(WidgetTester tester, {bool dark = false, Size size = const Size(1400, 900)}) async {
+  Future<void> show(WidgetTester tester,
+      {bool dark = false, Size size = const Size(1400, 900), String? planId}) async {
     c = Get.put(PayController(
+      initialPlanId: planId,
       loadOffer: () async => offer,
       store: proofs,
       workspace: () async => 'ws-1',
@@ -45,6 +47,11 @@ void main() {
     await tester.pump();
     expect(find.text('Account number: PK00MEZN0000'), findsOneWidget);
     expect(find.text('Bank: Meezan Bank'), findsOneWidget);
+  });
+
+  testWidgets('opened from Go Online: the plan chosen there is already chosen here', (tester) async {
+    await show(tester, planId: 'y');
+    expect(c.plan.value?.id, 'y');
   });
 
   testWidgets('a Lifetime PC sees the full and the discounted price', (tester) async {

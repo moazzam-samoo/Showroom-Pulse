@@ -134,11 +134,14 @@ void main() {
       expect(find.textContaining('Prices will be shown here'), findsOneWidget);
     });
 
-    testWidgets('half way: Continue; online: no upgrade offer', (tester) async {
+    testWidgets('half way: where Go Online stopped, not the plans again; online: no upgrade offer', (tester) async {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(CloudAccount.lastStepKey, GoOnlineStep.verifyEmail.name);
+      await prefs.setString(CloudAccount.lastStepKey, GoOnlineStep.waitingApproval.name);
       final c = await pump(tester);
       expect(find.text('Continue Go Online'), findsOneWidget);
+      expect(find.text('Go Online in progress'), findsOneWidget);
+      expect(find.textContaining('Waiting for approval'), findsOneWidget);
+      expect(find.text('Monthly'), findsNothing, reason: 'the plans were already chosen in the wizard');
       await prefs.setString(CloudAccount.workspaceKey, 'ws-1');
       await prefs.setString(CloudAccount.uploadApprovedKey, 'ws-1');
       await tester.runAsync(c.load);

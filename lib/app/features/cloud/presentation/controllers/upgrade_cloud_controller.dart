@@ -26,6 +26,20 @@ class UpgradeCloudController extends GetxController {
   final offer = Rxn<CloudOffer>();
   final stage = CloudStage.notStarted.obs;
 
+  /// Where Go Online stopped on this PC (while [stage] is in progress).
+  final lastStep = Rxn<GoOnlineStep>();
+
+  /// What is next, in plain words, for the half-way card.
+  static String nextText(GoOnlineStep? s) => switch (s) {
+        GoOnlineStep.verifyEmail => 'Verify your email: click the link we sent, then open Go Online.',
+        GoOnlineStep.requestTrial => 'Choose your plan to continue.',
+        GoOnlineStep.waitingApproval => 'Waiting for approval. We usually answer within a day.',
+        GoOnlineStep.rejected => 'Your request was not approved. Open Go Online to see why.',
+        GoOnlineStep.upload => 'Approved. Upload your data and check the totals.',
+        GoOnlineStep.wrongPc => 'This online account belongs to another PC.',
+        _ => 'Sign in to your online account to continue.',
+      };
+
   bool get lifetime => isLifetime();
 
   @override
@@ -37,6 +51,7 @@ class UpgradeCloudController extends GetxController {
   Future<void> load() async {
     loading.value = true;
     final prefs = await SharedPreferences.getInstance();
+    lastStep.value = GoOnlineStep.values.asNameMap()[prefs.getString(CloudAccount.lastStepKey)];
     stage.value = await CloudSyncService.connectedWorkspace() != null
         ? CloudStage.connected
         : (prefs.getString(CloudAccount.lastStepKey) != null || prefs.getString(CloudAccount.workspaceKey) != null)

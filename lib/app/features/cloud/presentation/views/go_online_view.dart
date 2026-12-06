@@ -8,10 +8,12 @@ import 'package:tahir_showroom/app/core/widgets/app_button.dart';
 import 'package:tahir_showroom/app/core/widgets/app_text_field.dart';
 
 import '../../domain/cloud_account.dart';
+import '../../domain/cloud_offer.dart';
 import '../../domain/cloud_totals.dart';
 import '../../domain/cloud_upload.dart';
 import '../controllers/go_online_controller.dart';
 import 'pair_phone_view.dart';
+import 'pay_view.dart';
 
 /// Screen 2, the Go Online wizard (plan §4.6, W2), as a page.
 class GoOnlineView extends StatelessWidget {
@@ -40,7 +42,7 @@ class GoOnlineView extends StatelessWidget {
 class GoOnlinePanel extends StatelessWidget {
   const GoOnlinePanel({super.key});
 
-  static const steps = ['Account', 'Verify email', 'Free trial', 'Upload & check', 'Connected'];
+  static const steps = ['Account', 'Verify email', 'Plan', 'Upload & check', 'Connected'];
 
   @override
   Widget build(BuildContext context) {
@@ -70,7 +72,21 @@ class GoOnlinePanel extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (c.offline.value) const _Banner(key: Key('goOnline.offline')),
-                        _StepBody(c.step.value),
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          switchInCurve: Curves.easeOut,
+                          switchOutCurve: Curves.easeIn,
+                          layoutBuilder: (current, previous) =>
+                              Stack(alignment: Alignment.topLeft, children: [...previous, if (current != null) current]),
+                          transitionBuilder: (child, a) => FadeTransition(
+                            opacity: a,
+                            child: SlideTransition(
+                              position: Tween(begin: const Offset(0.03, 0), end: Offset.zero).animate(a),
+                              child: child,
+                            ),
+                          ),
+                          child: KeyedSubtree(key: ValueKey(c.step.value), child: _StepBody(c.step.value)),
+                        ),
                         if (c.error.value.isNotEmpty) ...[
                           const SizedBox(height: AppSpacing.base),
                           _Note(c.error.value, error: true),
@@ -179,7 +195,7 @@ class _StepBody extends StatelessWidget {
         GoOnlineStep.account => const _AccountStep(),
         GoOnlineStep.wrongPc => const _WrongPcStep(),
         GoOnlineStep.verifyEmail => const _VerifyStep(),
-        GoOnlineStep.requestTrial || GoOnlineStep.rejected => const _TrialStep(),
+        GoOnlineStep.requestTrial || GoOnlineStep.rejected => const _PlanStep(),
         GoOnlineStep.waitingApproval => const _WaitingStep(),
         GoOnlineStep.upload => const _UploadStep(),
         GoOnlineStep.connected => const _ConnectedStep(),
@@ -192,13 +208,25 @@ Widget _title(String text) =>
 Widget _para(String text) =>
     Padding(padding: const EdgeInsets.only(bottom: AppSpacing.base), child: Text(text, style: AppTypography.body()));
 
-Widget _waitingLine(String text) => Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.base),
-      child: Row(children: [
-        const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(child: Text(text, style: AppTypography.bodyMedium())),
-      ]),
+/// What the page is waiting for, with an icon (no endless spinner: the
+/// page still checks quietly, and Check now asks at once).
+Widget _waitingLine(IconData icon, String text) => Builder(
+      builder: (context) => Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.base),
+        child: Row(children: [
+          Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(child: Text(text, style: AppTypography.bodyMedium())),
+        ]),
+      ),
+    );
+
+Widget _checkNow(GoOnlineController c, String text) => AppButton(
+      key: const Key('goOnline.checkNow'),
+      text: text,
+      icon: Icons.refresh,
+      isLoading: c.checking.value,
+      onPressed: c.checking.value || c.busy.value ? null : c.checkNow,
     );
 
 Widget _anotherAccount(GoOnlineController c) => AppButton(
@@ -340,8 +368,10 @@ class _VerifyStep extends StatelessWidget {
             _title('Verify your email'),
             _para('We sent a link to ${c.email.value}. Open your email and click the link '
                 '(look in Spam if it is not there).'),
-            _waitingLine('Waiting for the click. This page moves on by itself.'),
+            _waitingLine(Icons.mark_email_unread_outlined,
+                'After you click the link, press "I have verified" (this page also checks by itself).'),
             Wrap(spacing: AppSpacing.md, runSpacing: AppSpacing.sm, children: [
+              _checkNow(c, 'I have verified'),
               AppButton(
                 key: const Key('goOnline.sendAgain'),
                 text: 'Send again',
@@ -357,30 +387,63 @@ class _VerifyStep extends StatelessWidget {
   }
 }
 
-// ---- 3 Free trial ----
+// ---- 3 Plan ----
 
-class _TrialStep extends StatelessWidget {
-  const _TrialStep();
+/// The free trial and the paid plans as cards, as real apps show them. A
+/// paid plan also starts with the free trial; it is paid for once the PC
+/// is connected (or later in Settings → Cloud).
+class _PlanStep extends StatelessWidget {
+  const _PlanStep();
 
   @override
   Widget build(BuildContext context) {
     final c = Get.find<GoOnlineController>();
     return Obx(() {
       final rejected = c.step.value == GoOnlineStep.rejected;
+      final offer = c.offer.value;
+      final plan = c.chosenPlan;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _title(rejected ? 'Your request was not approved' : 'Free trial'),
+          _title(rejected ? 'Your request was not approved' : 'Choose your plan'),
           if (rejected) ...[
             _Note(c.reason.value.isEmpty ? 'No reason was given.' : c.reason.value, error: true),
             const SizedBox(height: AppSpacing.base),
-            _para('You can send the request again.'),
+            _para('You can choose again and send the request again.'),
           ] else
-            _para('${c.trialDays.value} days free: the online copy of your showroom and the phone app. '
-                'We check every request by hand.'),
+            _para('Every plan starts with ${c.trialDays.value} days free. We check every request by hand.'),
+          Wrap(spacing: AppSpacing.md, runSpacing: AppSpacing.md, children: [
+            _PlanCard(
+              key: const Key('goOnline.plan.trial'),
+              selected: c.choice.value == GoOnlineController.trialChoice,
+              title: 'Free trial',
+              subtitle: '${c.trialDays.value} days free',
+              price: 'Rs. 0',
+              lines: const ['Online copy of your showroom', '1 owner phone', 'No payment now'],
+              badge: 'Start here',
+              onTap: () => c.choose(GoOnlineController.trialChoice),
+            ),
+            if (offer != null)
+              for (final p in offer.plans)
+                _PlanCard(
+                  key: Key('goOnline.plan.${p.id}'),
+                  selected: c.choice.value == p.id,
+                  title: p.name,
+                  subtitle: CloudOffer.lengthLabel(p.days),
+                  price: PriceFormatter.formatPKR(c.priceOf(p).toDouble()),
+                  oldPrice: c.priceOf(p) != p.pricePkr ? PriceFormatter.formatPKR(p.pricePkr.toDouble()) : null,
+                  lines: [
+                    '${c.trialDays.value} days free first',
+                    '${p.phones} owner phone${p.phones == 1 ? '' : 's'}',
+                    if (c.priceOf(p) != p.pricePkr) 'Lifetime discount ${offer.lifetimeDiscountPercent}%',
+                  ],
+                  onTap: () => c.choose(p.id),
+                ),
+          ]),
+          const SizedBox(height: AppSpacing.lg),
           AppButton(
             key: const Key('goOnline.requestTrial'),
-            text: rejected ? 'Send again' : 'Request free trial',
+            text: plan == null ? (rejected ? 'Send again' : 'Request free trial') : 'Continue with ${plan.name}',
             icon: Icons.send_outlined,
             isLoading: c.busy.value,
             onPressed: c.busy.value ? null : c.requestTrial,
@@ -388,6 +451,90 @@ class _TrialStep extends StatelessWidget {
         ],
       );
     });
+  }
+}
+
+class _PlanCard extends StatelessWidget {
+  const _PlanCard({
+    super.key,
+    required this.selected,
+    required this.title,
+    required this.subtitle,
+    required this.price,
+    required this.lines,
+    required this.onTap,
+    this.oldPrice,
+    this.badge,
+  });
+  final bool selected;
+  final String title, subtitle, price;
+  final String? oldPrice, badge;
+  final List<String> lines;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          width: 180,
+          padding: const EdgeInsets.all(AppSpacing.base),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(
+                color: selected ? scheme.primary : Theme.of(context).dividerColor, width: selected ? 2 : 1),
+            color: selected ? scheme.primary.withValues(alpha: 0.07) : scheme.surface,
+            boxShadow: selected
+                ? [BoxShadow(color: scheme.primary.withValues(alpha: 0.18), blurRadius: 12, offset: const Offset(0, 4))]
+                : const [],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Expanded(child: Text(title, style: AppTypography.bodyBold())),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  child: Icon(selected ? Icons.radio_button_checked : Icons.radio_button_off,
+                      key: ValueKey(selected), size: 20, color: selected ? scheme.primary : scheme.outline),
+                ),
+              ]),
+              Text(subtitle, style: AppTypography.caption()),
+              const SizedBox(height: AppSpacing.sm),
+              if (oldPrice != null)
+                Text(oldPrice!, style: AppTypography.caption().copyWith(decoration: TextDecoration.lineThrough)),
+              Text(price, style: AppTypography.h3().copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: AppSpacing.sm),
+              for (final l in lines)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Icon(Icons.check, size: 14, color: scheme.primary),
+                    const SizedBox(width: 4),
+                    Expanded(child: Text(l, style: AppTypography.caption())),
+                  ]),
+                ),
+              if (badge != null) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: Text(badge!, style: AppTypography.caption(color: scheme.primary)),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -400,11 +547,14 @@ class _WaitingStep extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _title('Free trial requested'),
-        _waitingLine('Waiting for approval. This page moves on by itself.'),
+        _title(c.chosenPlan == null ? 'Free trial requested' : '${c.chosenPlan!.name} plan requested'),
+        _waitingLine(Icons.hourglass_top_outlined, 'Waiting for approval. This page also checks by itself.'),
         _para('We check every request by hand, usually within a day. You can close this page and the app; '
             'come back to Go Online later to continue.'),
-        Obx(() => _anotherAccount(c)),
+        Obx(() => Wrap(spacing: AppSpacing.md, runSpacing: AppSpacing.sm, children: [
+              _checkNow(c, 'Check now'),
+              _anotherAccount(c),
+            ])),
       ],
     );
   }
@@ -538,6 +688,7 @@ class _ConnectedStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pay = Get.find<GoOnlineController>().planToPay;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -548,11 +699,21 @@ class _ConnectedStep extends StatelessWidget {
         ]),
         _para('Your data is copied online and keeps working offline on this PC. '
             'Pair your phone to see the showroom on it.'),
+        if (pay != null)
+          _para('You chose ${pay.name}. Your free days have started; pay now or later from Settings → Cloud.'),
         Wrap(spacing: AppSpacing.md, runSpacing: AppSpacing.sm, children: [
-          const AppButton(
-            key: Key('goOnline.pairPhone'),
+          if (pay != null)
+            AppButton(
+              key: const Key('goOnline.payNow'),
+              text: 'Pay for ${pay.name}',
+              icon: Icons.payments_outlined,
+              onPressed: () => PayView.open(pay.id),
+            ),
+          AppButton(
+            key: const Key('goOnline.pairPhone'),
             text: 'Pair a phone',
             icon: Icons.qr_code_2,
+            variant: pay == null ? AppButtonVariant.primary : AppButtonVariant.secondary,
             onPressed: PairPhoneView.open,
           ),
           AppButton(

@@ -48,6 +48,15 @@ void main() {
     expect(find.textContaining('Scan QR'), findsWidgets);
   });
 
+  testWidgets('the countdown moves every second on the screen (manual test: it stayed at 9:59)', (tester) async {
+    await show(tester);
+    expect(find.text('Valid for 10:00'), findsOneWidget);
+    now = now.add(const Duration(seconds: 61));
+    c.tick();
+    await tester.pump();
+    expect(find.text('Valid for 8:59'), findsOneWidget);
+  });
+
   testWidgets('a phone asks: its name, Allow and Deny; Allow shows it paired', (tester) async {
     await show(tester);
     store.request(c.code.value, 'phone-1', 'Pixel 7');

@@ -22,6 +22,7 @@ class PayBinding extends Bindings {
         workspace: CloudAccount.savedWorkspace,
         isLifetime: () => SignedLicense.current.value?.data?.plan == LicensePlan.offline,
         pickImage: pickReceipt,
+        initialPlanId: Get.arguments is String ? Get.arguments as String : null,
         onSent: () {
           if (Get.isRegistered<CloudStatusService>()) Get.find<CloudStatusService>().refresh();
         },

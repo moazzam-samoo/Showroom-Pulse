@@ -114,7 +114,9 @@ class _Waiting extends StatelessWidget {
   final PairPhoneController c;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Obx(() => _build(context));
+
+  Widget _build(BuildContext context) {
     final code = c.code.value;
     final steps = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -131,7 +133,9 @@ class _Waiting extends StatelessWidget {
           key: const Key('pair.code'),
           style: AppTypography.h1().copyWith(letterSpacing: 4),
         ),
-        Text('Valid for ${c.countdown}', key: const Key('pair.countdown'), style: AppTypography.bodyMedium()),
+        // Its own Obx: the panel's Obx does not see what this widget reads.
+        Obx(() => Text('Valid for ${c.countdown}',
+            key: const Key('pair.countdown'), style: AppTypography.bodyMedium())),
         const SizedBox(height: AppSpacing.sm),
         Text(
           'You will be asked to allow the phone here before it can see anything.',
@@ -167,7 +171,9 @@ class _Requested extends StatelessWidget {
   final PairPhoneController c;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Obx(() => _build(context));
+
+  Widget _build(BuildContext context) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpacing.base),

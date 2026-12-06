@@ -27,6 +27,7 @@ class UpgradeCloudCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Obx(() {
       if (c.stage.value == CloudStage.connected) return const _Connected();
+      if (c.stage.value == CloudStage.inProgress) return _InProgress(c);
       final offer = c.offer.value;
       return Container(
         width: double.infinity,
@@ -179,6 +180,48 @@ class _Connected extends StatelessWidget {
             key: const Key('cloud.openWizard'),
             text: 'Open Go Online',
             variant: AppButtonVariant.secondary,
+            onPressed: c.onGoOnline,
+          ),
+        ],
+      ),
+    );
+  }
+}
+/// Go Online was started on this PC and not finished: where it stopped
+/// and Continue (the plans were already chosen in the wizard).
+class _InProgress extends StatelessWidget {
+  const _InProgress(this.c);
+  final UpgradeCloudController c;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: scheme.primary.withValues(alpha: 0.35)),
+        color: scheme.primary.withValues(alpha: 0.04),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(Icons.cloud_sync_outlined, color: scheme.primary, size: 28),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(child: Text('Go Online in progress', style: AppTypography.h2())),
+          ]),
+          const SizedBox(height: AppSpacing.sm),
+          Text(UpgradeCloudController.nextText(c.lastStep.value), style: AppTypography.body()),
+          const SizedBox(height: AppSpacing.sm),
+          Text('The offline app keeps working meanwhile. Your data stays on this PC.',
+              style: AppTypography.caption(color: scheme.onSurface.withValues(alpha: 0.7))),
+          const SizedBox(height: AppSpacing.lg),
+          AppButton(
+            key: const Key('cloud.goOnline'),
+            text: 'Continue Go Online',
+            icon: Icons.arrow_forward,
             onPressed: c.onGoOnline,
           ),
         ],

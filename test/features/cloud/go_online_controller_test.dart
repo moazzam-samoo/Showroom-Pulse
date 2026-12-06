@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_account.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_totals.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_offer.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_upload.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/controllers/go_online_controller.dart';
 import 'package:tahir_showroom/app/features/sync/domain/publisher.dart';
@@ -23,7 +24,12 @@ void main() {
   const matching = [TotalsRow('Bikes in stock', 3, 3, money: false), TotalsRow('Cash: Personal', 500000, 500000, money: true)];
   const synced = PublishRun(published: 12, deleted: 0, status: PublishStatus.synced);
 
-  GoOnlineController make({OwnerDetails? fallback, Future<int?> Function()? trialDays}) => GoOnlineController(
+  const offer = CloudOffer(plans: [
+    OfferPlan(id: 'm1', name: 'Monthly', days: 30, pricePkr: 3400),
+    OfferPlan(id: 'y1', name: 'Yearly', days: 365, pricePkr: 18000, phones: 3),
+  ], trialDays: 15);
+
+  GoOnlineController make({OwnerDetails? fallback, Future<int?> Function()? trialDays, Future<CloudOffer> Function()? loadOffer}) => GoOnlineController(
         account: account,
         upload: (onStage) async {
           onStage(UploadStage.uploading);
@@ -36,6 +42,7 @@ void main() {
         onConnected: () => connectedCalls++,
         fallbackDetails: fallback,
         loadTrialDays: trialDays,
+        loadOffer: loadOffer,
         pollEvery: null,
       );
 
@@ -266,6 +273,89 @@ void main() {
     await c.useAnotherAccount();
     expect(c.step.value, GoOnlineStep.account);
     expect(await CloudAccount.savedWorkspace(), isNull);
+  });
+
+  group('plans and Check now (manual test 2026-12-06: no endless spinner; the free trial is one of the plans)', () {
+    test('the plan step lists the free trial first, chosen, and the paid plans', () async {
+      c = make(loadOffer: () async => offer);
+      await c.signUp(owner, 'secret123');
+      auth.verify();
+      await c.pollNow();
+      expect(c.step.value, GoOnlineStep.requestTrial);
+      expect(c.offer.value!.plans.map((p) => p.name), ['Monthly', 'Yearly']);
+      expect(c.choice.value, GoOnlineController.trialChoice);
+      expect(c.chosenPlan, isNull);
+    });
+
+    test('a paid plan chosen: the request goes the same way, and once connected it is offered to pay', () async {
+      c = make(loadOffer: () async => offer);
+      await c.signUp(owner, 'secret123');
+      auth.verify();
+      await c.pollNow();
+      c.choose('y1');
+      expect(c.chosenPlan!.name, 'Yearly');
+      await c.requestTrial();
+      expect(c.step.value, GoOnlineStep.waitingApproval);
+
+      // The wizard is closed and opened again: the choice is remembered.
+      c = make(loadOffer: () async => offer);
+      approve();
+      await c.refreshStatus();
+      uploads.add(const CloudUploadResult(synced, matching));
+      await c.startUpload();
+      await c.approveTotals();
+      expect(c.step.value, GoOnlineStep.connected);
+      expect(c.planToPay?.id, 'y1');
+    });
+
+    test('the free trial chosen: nothing to pay when connected', () async {
+      c = make(loadOffer: () async => offer);
+      await toUploadStep();
+      uploads.add(const CloudUploadResult(synced, matching));
+      await c.startUpload();
+      await c.approveTotals();
+      expect(c.planToPay, isNull);
+    });
+
+    test('plans cannot be read (offline): the free trial is still offered', () async {
+      c = make(loadOffer: () async => throw Exception('offline'));
+      await c.signUp(owner, 'secret123');
+      auth.verify();
+      await c.pollNow();
+      expect(c.offer.value, isNull);
+      expect(c.choice.value, GoOnlineController.trialChoice);
+    });
+
+    test('opened again: the saved step shows at once, before Firebase answers', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(CloudAccount.lastStepKey, GoOnlineStep.waitingApproval.name);
+      await prefs.setString(GoOnlineController.chosenPlanKey, 'y1');
+      await c.restoreSaved();
+      expect((c.step.value, c.choice.value), (GoOnlineStep.waitingApproval, 'y1'));
+    });
+
+    test('Check now on Verify email: says so when the link was not clicked yet, moves on when it was', () async {
+      await c.signUp(owner, 'secret123');
+      await c.checkNow();
+      expect(c.step.value, GoOnlineStep.verifyEmail);
+      expect(c.info.value, contains('not verified yet'));
+      expect(c.checking.value, isFalse);
+      auth.verify();
+      await c.checkNow();
+      expect(c.step.value, GoOnlineStep.requestTrial);
+    });
+
+    test('Check now while waiting for approval: not approved yet, then moves on', () async {
+      await c.signUp(owner, 'secret123');
+      auth.verify();
+      await c.pollNow();
+      await c.requestTrial();
+      await c.checkNow();
+      expect(c.info.value, contains('not approved yet'));
+      approve();
+      await c.checkNow();
+      expect(c.step.value, GoOnlineStep.upload);
+    });
   });
 }
 // Authored by: Moazzam Samoo
