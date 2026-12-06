@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:showroom_firestore/showroom_firestore.dart';
 import 'package:showroom_sync/showroom_sync.dart';
@@ -31,7 +30,7 @@ void main() {
   Future<void> connect() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(CloudAccount.workspaceKey, 'ws-1');
-    await prefs.setBool(CloudAccount.uploadApprovedKey, true);
+    await prefs.setString(CloudAccount.uploadApprovedKey, 'ws-1');
   }
 
   setUp(() {

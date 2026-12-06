@@ -16,6 +16,7 @@ String subscriptionLabel(SubscriptionState s) => switch (s) {
   SubscriptionState.unpaid => 'Unpaid',
   SubscriptionState.deleteDue => 'Due for delete',
   SubscriptionState.active => 'Paid',
+  SubscriptionState.grace => 'Grace (renew)',
   SubscriptionState.expired => 'Expired',
   SubscriptionState.deleted => 'Deleted',
 };
@@ -26,6 +27,7 @@ Color subscriptionColor(SubscriptionState s) => switch (s) {
   SubscriptionState.unpaid => const Color(0xFFEF4444),
   SubscriptionState.deleteDue => const Color(0xFFB91C1C),
   SubscriptionState.active => const Color(0xFF16A34A),
+  SubscriptionState.grace => const Color(0xFFF59E0B),
   SubscriptionState.expired => const Color(0xFFB45309),
   SubscriptionState.deleted => const Color(0xFF64748B),
 };

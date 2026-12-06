@@ -42,6 +42,27 @@ void main() {
     expect(stages, [UploadStage.uploading, UploadStage.checking, UploadStage.done]);
   });
 
+  test('a backup of the PC is saved first (plan §12: backup, then upload)', () async {
+    final stages = <UploadStage>[];
+    var sentWhenBackedUp = -1;
+    final r = await CloudUpload(env.isar, invest, cloud, workspace: ws, pageSize: 2, backup: () async {
+      sentWhenBackedUp = (await CloudExportCount.records(cloud, ws));
+      return 'C:/backups/go_online.showroompulse';
+    }).run(onStage: stages.add);
+    expect(sentWhenBackedUp, 0, reason: 'nothing is sent before the backup is saved');
+    expect(stages.first, UploadStage.backup);
+    expect(r.backupPath, 'C:/backups/go_online.showroompulse');
+    expect(r.allMatch, isTrue);
+  });
+
+  test('the backup could not be saved: nothing is sent', () async {
+    await expectLater(
+      CloudUpload(env.isar, invest, cloud, workspace: ws, backup: () async => null).run(),
+      throwsA(isA<CloudBackupException>()),
+    );
+    expect(await CloudExportCount.records(cloud, ws), 0);
+  });
+
   test('a record missing in the cloud is shown, not hidden', () async {
     final r = await upload(_LosesBikeE2()).run();
     expect(r.allMatch, isFalse);
@@ -73,5 +94,9 @@ class _LosesBikeE2 extends MemorySyncStore {
       (await super.changesAfter(workspace, seq, limit: limit, branches: branches))
           .where((r) => !(r.type == 'bike' && r.data['engineNumber'] == 'E2'))
           .toList();
+}
+class CloudExportCount {
+  static Future<int> records(SyncStore store, String ws) async =>
+      (await store.changesAfter(ws, 0, limit: 10000)).length;
 }
 // Authored by: Moazzam Samoo

@@ -111,15 +111,32 @@ void main() {
     expect(CloudTotals.fromRecords(withTombstone).bikesInStock, 2);
   });
 
-  test('money matches within one rupee (paisa rounding per row)', () {
+  test('money must match to the paisa: one paisa off is a difference', () {
     const a = CloudTotals(
         bikesInStock: 0, openContracts: 0, outstandingPaisa: 1000, poolsPaisa: {}, taxDuePaisa: 0);
     const b = CloudTotals(
-        bikesInStock: 0, openContracts: 0, outstandingPaisa: 1099, poolsPaisa: {}, taxDuePaisa: 0);
-    const c = CloudTotals(
-        bikesInStock: 0, openContracts: 0, outstandingPaisa: 1100, poolsPaisa: {}, taxDuePaisa: 0);
-    expect(CloudTotals.compare(a, b).every((r) => r.matches), isTrue);
-    expect(CloudTotals.compare(a, c).where((r) => !r.matches).single.label, 'Outstanding installments');
+        bikesInStock: 0, openContracts: 0, outstandingPaisa: 1001, poolsPaisa: {}, taxDuePaisa: 0);
+    expect(CloudTotals.compare(a, a).every((r) => r.matches), isTrue);
+    expect(CloudTotals.compare(a, b).where((r) => !r.matches).single.label, 'Outstanding installments');
+  });
+
+  test('fractions of a paisa on many rows: the PC rounds each row as the cloud does, so they match exactly',
+      () async {
+    for (var i = 0; i < 3; i++) {
+      await invest.addCapitalInvestment(amount: 1000.004, date: DateTime(2026, 1, 1));
+    }
+    final c = await env.addCustomer();
+    for (var i = 0; i < 3; i++) {
+      final bike = await env.addBike(engine: 'F$i', chassis: 'G$i', status: BikeStatusEnum.installment);
+      final k = await env.addContract(bike: bike, customer: c, total: 1000.004, down: 0);
+      k.totalPaid = 0;
+      await env.isar.writeTxn(() => env.isar.installmentContracts.put(k));
+    }
+    final pc = await CloudTotals.ofPc(env.isar, invest);
+    final rows = CloudTotals.compare(pc, CloudTotals.fromRecords(await CloudRecords.snapshot(env.isar)));
+    expect(rows.every((r) => r.matches), isTrue, reason: rows.where((r) => !r.matches).join('; '));
+    expect(pc.outstandingPaisa, 300000);
+    expect(pc.poolsPaisa['personalCapital'], 300000);
   });
 
   test('an empty showroom matches an empty cloud', () async {

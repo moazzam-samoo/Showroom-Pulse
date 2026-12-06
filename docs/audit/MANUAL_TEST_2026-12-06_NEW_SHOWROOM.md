@@ -16,8 +16,8 @@ The phone app does not exist yet. Step 21 checks the PC side of pairing only.
 | 0 | Clean data, settings and cloud | done |
 | **A** | **Windows app, offline** | |
 | 1 | Launch: license, splash, walkthrough, first login (admin / admin123) | OK (license, walkthrough, login, empty dashboard; log clean) |
-| 2 | Settings: profile, showroom info and logo, financial defaults, inventory lists, change password | pending |
-| 3 | Investment: capital injection (each pool), withdrawal, history and filters | pending |
+| 2 | Settings: profile, showroom info and logo, financial defaults, inventory lists, change password | OK (log clean) |
+| 3 | Investment: capital injection (each pool), withdrawal, history and filters | OK (log clean; the old M1 ListTile warning no longer shows) |
 | 4 | Procurement: supplier (photos, CNIC), purchase batch, cash guard, edit batch, remove a bike from a batch, bill image | pending |
 | 5 | Inventory: set sale prices, add single bike (new and used), edit, filters, details, delete | pending |
 | 6 | Sales: cash sale, installment sale, witnesses, papers, invoice PDF, sale details, delete sale | pending |

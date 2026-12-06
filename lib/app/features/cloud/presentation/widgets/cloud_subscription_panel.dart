@@ -73,7 +73,7 @@ class CloudSubscriptionPanel extends StatelessWidget {
               const SizedBox(height: AppSpacing.md),
               AppButton(
                 key: const Key('cloud.pay'),
-                text: s.kind == CloudPlanKind.active || s.kind == CloudPlanKind.expired ? 'Renew' : 'Pay / Renew',
+                text: s.kind == CloudPlanKind.active || s.kind == CloudPlanKind.grace || s.kind == CloudPlanKind.expired ? 'Renew' : 'Pay / Renew',
                 icon: Icons.payments_outlined,
                 onPressed: s.canPay ? c.onPay : null,
               ),

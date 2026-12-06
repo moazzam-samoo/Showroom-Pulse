@@ -141,5 +141,96 @@ void main() {
       expect(await s.get('a/1'), isNull);
     });
   });
+
+  group('versions and all-or-nothing writes (MemoryDocStore)', () {
+    test('read gives a version that moves on with each write', () async {
+      final m = MemoryDocStore();
+      expect(await m.read('a/1'), isNull);
+      await m.set('a/1', {'x': 1});
+      final v1 = (await m.read('a/1'))!;
+      await m.set('a/1', {'x': 2});
+      final v2 = (await m.read('a/1'))!;
+      expect((v1.data['x'], v2.data['x']), (1, 2));
+      expect(v1.version, isNot(v2.version));
+    });
+
+    test('a commit whose document changed meanwhile writes nothing', () async {
+      final m = MemoryDocStore();
+      await m.set('a/1', {'x': 1});
+      final seen = (await m.read('a/1'))!;
+      await m.set('a/1', {'x': 2});
+      final ok = await m.commit([
+        DocWrite.set('a/2', {'y': 1}),
+        DocWrite.set('a/1', {'x': 3}, ifVersion: seen.version),
+      ]);
+      expect(ok, isFalse);
+      expect(m.docs['a/1'], {'x': 2});
+      expect(m.docs['a/2'], isNull);
+    });
+
+    test('mustNotExist refuses a document that is there; delete with a version', () async {
+      final m = MemoryDocStore();
+      await m.set('a/1', {'x': 1});
+      expect(await m.commit([DocWrite.set('a/1', {'x': 9}, mustNotExist: true)]), isFalse);
+      expect(await m.commit([DocWrite.set('a/3', {'x': 9}, mustNotExist: true)]), isTrue);
+      final v = (await m.read('a/1'))!.version;
+      expect(await m.commit([DocWrite.delete('a/1', ifVersion: v)]), isTrue);
+      expect(m.docs.containsKey('a/1'), isFalse);
+    });
+  });
+
+  group('versions and all-or-nothing writes (FirestoreRest)', () {
+    const root = 'projects/p1/databases/(default)';
+    test('read keeps updateTime as the version', () async {
+      final s = FirestoreRest(
+          MockClient((r) async => http.Response(
+              jsonEncode({
+                'name': '$root/documents/a/1',
+                'updateTime': '2026-12-06T10:00:00.123456Z',
+                'fields': {'x': {'integerValue': '1'}},
+              }),
+              200)),
+          projectId: 'p1');
+      final d = (await s.read('a/1'))!;
+      expect(d.data, {'x': 1});
+      expect(d.version, '2026-12-06T10:00:00.123456Z');
+    });
+
+    test('commit sends one request with the preconditions; a failed one is false', () async {
+      late Map<String, dynamic> sent;
+      var status = 200;
+      var body = '{}';
+      final s = FirestoreRest(
+          MockClient((r) async {
+            expect((r.method, r.url.path), ('POST', '/v1/$root/documents:commit'));
+            sent = jsonDecode(r.body) as Map<String, dynamic>;
+            return http.Response(body, status);
+          }),
+          projectId: 'p1');
+      expect(
+          await s.commit([
+            DocWrite.set('a/1', {'x': 1}, ifVersion: 'v1'),
+            DocWrite.set('a/2', {'y': 2}, mustNotExist: true),
+            DocWrite.delete('a/3'),
+          ]),
+          isTrue);
+      final w = sent['writes'] as List;
+      expect(w[0]['update']['name'], '$root/documents/a/1');
+      expect(w[0]['currentDocument'], {'updateTime': 'v1'});
+      expect(w[1]['currentDocument'], {'exists': false});
+      expect(w[2], {'delete': '$root/documents/a/3'});
+
+      for (final (code, text) in [
+        (400, '{"error":{"status":"FAILED_PRECONDITION"}}'),
+        (409, '{"error":{"status":"ALREADY_EXISTS"}}'),
+        (404, '{"error":{"status":"NOT_FOUND"}}'),
+      ]) {
+        (status, body) = (code, text);
+        expect(await s.commit([DocWrite.set('a/1', {'x': 1}, ifVersion: 'v1')]), isFalse);
+      }
+      (status, body) = (403, '{"error":{"status":"PERMISSION_DENIED"}}');
+      await expectLater(s.commit([DocWrite.delete('a/1')]), throwsA(isA<FirestoreException>()));
+    });
+  });
 }
 // Authored by: Moazzam Samoo

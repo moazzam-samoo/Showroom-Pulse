@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -40,7 +41,7 @@ void main() {
   Future<void> connect() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(CloudAccount.workspaceKey, 'ws-1');
-    await prefs.setBool(CloudAccount.uploadApprovedKey, true);
+    await prefs.setString(CloudAccount.uploadApprovedKey, 'ws-1');
   }
 
   setUp(() {
@@ -74,6 +75,38 @@ void main() {
     await s.refresh();
     expect(s.offline.value, isTrue);
     expect(s.status!.kind, CloudPlanKind.trial);
+  });
+
+  test('a refresh still running when Cloud is turned off does not bring the old subscription back', () async {
+    await connect();
+    final gate = Completer<Map<String, Object?>?>();
+    s = CloudStatusService(read: (_) => gate.future, every: null, clock: () => DateTime(2026, 12, 6, 12));
+    final running = s.refresh();
+    await Future<void>.delayed(Duration.zero);
+
+    // Turn off Cloud: sign out (prefs) and forget, while the read waits.
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(CloudAccount.workspaceKey);
+    await prefs.remove(CloudAccount.uploadApprovedKey);
+    await s.forget();
+    gate.complete(Map.of(trial));
+    await running;
+
+    expect(s.subscription.value, isNull);
+    expect(prefs.getString(CloudStatusService.cacheKey), isNull);
+  });
+
+  test('a refresh that fails after Cloud is turned off does not load the old cache', () async {
+    await connect();
+    await s.refresh();
+    final gate = Completer<Map<String, Object?>?>();
+    s = CloudStatusService(read: (_) => gate.future, every: null, clock: () => DateTime(2026, 12, 6, 12));
+    final running = s.refresh();
+    await Future<void>.delayed(Duration.zero);
+    await s.forget();
+    gate.completeError(const SocketException('down'));
+    await running;
+    expect((s.subscription.value, s.offline.value), (null, false));
   });
 
   test('forget() clears it (Turn off Cloud)', () async {

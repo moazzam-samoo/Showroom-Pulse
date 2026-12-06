@@ -89,7 +89,7 @@ class CloudSyncService extends GetxService {
   static Future<String?> connectedWorkspace() async {
     final prefs = await SharedPreferences.getInstance();
     final ws = prefs.getString(CloudAccount.workspaceKey);
-    if (ws == null || ws.isEmpty || prefs.getBool(CloudAccount.uploadApprovedKey) != true) return null;
+    if (ws == null || !CloudAccount.uploadApprovedFor(prefs, ws)) return null;
     return ws;
   }
 

@@ -5,6 +5,7 @@ import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/investment.dart';
 import 'package:tahir_showroom/app/data/models/sales_tax.dart';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
+import 'package:tahir_showroom/app/features/sync/domain/cloud_records.dart';
 
 /// One line of the "Upload & check" table.
 class TotalsRow {
@@ -13,12 +14,11 @@ class TotalsRow {
   final int pc;
   final int cloud;
 
-  /// Paisa (matches within one rupee) or a count (must be equal).
+  /// Paisa or a count. Both must be equal: the PC rounds each record to the
+  /// paisa the same way the cloud copy does (plan §12, exact reconciliation).
   final bool money;
 
-  /// Each row's paisa are rounded on their own, so money may differ by a
-  /// few paisa without anything being lost.
-  bool get matches => money ? (pc - cloud).abs() < 100 : pc == cloud;
+  bool get matches => pc == cloud;
 
   @override
   String toString() => '$label: PC $pc, cloud $cloud';
@@ -57,7 +57,15 @@ class CloudTotals {
     'loan': 'Loan',
   };
 
-  static int _paisa(double rupees) => (rupees * 100).round();
+  static int _paisa(double rupees) => CloudRecords.paisa(rupees);
+
+  /// The cash of a pool as the PC shows it ([app], from
+  /// `InvestmentService`), unless it differs from the same pool added up
+  /// row by row in paisa ([perRow], what the cloud does) only by the rounding
+  /// of each row (under one rupee): then the per-row figure, so the PC and a
+  /// complete cloud copy agree to the paisa. A bigger gap keeps the app's
+  /// figure, so a formula that drifted from the app's shows as a difference.
+  static int _poolOnPc(int app, int perRow) => (app - perRow).abs() < 100 ? perRow : app;
 
   static Future<CloudTotals> ofPc(Isar isar, InvestmentService investment) async {
     final stock = await isar.bikes.filter().statusEqualTo(BikeStatusEnum.available).count();
@@ -69,8 +77,10 @@ class CloudTotals {
         .not()
         .statusEqualTo(ContractStatusEnum.defaulted)
         .findAll();
-    final outstanding = open.fold<double>(0, (s, c) => s + c.remainingBalance);
+    // Each contract rounded to the paisa on its own, as its cloud record is.
+    final outstanding = open.fold<int>(0, (s, c) => s + _paisa(c.totalAmount) - _paisa(c.totalPaid));
     final financials = await investment.getCategoryFinancials();
+    final perRow = fromRecords(await CloudRecords.snapshot(isar)).poolsPaisa;
     final receipts = await isar.saleTaxRecords.where().findAll();
     final remittances = await isar.taxRemittances.where().findAll();
     var tax = 0;
@@ -84,10 +94,11 @@ class CloudTotals {
     return CloudTotals(
       bikesInStock: stock,
       openContracts: open.length,
-      outstandingPaisa: _paisa(outstanding),
+      outstandingPaisa: outstanding,
       poolsPaisa: {
         for (final f in financials)
-          if (pools.containsKey(f.category.name)) f.category.name: _paisa(f.available),
+          if (pools.containsKey(f.category.name))
+            f.category.name: _poolOnPc(_paisa(f.available), perRow[f.category.name] ?? 0),
       },
       taxDuePaisa: tax,
     );

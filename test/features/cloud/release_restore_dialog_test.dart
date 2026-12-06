@@ -20,7 +20,7 @@ void main() {
   Future<void> heldBy(String reason) async {
     SharedPreferences.setMockInitialValues({
       CloudAccount.workspaceKey: 'ws-1',
-      CloudAccount.uploadApprovedKey: true,
+      CloudAccount.uploadApprovedKey: 'ws-1',
     });
     runs = [PublishRun(status: PublishStatus.heldAfterRestore, holdReason: reason)];
     released = 0;

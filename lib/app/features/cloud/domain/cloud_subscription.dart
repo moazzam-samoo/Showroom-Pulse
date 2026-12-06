@@ -3,7 +3,11 @@ import 'package:intl/intl.dart';
 import 'payment_proof.dart';
 
 /// Where the online showroom stands, for screen 5 and the banner.
-enum CloudPlanKind { trial, trialEnding, unpaid, paymentPending, active, expired, deleted }
+enum CloudPlanKind { trial, trialEnding, unpaid, paymentPending, active, grace, expired, deleted }
+
+/// Days a paid plan keeps syncing after its last paid day (plan §4.3; the
+/// License Manager writes the same into `syncUntil`).
+const cloudGraceDays = 14;
 
 enum BannerSeverity { info, warning, error }
 
@@ -156,6 +160,22 @@ class CloudSubscription {
     if (paid != null) {
       final left = until(paid);
       final name = planName.isEmpty ? 'Cloud plan' : planName;
+      final graceLeft = left + 1 + cloudGraceDays;
+      if (left < 0 && graceLeft > 0) {
+        return CloudPlanStatus(
+          kind: CloudPlanKind.grace,
+          title: name,
+          untilText: 'Ended ${_show(paid)}, sync until ${_show(paid.add(const Duration(days: cloudGraceDays)))}',
+          daysLeft: graceLeft,
+          syncing: true,
+          canPay: !paymentPending,
+          banner: paymentPending
+              ? 'Your payment is being checked.'
+              : 'Your Cloud plan ended on ${_show(paid)}. Sync continues for '
+                  '$graceLeft more day${graceLeft == 1 ? '' : 's'}. Renew to keep syncing.',
+          severity: paymentPending ? BannerSeverity.info : BannerSeverity.warning,
+        );
+      }
       if (left < 0) {
         return CloudPlanStatus(
           kind: CloudPlanKind.expired,

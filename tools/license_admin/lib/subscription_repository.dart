@@ -8,7 +8,22 @@ import 'plan_repository.dart';
 import 'showroom_repository.dart' show formatDisplayDate, formatIsoDate;
 
 /// Where an online showroom stands (plan §4.6).
-enum SubscriptionState { deleteDue, unpaid, trialEnding, trial, expired, active, deleted }
+enum SubscriptionState { deleteDue, unpaid, trialEnding, grace, trial, expired, active, deleted }
+
+/// The online showroom changed while this action saved (another process
+/// paid, deleted or edited it). Nothing of this action was written.
+class ConcurrentChangeException implements Exception {
+  const ConcurrentChangeException();
+  @override
+  String toString() => 'The online showroom changed while saving. Refresh and try again.';
+}
+
+/// Business dates are Pakistan dates (UTC+5, no daylight saving), also on
+/// GitHub, whose runners use UTC: 02:00 in Pakistan is still the day before there.
+DateTime pakistanDate(DateTime t) {
+  final p = t.toUtc().add(const Duration(hours: 5));
+  return DateTime.utc(p.year, p.month, p.day);
+}
 
 /// The billing of one Cloud workspace, in `subscriptions/<workspace id>`.
 /// Kept apart from `workspaces/<id>` (written by the sync), so the two
@@ -32,7 +47,16 @@ class Subscription {
     this.deletedDocs = 0,
     this.ownerUid = '',
     this.branchId = '',
+    this.deleting = false,
   });
+
+  /// Days a paid plan keeps syncing after its last paid day, with a renew
+  /// notice (plan §4.3).
+  static const graceDays = 14;
+
+  /// The delete of the cloud copy has started and not finished: a payment
+  /// waits for it, and the next cleanup finishes it.
+  final bool deleting;
 
   /// The owner's Firebase Auth login (empty for a trial typed in by hand).
   final String ownerUid;
@@ -40,13 +64,18 @@ class Subscription {
   /// The showroom's main branch (`AppSettings.mainBranchUid` on its PC).
   final String branchId;
 
-  /// Until when the security rules allow sync: the trial end, or the day
-  /// after the last paid day; long past once the online copy is deleted.
-  DateTime get syncUntil => deletedAt != null
+  /// Until when the security rules allow sync: the trial end, or the end of
+  /// the grace after the last paid day; long past once the online copy is
+  /// deleted (or being deleted).
+  DateTime get syncUntil => deletedAt != null || deleting
       ? DateTime.utc(2000)
       : paidUntil != null
-          ? DateTime.utc(paidUntil!.year, paidUntil!.month, paidUntil!.day + 1)
+          ? graceEndsAt!
           : trialEndsAt;
+
+  /// First day without sync after a paid plan: the grace is over.
+  DateTime? get graceEndsAt =>
+      paidUntil == null ? null : DateTime.utc(paidUntil!.year, paidUntil!.month, paidUntil!.day + 1 + graceDays);
 
   /// The workspace id (`ws-…`).
   final String id;
@@ -96,6 +125,7 @@ class Subscription {
         'deletedDocs': deletedDocs,
         'ownerUid': ownerUid,
         'branchId': branchId,
+        'deleting': deleting,
         'syncUntil': syncUntil,
       };
 
@@ -117,6 +147,7 @@ class Subscription {
         deletedDocs: d['deletedDocs'] as int? ?? 0,
         ownerUid: d['ownerUid'] as String? ?? '',
         branchId: d['branchId'] as String? ?? '',
+        deleting: d['deleting'] as bool? ?? false,
       );
 
   Subscription copyWith({
@@ -128,6 +159,7 @@ class Subscription {
     DateTime? deletedAt,
     bool clearDeleted = false,
     int? deletedDocs,
+    bool? deleting,
   }) =>
       Subscription(
         id: id,
@@ -147,6 +179,7 @@ class Subscription {
         deletedDocs: deletedDocs ?? this.deletedDocs,
         ownerUid: ownerUid,
         branchId: branchId,
+        deleting: deleting ?? this.deleting,
       );
 }
 
@@ -172,10 +205,7 @@ class SubscriptionRepository {
   /// clock and the dialogs always agree).
   DateTime get today => _today;
 
-  DateTime get _today {
-    final n = _clock();
-    return DateTime.utc(n.year, n.month, n.day);
-  }
+  DateTime get _today => pakistanDate(_clock());
 
   static DateTime _addDays(DateTime d, int days) => DateTime.utc(d.year, d.month, d.day + days);
   static int _between(DateTime a, DateTime b) => b.difference(a).inHours ~/ 24;
@@ -184,7 +214,8 @@ class SubscriptionRepository {
     final today = _today;
     if (s.deletedAt != null) return SubscriptionState.deleted;
     if (s.paidUntil != null) {
-      return today.isAfter(s.paidUntil!) ? SubscriptionState.expired : SubscriptionState.active;
+      if (!today.isAfter(s.paidUntil!)) return SubscriptionState.active;
+      return today.isBefore(s.graceEndsAt!) ? SubscriptionState.grace : SubscriptionState.expired;
     }
     if (today.isBefore(s.trialEndsAt)) {
       return _between(today, s.trialEndsAt) <= 3 ? SubscriptionState.trialEnding : SubscriptionState.trial;
@@ -201,6 +232,7 @@ class SubscriptionRepository {
       SubscriptionState.unpaid => 'Unpaid: online copy deleted in ${days(_between(_today, s.deleteAt))}',
       SubscriptionState.deleteDue => 'Due for delete',
       SubscriptionState.active => 'Paid until ${formatDisplayDate(s.paidUntil!)}',
+      SubscriptionState.grace => 'Grace: ${days(_between(_today, s.graceEndsAt!))} left to renew',
       SubscriptionState.expired => 'Expired ${formatDisplayDate(s.paidUntil!)}',
       SubscriptionState.deleted => 'Online copy deleted ${formatDisplayDate(s.deletedAt!)}',
     };
@@ -210,7 +242,7 @@ class SubscriptionRepository {
   DateTime _nextDate(Subscription s) => switch (stateOf(s)) {
         SubscriptionState.trial || SubscriptionState.trialEnding => s.trialEndsAt,
         SubscriptionState.unpaid || SubscriptionState.deleteDue => s.deleteAt,
-        SubscriptionState.active || SubscriptionState.expired => s.paidUntil!,
+        SubscriptionState.active || SubscriptionState.grace || SubscriptionState.expired => s.paidUntil!,
         SubscriptionState.deleted => s.deletedAt!,
       };
 
@@ -224,6 +256,33 @@ class SubscriptionRepository {
       return d != 0 ? d : a.showroom.toLowerCase().compareTo(b.showroom.toLowerCase());
     });
     return all;
+  }
+
+  /// One online showroom as it is now.
+  Future<Subscription> get(String id) => _get(id);
+
+  /// Reads the subscription, applies [change] and writes it only if nobody
+  /// changed it meanwhile (with [extra] in the same all-or-nothing commit),
+  /// trying again on a clash. [change] returns null to do nothing (then
+  /// null), or throws to refuse.
+  Future<Subscription?> _update(
+    String id,
+    Subscription? Function(Subscription current) change, {
+    List<DocWrite> extra = const [],
+    int attempts = 5,
+  }) async {
+    for (var i = 0; i < attempts; i++) {
+      final d = await _store.read('subscriptions/$id');
+      if (d == null) throw ArgumentError('Online showroom not found.');
+      final next = change(Subscription.fromDoc(id, d.data));
+      if (next == null) return null;
+      final ok = await _store.commit([
+        DocWrite.set('subscriptions/$id', next.toDoc(), ifVersion: d.version),
+        ...extra,
+      ]);
+      if (ok) return next;
+    }
+    throw const ConcurrentChangeException();
   }
 
   Future<Subscription> _get(String id) async {
@@ -276,17 +335,25 @@ class SubscriptionRepository {
       ownerUid: ownerUid,
       branchId: branchId,
     );
-    await _store.set('subscriptions/${s.id}', s.toDoc());
+    // The trial records are taken with the subscription, all or nothing:
+    // two Approves at the same time cannot both start a trial.
     final trialDoc = {'usedOn': formatIsoDate(start), 'workspace': s.id};
-    await _store.set(pcKey, trialDoc);
-    await _store.set(mailKey, trialDoc);
+    final ok = await _store.commit([
+      DocWrite.set('subscriptions/${s.id}', s.toDoc(), mustNotExist: true),
+      DocWrite.set(pcKey, trialDoc, mustNotExist: true),
+      DocWrite.set(mailKey, trialDoc, mustNotExist: true),
+    ]);
+    if (!ok) {
+      if (await _store.get(pcKey) != null) throw ArgumentError('This PC already had a free trial.');
+      if (await _store.get(mailKey) != null) throw ArgumentError('This email already had a free trial.');
+      throw const ConcurrentChangeException();
+    }
     await _log('trial started', s.id, '$name, ${config.trialDays} days, until ${formatIsoDate(ends)}');
     return s;
   }
 
   Future<Subscription> setPaymentPending(String id, bool pending) async {
-    final s = (await _get(id)).copyWith(paymentPending: pending);
-    await _store.set('subscriptions/$id', s.toDoc());
+    final s = (await _update(id, (c) => c.copyWith(paymentPending: pending)))!;
     await _log(pending ? 'payment received, to check' : 'payment check cleared', id, s.showroom);
     return s;
   }
@@ -294,26 +361,38 @@ class SubscriptionRepository {
   /// Records a payment for [planId]. The paid period runs on from the
   /// current one if that has not ended yet, otherwise from today. The price
   /// is the plan's (with the Lifetime discount) unless [amountPkr] is typed.
-  Future<Subscription> markPaid(String id, String planId, {int? amountPkr}) async {
-    final s = await _get(id);
+  ///
+  /// Saved only if the showroom did not change meanwhile (a nightly delete
+  /// cannot overwrite it, nor it the delete); refused while a delete of the
+  /// cloud copy is under way. [alsoWrite] goes in the same all-or-nothing
+  /// commit (the payment proof, so one receipt credits one period).
+  Future<Subscription> markPaid(String id, String planId,
+      {int? amountPkr, List<DocWrite> alsoWrite = const [], int attempts = 5}) async {
     final plan = (await _plans.list()).where((p) => p.id == planId).firstOrNull;
     if (plan == null) throw ArgumentError('Choose a plan.');
     if (amountPkr != null && amountPkr < 0) throw ArgumentError('The amount cannot be negative.');
     final config = await _plans.config();
-    final base = s.paidUntil != null && !s.paidUntil!.isBefore(_today) ? s.paidUntil! : _today;
-    final paid = s.copyWith(
-      paidUntil: _addDays(base, plan.days),
-      planId: plan.id,
-      planName: plan.name,
-      pricePaidPkr: amountPkr ?? config.priceFor(plan.pricePkr, lifetime: s.lifetime),
-      paymentPending: false,
-      clearDeleted: true,
-    );
-    await _store.set('subscriptions/$id', paid.toDoc());
+    var reopened = false;
+    final paid = (await _update(id, (s) {
+      if (s.deleting) {
+        throw ArgumentError('The online copy of ${s.showroom} is being deleted right now. '
+            'Try again in a few minutes: paying then opens it again and the PC uploads everything.');
+      }
+      reopened = s.deletedAt != null;
+      final base = s.paidUntil != null && !s.paidUntil!.isBefore(_today) ? s.paidUntil! : _today;
+      return s.copyWith(
+        paidUntil: _addDays(base, plan.days),
+        planId: plan.id,
+        planName: plan.name,
+        pricePaidPkr: amountPkr ?? config.priceFor(plan.pricePkr, lifetime: s.lifetime),
+        paymentPending: false,
+        clearDeleted: true,
+      );
+    }, extra: alsoWrite, attempts: attempts))!;
     // Paying after the delete opens the same workspace again.
-    if (s.deletedAt != null) await _giveClaims(paid);
+    if (reopened) await _giveClaims(paid);
     await _log('paid', id,
-        '${s.showroom}: ${plan.name}, Rs ${paid.pricePaidPkr}, until ${formatIsoDate(paid.paidUntil!)}');
+        '${paid.showroom}: ${plan.name}, Rs ${paid.pricePaidPkr}, until ${formatIsoDate(paid.paidUntil!)}');
     return paid;
   }
 
@@ -329,14 +408,21 @@ class SubscriptionRepository {
     ].join('\n');
   }
 
-  /// Unpaid trials past their delete date (none with a payment waiting).
+  /// Unpaid trials past their delete date (none with a payment waiting),
+  /// and deletes that were cut off half way.
   Future<List<Subscription>> dueForDelete() async =>
-      (await list()).where((s) => stateOf(s) == SubscriptionState.deleteDue).toList();
+      (await list()).where((s) => s.deleting || stateOf(s) == SubscriptionState.deleteDue).toList();
 
-  /// Deletes the cloud copy of every workspace due for delete.
-  Future<List<({String showroom, int documents})>> cleanup() async => [
-        for (final s in await dueForDelete()) (showroom: s.showroom, documents: await _deleteCloudCopy(s)),
-      ];
+  /// Deletes the cloud copy of every workspace due for delete. Each one is
+  /// checked again just before (it may have been paid since the list).
+  Future<List<({String showroom, int documents})>> cleanup() async {
+    final done = <({String showroom, int documents})>[];
+    for (final s in await dueForDelete()) {
+      final n = await _deleteCloudCopy(s.id, (c) => stateOf(c) == SubscriptionState.deleteDue);
+      if (n != null) done.add((showroom: s.showroom, documents: n));
+    }
+    return done;
+  }
 
   /// Deletes the cloud copy of an unpaid trial before its date. Refused for
   /// a running trial, a paid or expired plan, or a payment waiting.
@@ -347,7 +433,12 @@ class SubscriptionRepository {
     if (st != SubscriptionState.unpaid && st != SubscriptionState.deleteDue) {
       throw ArgumentError('Only an unpaid trial can be deleted.');
     }
-    return _deleteCloudCopy(s);
+    final n = await _deleteCloudCopy(id, (c) {
+      final now = stateOf(c);
+      return !c.paymentPending && (now == SubscriptionState.unpaid || now == SubscriptionState.deleteDue);
+    });
+    if (n == null) throw ArgumentError('${s.showroom} changed meanwhile (a payment?). Refresh and look again.');
+    return n;
   }
 
   /// Documents the cloud holds for workspace [id].
@@ -401,12 +492,29 @@ class SubscriptionRepository {
     return count;
   }
 
-  Future<int> _deleteCloudCopy(Subscription s) async {
-    final count = await _deleteWorkspace(s);
+  /// Deletes the cloud copy of [id] if [allowed] still holds when it is
+  /// read again; null when it no longer does (paid meanwhile). First marks
+  /// it `deleting` (only if unchanged since read), so a payment cannot land
+  /// in the middle; a run cut off is finished by the next cleanup.
+  Future<int?> _deleteCloudCopy(String id, bool Function(Subscription) allowed) async {
+    var s = await _get(id);
+    if (!s.deleting) {
+      final planned = await cloudDocCount(id);
+      final claimed = await _update(
+          id,
+          (c) => c.deleting
+              ? c
+              : allowed(c)
+                  ? c.copyWith(deleting: true, deletedAt: _today, deletedDocs: planned)
+                  : null);
+      if (claimed == null) return null;
+      s = claimed;
+    }
     await _takeClaims(s);
-    await _store.set('subscriptions/${s.id}', s.copyWith(deletedAt: _today, deletedDocs: count).toDoc());
-    await _log('online copy deleted', s.id, '${s.showroom}: $count documents');
-    return count;
+    await _deleteWorkspace(s);
+    final done = await _update(id, (c) => c.deleting ? c.copyWith(deleting: false) : null) ?? s;
+    await _log('online copy deleted', id, '${s.showroom}: ${done.deletedDocs} documents');
+    return done.deletedDocs;
   }
 
   /// The owner's login may sync this workspace from this PC.

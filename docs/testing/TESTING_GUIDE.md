@@ -152,6 +152,11 @@ There is **one** definition of profit: cash sale = received - purchase price; co
 - widget test: what it shows, what happens on a valid value (callback gets the right values, dialog closes), on an invalid value (error text, dialog stays open, callback **not** called)
 - a list of selectable `ListTile`s inside a coloured container must be wrapped in `TileListSurface` (`widgets/list_tile_material_test.dart`)
 
+### Cloud billing in `tools/license_admin` (trials, payments, the nightly delete)
+- Every write that can meet another process (the License Manager and the nightly cleanup, or two clicks) is a version-checked `DocStore.commit`. Write a test in `test/billing_races_test.dart` style: run the other action in the middle with a hook store (after a `list`, before a `delete`), and check the end state.
+- A retry after a lost reply (`commit` applied, then an error) must not apply twice, and a failure before the write must leave nothing.
+- Dates: use `pakistanDate`; test a clock in the hours 19:00–23:59 UTC (the next day in Pakistan).
+
 ### Text, money and number formatting
 - `core/price_formatter_test.dart`, `core/formatters_test.dart`: lakh grouping, rounding carry-over (1,99,600 is "2 LAC"), negative values, 0, very large numbers, CNIC and phone masks while typing
 

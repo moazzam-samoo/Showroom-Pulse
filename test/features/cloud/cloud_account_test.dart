@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_account.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_sync_service.dart';
 
 import 'cloud_fakes.dart';
 
@@ -153,6 +154,25 @@ void main() {
 
     await account.markUploadApproved();
     expect((await account.status()).step, GoOnlineStep.connected);
+  });
+
+  test('an approval of the first upload belongs to its workspace: a new workspace asks again', () async {
+    await account.signUp(owner, 'secret123');
+    auth.verify();
+    await account.requestTrial();
+    requests.docs['u1']!
+      ..['status'] = 'approved'
+      ..['workspace'] = 'ws-old0000001';
+    auth.claims = {'ws': 'ws-old0000001', 'branch': 'branch-main', 'role': 'authority', 'device': 'PC-1'};
+    await account.status();
+    await account.markUploadApproved();
+    expect(await CloudSyncService.connectedWorkspace(), 'ws-old0000001');
+
+    // The old online copy was deleted; paying again gives a new workspace.
+    requests.docs['u1']!['workspace'] = 'ws-new0000002';
+    auth.claims = {...auth.claims, 'ws': 'ws-new0000002'};
+    expect((await account.status()).step, GoOnlineStep.upload);
+    expect(await CloudSyncService.connectedWorkspace(), isNull, reason: 'nothing is sent before the owner approves');
   });
 
   test('sign in with an existing login continues where it stopped', () async {

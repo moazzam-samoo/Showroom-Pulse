@@ -78,7 +78,7 @@ void main() {
       await c.load();
       expect(c.stage.value, CloudStage.inProgress);
       await prefs.setString(CloudAccount.workspaceKey, 'ws-1');
-      await prefs.setBool(CloudAccount.uploadApprovedKey, true);
+      await prefs.setString(CloudAccount.uploadApprovedKey, 'ws-1');
       await c.load();
       expect(c.stage.value, CloudStage.connected);
     });
@@ -140,7 +140,7 @@ void main() {
       final c = await pump(tester);
       expect(find.text('Continue Go Online'), findsOneWidget);
       await prefs.setString(CloudAccount.workspaceKey, 'ws-1');
-      await prefs.setBool(CloudAccount.uploadApprovedKey, true);
+      await prefs.setString(CloudAccount.uploadApprovedKey, 'ws-1');
       await tester.runAsync(c.load);
       await tester.pump();
       expect(find.text('Your showroom is online'), findsOneWidget);

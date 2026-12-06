@@ -97,12 +97,30 @@ class PaymentProofRepository {
   }
 
   /// Accepts the payment: the plan the owner chose, for the amount sent.
+  /// The paid period and the closed proof are saved together, so a retry
+  /// (a lost reply, a double click) never credits the same receipt twice.
   Future<Subscription> markPaid(String ws) async {
-    final p = await _waiting(ws);
-    final s = await _subs.markPaid(ws, p.planId, amountPkr: p.amountPkr);
-    await _decide(ws, 'paid');
-    await _log('payment accepted', ws, '${p.methodLabel} ${p.tid}, Rs ${p.amountPkr}, ${p.planName}');
-    return s;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      final d = await _store.read('payment_proofs/$ws');
+      if (d != null && d.data['status'] == 'paid') {
+        // Accepted already (the reply of an earlier Accept was lost).
+        final s = await _subs.get(ws);
+        await _subs.giveClaims(s);
+        return s;
+      }
+      if (d == null || d.data['status'] != 'sent') throw ArgumentError('No payment is waiting for this showroom.');
+      final p = PaymentProof.fromDoc(ws, d.data);
+      try {
+        final s = await _subs.markPaid(ws, p.planId, amountPkr: p.amountPkr, attempts: 1, alsoWrite: [
+          DocWrite.set('payment_proofs/$ws', {...d.data, 'status': 'paid', 'decidedAt': _now}, ifVersion: d.version),
+        ]);
+        await _log('payment accepted', ws, '${p.methodLabel} ${p.tid}, Rs ${p.amountPkr}, ${p.planName}');
+        return s;
+      } on ConcurrentChangeException {
+        continue; // the proof or the showroom changed: read both again
+      }
+    }
+    throw const ConcurrentChangeException();
   }
 
   /// Refuses the payment; the app shows [reason] and offers Send again.

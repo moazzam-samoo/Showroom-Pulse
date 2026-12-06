@@ -121,6 +121,8 @@ void main() {
       expect(p.paidUntil, DateTime.utc(2027, 2, 3));
       expect(p.pricePaidPkr, 2800);
       today = DateTime.utc(2027, 2, 4);
+      expect((repo.stateOf(p), repo.daysText(p)), (SubscriptionState.grace, 'Grace: 14 days left to renew'));
+      today = DateTime.utc(2027, 2, 18);
       expect((repo.stateOf(p), repo.daysText(p)), (SubscriptionState.expired, 'Expired 03 Feb 2027'));
     });
 

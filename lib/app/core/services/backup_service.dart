@@ -180,10 +180,21 @@ class BackupService {
       final hasIsarDb = archive.findFile('database/default.isar') != null;
 
       if (hasDataJson || hasIsarDb) {
-        final ok = hasDataJson
-            ? await _importV2(archive, onProgress: onProgress)
-            : await _importV1Legacy(archive, onProgress: onProgress);
-        if (ok) await _fileService.cloudPublishHoldMarker.writeAsString('backup restore', flush: true);
+        // Hold the cloud publish BEFORE the live data changes: a publish
+        // that ran between the swap and the hold would send the restored
+        // data without the owner's yes. If the hold cannot be written,
+        // nothing is restored.
+        final hold = _fileService.cloudPublishHoldMarker;
+        final heldBefore = await hold.exists() ? await hold.readAsString() : null;
+        await hold.writeAsString('backup restore', flush: true);
+        var ok = false;
+        try {
+          ok = hasDataJson
+              ? await _importV2(archive, onProgress: onProgress)
+              : await _importV1Legacy(archive, onProgress: onProgress);
+        } finally {
+          if (!ok) await _restoreHold(heldBefore);
+        }
         return ok;
       } else {
         debugPrint('BackupService: No data.json or database found');
@@ -195,6 +206,20 @@ class BackupService {
         await _reopenIsar();
       } catch (_) {}
       return false;
+    }
+  }
+
+  /// The data did not change: the hold goes back to what it was.
+  Future<void> _restoreHold(String? before) async {
+    try {
+      final hold = _fileService.cloudPublishHoldMarker;
+      if (before == null) {
+        if (await hold.exists()) await hold.delete();
+      } else {
+        await hold.writeAsString(before, flush: true);
+      }
+    } catch (e) {
+      debugPrint('BackupService: cloud hold not put back — $e');
     }
   }
 

@@ -168,8 +168,8 @@ void main() {
       expect(store.docs['subscriptions/${s.id}']!['syncUntil'], DateTime.utc(2026, 12, 20));
       final plan = await PlanRepository(store).add(const PlanInput(name: 'M', days: 30, pricePkr: 3000));
       await subs.markPaid(s.id, plan.id);
-      expect(store.docs['subscriptions/${s.id}']!['syncUntil'], DateTime.utc(2027, 1, 5),
-          reason: 'the day after the last paid day');
+      expect(store.docs['subscriptions/${s.id}']!['syncUntil'], DateTime.utc(2027, 1, 19),
+          reason: 'the last paid day is 4 Jan, then 14 days of grace');
     });
   });
 }

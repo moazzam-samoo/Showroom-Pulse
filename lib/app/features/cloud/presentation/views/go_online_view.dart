@@ -416,6 +416,7 @@ class _UploadStep extends StatelessWidget {
   const _UploadStep();
 
   static String _stage(UploadStage? s) => switch (s) {
+        UploadStage.backup => 'Saving a backup of this PC first…',
         UploadStage.checking => 'Reading the online copy back to check it…',
         _ => 'Uploading your data…',
       };
@@ -431,13 +432,14 @@ class _UploadStep extends StatelessWidget {
         children: [
           _title('Upload & check'),
           if (result == null && !c.uploading.value)
-            _para('Your free trial is approved. Now your data is copied online, then read back so you can '
-                'check the totals. Nothing on this PC is changed.'),
+            _para('Your free trial is approved. First a backup of this PC is saved, then your data is copied '
+                'online and read back so you can check the totals. Nothing on this PC is changed.'),
           if (c.uploading.value) ...[
             const LinearProgressIndicator(),
             const SizedBox(height: AppSpacing.sm),
             _para(_stage(c.uploadStage.value)),
           ],
+          if (result?.backupPath != null) _para('Backup saved: ${result!.backupPath}'),
           if (rows.isNotEmpty) ...[
             _para('Check that the online copy matches this PC:'),
             _TotalsTable(rows),

@@ -1,5 +1,8 @@
+import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
 import 'package:get/get.dart';
 import 'package:tahir_showroom/app/core/license/signed_license.dart';
+import 'package:tahir_showroom/app/core/services/backup_service.dart';
 import 'package:tahir_showroom/app/core/services/file_service.dart';
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
@@ -19,6 +22,15 @@ class GoOnlineBinding extends Bindings {
   @override
   void dependencies() => Get.lazyPut<GoOnlineController>(build);
 
+  /// Plan §12: a full backup before the first upload, in
+  /// `ShowroomPulse/Backups/` (null when it could not be saved).
+  static Future<String?> backupBeforeUpload() {
+    final files = Get.find<FileService>();
+    final stamp = DateFormat('yyyy-MM-dd_HHmmss').format(DateTime.now());
+    return BackupService(Get.find<IsarService>(), files)
+        .exportBackupTo(p.join(files.rootPath, 'Backups', 'Before_Go_Online_$stamp.showroompulse'));
+  }
+
   static GoOnlineController build() {
     final settings = Get.find<SettingsController>().settings.value;
     final hold = Get.find<FileService>().cloudPublishHoldMarker;
@@ -31,7 +43,7 @@ class GoOnlineBinding extends Bindings {
         final investment =
             Get.isRegistered<InvestmentService>() ? Get.find<InvestmentService>() : Get.put(InvestmentService());
         return CloudUpload(Get.find<IsarService>().isar, investment, CloudConnection.store(),
-                workspace: ws, holdMarker: hold)
+                workspace: ws, holdMarker: hold, backup: backupBeforeUpload)
             .run(onStage: onStage);
       },
       releaseHold: () => Publisher.releaseHold(hold),

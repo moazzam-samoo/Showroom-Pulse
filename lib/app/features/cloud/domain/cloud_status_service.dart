@@ -32,6 +32,10 @@ class CloudStatusService extends GetxService {
 
   Timer? _timer;
 
+  /// Moves on at each forget(): a refresh started before it is dropped, so
+  /// Turn off Cloud is never undone by a slow read that ends after it.
+  int _generation = 0;
+
   /// Today's status, or null when this PC is not online.
   CloudPlanStatus? get status => subscription.value?.statusOn(clock());
 
@@ -49,8 +53,12 @@ class CloudStatusService extends GetxService {
   }
 
   Future<void> refresh() async {
+    final generation = _generation;
     final prefs = await SharedPreferences.getInstance();
     final ws = await CloudSyncService.connectedWorkspace();
+    // Still the same online workspace, and not turned off meanwhile.
+    Future<bool> stale() async =>
+        generation != _generation || await CloudSyncService.connectedWorkspace() != ws;
     if (ws == null) {
       subscription.value = null;
       offline.value = false;
@@ -68,6 +76,7 @@ class CloudStatusService extends GetxService {
           debugPrint('Payment proof not read: $e');
         }
       }
+      if (await stale()) return;
       subscription.value = d == null ? null : CloudSubscription.fromDoc(d).withProof(proof);
       if (d == null) {
         await prefs.remove(cacheKey);
@@ -78,6 +87,7 @@ class CloudStatusService extends GetxService {
       lastChecked.value = clock();
     } catch (e) {
       debugPrint('Cloud subscription not read: $e');
+      if (await stale()) return;
       offline.value = true;
       final saved = prefs.getString(cacheKey);
       if (saved != null && subscription.value == null) {
@@ -88,6 +98,7 @@ class CloudStatusService extends GetxService {
 
   /// Turn off Cloud: forgets the subscription on this PC.
   Future<void> forget() async {
+    _generation++;
     subscription.value = null;
     offline.value = false;
     await (await SharedPreferences.getInstance()).remove(cacheKey);

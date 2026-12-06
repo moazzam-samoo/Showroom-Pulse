@@ -10,6 +10,7 @@ import 'package:license_admin/subscription_repository.dart';
 import 'package:license_admin/trial_request_repository.dart';
 import 'package:license_manager/src/app.dart';
 import 'package:license_manager/src/manager_controller.dart';
+import 'package:license_manager/src/online_panel.dart';
 import 'package:showroom_license/showroom_license.dart';
 
 /// The "Online" tab: online showrooms, trial, payment and the delete of an
@@ -405,6 +406,11 @@ void main() {
       expect(store.docs['payment_proofs/$ws']!['status'], 'rejected');
       expect(store.docs['payment_proofs/$ws']!['reason'], 'TID not found');
     });
+  });
+
+  test('a paid plan in its 14 days of grace has its own label', () {
+    expect(subscriptionLabel(SubscriptionState.grace), 'Grace (renew)');
+    expect(subscriptionColor(SubscriptionState.grace), isNot(subscriptionColor(SubscriptionState.active)));
   });
 }
 

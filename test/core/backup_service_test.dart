@@ -82,6 +82,49 @@ void main() {
     expect(await media.exists(), isTrue);
   });
 
+  Future<String> validZip() => writeBackupZip({
+        'bikes': [
+          {
+            'id': 7, 'engineNumber': 'NEW', 'chassisNumber': 'NEW-CH',
+            'model': 'Suzuki', 'brand': 'GS150', 'color': 'Black',
+            'modelYear': 2025, 'purchasePrice': 1, 'cashSalePrice': 2,
+            'status': 0, 'condition': 0,
+            'dateAdded': DateTime(2026).toIso8601String(),
+          }
+        ],
+      });
+
+  group('cloud hold', () {
+    tearDown(() => BackupService.debugFailAt = null);
+
+    test('is written before the database is replaced', () async {
+      bool? heldWhenSwapped;
+      BackupService.debugFailAt = (phase) {
+        if (phase == 'media-start') heldWhenSwapped = env.fileService.cloudPublishHoldMarker.existsSync();
+      };
+      expect(await backup.importBackup(await validZip()), isTrue);
+      expect(heldWhenSwapped, isTrue, reason: 'a publish in between would send the restored data unasked');
+    });
+
+    test('cannot be written: nothing is restored', () async {
+      await env.addBike(engine: 'OLD', chassis: 'OLD-CH');
+      Directory(env.fileService.cloudPublishHoldMarker.path).createSync(recursive: true);
+      expect(await backup.importBackup(await validZip()), isFalse);
+      expect((await env.isar.bikes.where().findAll()).map((b) => b.engineNumber), ['OLD']);
+    });
+
+    test('a failed import keeps a hold that was already there', () async {
+      await env.fileService.cloudPublishHoldMarker.writeAsString('factory reset');
+      final bad = await writeBackupZip({
+        'bikes': [
+          {'id': 1, 'model': 'Honda'}
+        ],
+      });
+      expect(await backup.importBackup(bad), isFalse);
+      expect(await env.fileService.cloudPublishHoldMarker.readAsString(), 'factory reset');
+    });
+  });
+
   test('import of a valid backup replaces data and media', () async {
     await env.addBike(engine: 'OLD', chassis: 'OLD-CH');
     final data = {

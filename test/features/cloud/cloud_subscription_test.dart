@@ -67,8 +67,18 @@ void main() {
     expect((s.kind, s.syncing), (CloudPlanKind.active, true), reason: 'the last paid day still syncs');
   });
 
-  test('expired plan: sync stopped, renew', () {
-    final s = on(doc(paidUntil: '2027-01-20', planName: 'Monthly'), DateTime(2027, 1, 21));
+  test('14 days of grace after the plan ends: still syncing, renew notice (plan §4.3)', () {
+    var s = on(doc(paidUntil: '2027-01-20', planName: 'Monthly'), DateTime(2027, 1, 21));
+    expect((s.kind, s.syncing, s.canPay), (CloudPlanKind.grace, true, true));
+    expect(s.banner, 'Your Cloud plan ended on 20 Jan 2027. Sync continues for 14 more days. Renew to keep syncing.');
+    expect(s.severity, BannerSeverity.warning);
+    s = on(doc(paidUntil: '2027-01-20', planName: 'Monthly'), DateTime(2027, 2, 3));
+    expect((s.kind, s.daysLeft), (CloudPlanKind.grace, 1));
+    expect(s.banner, contains('1 more day.'));
+  });
+
+  test('expired plan (after the grace): sync stopped, renew', () {
+    final s = on(doc(paidUntil: '2027-01-20', planName: 'Monthly'), DateTime(2027, 2, 4));
     expect((s.kind, s.syncing, s.severity), (CloudPlanKind.expired, false, BannerSeverity.error));
     expect(s.banner, contains('ended on 20 Jan 2027'));
     expect(s.banner, contains('safe'));

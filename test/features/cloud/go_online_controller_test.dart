@@ -207,6 +207,14 @@ void main() {
     expect((c.uploadError.value, c.canApprove), ('', true));
   });
 
+  test('the backup before the upload failed: says so, nothing was sent, Retry', () async {
+    await toUploadStep();
+    uploads.add(const CloudBackupException());
+    await c.startUpload();
+    expect(c.uploadError.value, allOf(contains('backup'), contains('Nothing was sent')));
+    expect(c.canApprove, isFalse);
+  });
+
   test('an upload that fails with an error offers Retry too', () async {
     await toUploadStep();
     uploads.add(Exception('Firestore refused publish (403)'));

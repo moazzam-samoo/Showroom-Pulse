@@ -152,7 +152,16 @@ class CloudAccount {
 
   static const workspaceKey = 'cloud_workspace';
   static const detailsKey = 'cloud_owner_details';
-  static const uploadApprovedKey = 'cloud_upload_approved';
+  /// The workspace whose first upload the owner approved. A workspace id,
+  /// not a yes/no: a new workspace (paid again after a delete) is checked again.
+  static const uploadApprovedKey = 'cloud_upload_approved_ws';
+
+  /// The old yes/no flag of the same name, forgotten on sign out.
+  static const _oldUploadApprovedKey = 'cloud_upload_approved';
+
+  /// Whether the owner approved the first upload of [workspace] on this PC.
+  static bool uploadApprovedFor(SharedPreferences prefs, String workspace) =>
+      workspace.isNotEmpty && prefs.getString(uploadApprovedKey) == workspace;
   static const lastStepKey = 'cloud_last_step';
   static const linkSentKey = 'cloud_link_sent_ms';
 
@@ -309,7 +318,7 @@ class CloudAccount {
         if (ws is! String || ws.isEmpty || ws != req!['workspace']) return at(GoOnlineStep.waitingApproval);
         if (claims['device'] != pcId) return at(GoOnlineStep.wrongPc);
         await prefs.setString(workspaceKey, ws);
-        final uploaded = prefs.getBool(uploadApprovedKey) ?? false;
+        final uploaded = uploadApprovedFor(prefs, ws);
         return at(uploaded ? GoOnlineStep.connected : GoOnlineStep.upload, ws: ws);
       default:
         return at(GoOnlineStep.waitingApproval);
@@ -317,14 +326,20 @@ class CloudAccount {
   }
 
   /// The owner approved the totals after the first upload.
-  Future<void> markUploadApproved() async =>
-      (await SharedPreferences.getInstance()).setBool(uploadApprovedKey, true);
+  /// The owner approved the totals after the first upload of the workspace
+  /// this PC has now.
+  Future<void> markUploadApproved() async {
+    final prefs = await SharedPreferences.getInstance();
+    final ws = prefs.getString(workspaceKey) ?? '';
+    if (ws.isEmpty) throw StateError('No workspace to approve.');
+    await prefs.setString(uploadApprovedKey, ws);
+  }
 
   /// Signs out of the online account on this PC. The PC data is not touched.
   Future<void> signOut() async {
     await auth.signOut();
     final prefs = await SharedPreferences.getInstance();
-    for (final k in [workspaceKey, uploadApprovedKey, lastStepKey, detailsKey, linkSentKey]) {
+    for (final k in [workspaceKey, uploadApprovedKey, _oldUploadApprovedKey, lastStepKey, detailsKey, linkSentKey]) {
       await prefs.remove(k);
     }
   }

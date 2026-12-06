@@ -50,7 +50,7 @@ class CloudBanner extends StatelessWidget {
             const SizedBox(width: AppSpacing.sm),
             AppButton(
               key: const Key('cloud.bannerPay'),
-              text: s.kind == CloudPlanKind.active || s.kind == CloudPlanKind.expired ? 'Renew' : 'Pay now',
+              text: s.kind == CloudPlanKind.active || s.kind == CloudPlanKind.grace || s.kind == CloudPlanKind.expired ? 'Renew' : 'Pay now',
               variant: AppButtonVariant.secondary,
               onPressed: pay,
             ),

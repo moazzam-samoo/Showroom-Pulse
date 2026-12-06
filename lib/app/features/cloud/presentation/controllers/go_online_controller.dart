@@ -100,6 +100,9 @@ class GoOnlineController extends GetxController {
   static const _uploadFailed =
       'The upload did not finish. Your data on this PC is unchanged. Press Retry, and contact your provider if it keeps failing.';
 
+  static const _backupFailed =
+      'A backup of this PC could not be saved. Nothing was sent. Check that the disk has free space, then press Retry.';
+
   static const _mismatch =
       'Some totals do not match. Your data on this PC is unchanged. Press Retry; contact your provider if they still differ.';
 
@@ -228,6 +231,8 @@ class GoOnlineController extends GetxController {
       } else if (!r.allMatch) {
         uploadError.value = _mismatch;
       }
+    } on CloudBackupException {
+      uploadError.value = _backupFailed;
     } catch (e) {
       debugPrint('Go Online upload: $e');
       uploadError.value = _uploadFailed;
