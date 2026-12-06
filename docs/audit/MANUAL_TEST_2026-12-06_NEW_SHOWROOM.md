@@ -9,6 +9,8 @@ Bugs are only written down during the run. They are all fixed together at the en
 
 The phone app does not exist yet. Step 21 checks the PC side of pairing only.
 
+**Result (2026-12-07):** steps 13–22 (License Manager and Cloud on Windows) are done. Steps 4–12 wait for the full test after the mobile app.
+
 **Scope change (owner, 2026-12-06):** only what is new is tested now: the License Manager (B) and Cloud on the Windows app (C), with the fixes of the 2026-12-06 audit. Steps 4–12 wait for the full test of both apps after the mobile app is built (logs watched then too). Before step 13 the online data was emptied again (one leftover sim login removed); plans and the Lifetime license of this PC were kept. The PC keeps the data of steps 1–3.
 
 ## Steps
@@ -34,13 +36,13 @@ The phone app does not exist yet. Step 21 checks the PC side of pairing only.
 | **C** | **Cloud on the Windows app** | |
 | 14 | Settings → Cloud: Upgrade card, plans, Lifetime price | OK after N2, N4, N6 (plan cards with the free trial, Lifetime prices). 2026-12-07: plan categories Basic / Pro / Max with the Monthly / 6 Months / Yearly switch and Lifetime prices, seen on the PC |
 | 15 | Go Online: account, email link, trial request | OK after N1, N5, N7, N8 (a paid plan, Yearly, paid first with a TID and a receipt). 2026-12-07: Basic paid first again after N24; the done screen (N25) shows after Send |
-| 16 | License Manager → Online: Approve; the wizard uploads, compares totals, Approve, Connected | OK after N10, N11, N16 ("Payment OK, approve": Yearly paid until 6 Dec 2027; uploaded and Connected) |
-| 17 | Sync: indicator, a change goes online by itself, offline and back | in progress: Synced shows (sidebar, Cloud, Dashboard chip N14), also after a restart (N15, N17); a change by itself and offline and back still to do |
-| 18 | Cloud & Subscription: plan, trial banner, Export data | in progress: the plan and Paid until show at once (N12); License shows Lifetime + Cloud (N13); phones used / limit added; Export data still to do |
-| 19 | Pay / Renew: TID and picture, Reject with a reason, send again, Accept | in progress: paying with a TID and a picture works (in Go Online, step 15); Renew, Reject with a reason, send again and Accept still to do |
-| 20 | Restore a backup: the release dialog, Not now, Send | pending |
-| 21 | Pair a phone: QR and code, countdown, New code, phone limit text | pending |
-| 22 | Turn off Cloud (last, optional) | OK 2026-12-07: signed out, the Upgrade card came back, PC data untouched (after N23; the stale plan of the deleted showroom was cleared by hand) |
+| 16 | License Manager → Online: Approve; the wizard uploads, compares totals, Approve, Connected | OK after N10, N11, N16 ("Payment OK, approve": Yearly paid until 6 Dec 2027; uploaded and Connected). 2026-12-07: again with Max · 6 Months paid first, uploaded, totals matched, Connected |
+| 17 | Sync: indicator, a change goes online by itself, offline and back | OK 2026-12-07: capital injections went online by themselves; Offline with the internet off, Synced again when back (N14, N15, N17) |
+| 18 | Cloud & Subscription: plan, trial banner, Export data | OK 2026-12-07: Your plan (MAX badge, Max · 6 Months, paid until, days left, features), top plan text, Synced, phones 0 / 5, Back up this PC (N12, N13, N18, N19) |
+| 19 | Pay / Renew: TID and picture, Reject with a reason, send again, Accept | OK 2026-12-07: Renew sent (done screen N25), rejected with a reason in the License Manager, Pay again, Accepted; paid until moved on by 6 months |
+| 20 | Restore a backup: the release dialog, Not now, Send | OK 2026-12-07: Back up this PC, then Database → Import of it; after the restart the dialog showed, Not now kept it held, the indicator opened it again, Send synced |
+| 21 | Pair a phone: QR and code, countdown, New code, phone limit text | OK 2026-12-07 (PC side): QR and 6-digit code, countdown every second (N3), New code, phone limit; the phone side comes with the mobile app |
+| 22 | Turn off Cloud (last, optional) | OK 2026-12-07: signed out, PC data untouched; with a paid plan the "Cloud is off" card shows the plan and one sign-in (Welcome back) goes straight to Connected (N23, N27) |
 
 ## What to do in each step
 
@@ -132,5 +134,6 @@ Steps 1–12 are the same as in [MANUAL_TEST_2026-12-03.md](MANUAL_TEST_2026-12-
 | N24 | 15 | Go Online → Plan | After signing in, the plan step showed only the free trial, no Basic / Pro / Max. | The paid plans show too | Medium | fixed: the plans are read after sign in (test in `go_online_controller_test`) |
 | N25 | 15, 19 | Go Online, Pay / Renew | (Owner request) After a payment was sent the page only had an hourglass line. | A done screen: a large tick, "Payment request sent", what happens next | Low | done: `CloudDoneCard` in both places (tests in `go_online_view_test`, `pay_view_test`) |
 | N26 | 13, 19 | License Manager → Plans, Pay / Renew | (Owner request) JazzCash and EasyPaisa had no account title; the bank had one field for the number or IBAN; the details were plain lines. | Titles for JazzCash and EasyPaisa, a separate IBAN, the amount large and a Copy button per detail, bold step titles, logos of the ways to pay | Low | done (tests in `payment_proof_test`, `pay_view_test`, `plan_repository_test`, `plans_ui_test`) |
+| N27 | 22 | Settings → Cloud after Turn off | (Owner request) A paid owner who turned Cloud off saw the Upgrade pitch again, and turning it on meant the whole setup (account form, upload and check). | The paid plan shown with its details, and only a sign-in to turn Cloud on | Medium | done: "Cloud is off" card, Welcome back sign-in with the email filled in, the upload check kept per workspace (tests in `upgrade_cloud_card_test`, `go_online_view_test`, `cloud_account_test`) |
 
 Severity: **High** = wrong money or lost data, **Medium** = a feature does not work, **Low** = looks wrong or confusing text.
