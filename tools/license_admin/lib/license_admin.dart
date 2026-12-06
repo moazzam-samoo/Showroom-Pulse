@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:googleapis_auth/auth_io.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:showroom_license/showroom_license.dart';
 
 import 'firestore_rest.dart';
@@ -110,12 +112,59 @@ Future<({FirestoreRest store, http.Client client, String projectId})>
     connectFirestore(File serviceAccount) async {
   final json = jsonDecode(await serviceAccount.readAsString()) as Map<String, dynamic>;
   final projectId = json['project_id'] as String;
-  final client = await clientViaServiceAccount(
+  // Idle connections are closed soon: Google may drop one that is kept
+  // alive, and the next call on it never gets its answer.
+  final io = HttpClient()
+    ..idleTimeout = const Duration(seconds: 3)
+    ..connectionTimeout = const Duration(seconds: 15);
+  final client = ResilientClient(await clientViaServiceAccount(
     ServiceAccountCredentials.fromJson(json),
     // Firestore, and Firebase Auth admin calls (trial approval, claims).
     const ['https://www.googleapis.com/auth/cloud-platform'],
-  );
+    baseClient: IOClient(io),
+  ));
   return (store: FirestoreRest(client, projectId: projectId), client: client, projectId: projectId);
+}
+
+/// No answer in time from Google (the internet or a broken connection).
+class OnlineTimeoutException implements Exception {
+  const OnlineTimeoutException();
+  @override
+  String toString() => 'The online service did not answer in time. Check the internet and try again.';
+}
+
+/// Every call gets a time limit; a read (GET) that fails on a broken
+/// connection is tried once more. A write is never sent twice by itself:
+/// it may have arrived (the billing writes are checked, so a press of the
+/// button again is safe).
+class ResilientClient extends http.BaseClient {
+  ResilientClient(this._inner, {this.timeout = const Duration(seconds: 30)});
+  final http.Client _inner;
+  final Duration timeout;
+
+  Future<http.StreamedResponse> _once(http.BaseRequest request) =>
+      _inner.send(request).timeout(timeout, onTimeout: () => throw const OnlineTimeoutException());
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (request.method != 'GET') return _once(request);
+    try {
+      return await _once(request);
+    } on OnlineTimeoutException {
+      return _once(_copy(request));
+    } on HttpException {
+      return _once(_copy(request));
+    } on http.ClientException {
+      return _once(_copy(request));
+    } on SocketException {
+      return _once(_copy(request));
+    }
+  }
+
+  static http.Request _copy(http.BaseRequest r) => http.Request(r.method, r.url)..headers.addAll(r.headers);
+
+  @override
+  void close() => _inner.close();
 }
 
 /// Can a client app (no login, only the web API key) read `licenses/...`?

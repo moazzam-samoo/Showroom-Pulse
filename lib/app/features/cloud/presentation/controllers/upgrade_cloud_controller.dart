@@ -70,7 +70,7 @@ class UpgradeCloudController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    load();
+    load(open: true);
   }
 
   /// Before approval the plan can still be changed on the card.
@@ -85,9 +85,17 @@ class UpgradeCloudController extends GetxController {
         _ => false,
       };
 
-  Future<void> load() async {
+  /// [open]: Settings → Cloud was just opened. Go Online left half way
+  /// opens again at once, where it stopped (the wizard checks Firebase).
+  Future<void> load({bool open = false}) async {
     loading.value = true;
     final prefs = await SharedPreferences.getInstance();
+    if (open &&
+        prefs.getString(CloudAccount.lastStepKey) != null &&
+        await CloudSyncService.connectedWorkspace() == null) {
+      stage.value = CloudStage.inProgress;
+      onGoOnline();
+    }
     final check = checkStatus;
     if (check != null && prefs.getString(CloudAccount.lastStepKey) != null) {
       try {

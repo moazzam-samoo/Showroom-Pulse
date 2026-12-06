@@ -80,6 +80,52 @@ void main() {
     expect((await account.status()).step, GoOnlineStep.waitingApproval);
   });
 
+  group('the decision reaches the owner (a notification, even with the wizard closed)', () {
+    late List<String> told;
+    setUp(() {
+      told = [];
+      CloudAccount.onDecision = (step, reason) => told.add('${step.name}:$reason');
+    });
+    tearDown(() => CloudAccount.onDecision = null);
+
+    test('approved: told once, not on every check after', () async {
+      await account.signUp(owner, 'secret123');
+      auth.verify();
+      await account.requestTrial();
+      await account.status();
+      requests.docs['u1']!
+        ..['status'] = 'approved'
+        ..['workspace'] = 'ws-1';
+      auth.claims = {'ws': 'ws-1', 'branch': 'branch-main', 'role': 'authority', 'device': 'PC-1'};
+      await account.status();
+      await account.status();
+      expect(told, ['upload:']);
+    });
+
+    test('rejected: told with the reason', () async {
+      await account.signUp(owner, 'secret123');
+      auth.verify();
+      await account.requestTrial();
+      await account.status();
+      requests.docs['u1']!
+        ..['status'] = 'rejected'
+        ..['reason'] = 'TID not found';
+      await account.status();
+      expect(told, ['rejected:TID not found']);
+    });
+
+    test('the paid plan is remembered on this PC, also offline', () async {
+      await account.signUp(owner, 'secret123');
+      auth.verify();
+      await account.requestTrial(
+          payment: const PaymentProof(planId: 'y', planName: 'Yearly', amountPkr: 1, method: PayMethod.bank, tid: 'T'));
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(CloudAccount.paidPlanKey), 'Yearly');
+      requests.offline = true;
+      expect((await account.status()).paidPlan, 'Yearly');
+    });
+  });
+
   group('a paid plan is paid with the request (pay first)', () {
     const paid = PaymentProof(
         planId: 'p6', planName: '6 Months', amountPkr: 6400, method: PayMethod.jazzCash, tid: ' TX-77 ', image: [1, 2]);

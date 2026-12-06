@@ -177,6 +177,13 @@ class CloudAccount {
   static const lastStepKey = 'cloud_last_step';
   static const linkSentKey = 'cloud_link_sent_ms';
 
+  /// The paid plan sent with the request (paid first), kept on this PC.
+  static const paidPlanKey = 'cloud_paid_plan';
+
+  /// Told once when a waiting request is approved or rejected (a Windows
+  /// notification, also with the wizard closed). Set at startup.
+  static void Function(GoOnlineStep step, String reason)? onDecision;
+
   static const minPasswordLength = 8;
   static const linkWait = Duration(seconds: 60);
 
@@ -302,6 +309,7 @@ class CloudAccount {
         }));
     await prefs.setString(detailsKey, jsonEncode(d.toJson()));
     await prefs.setString(lastStepKey, GoOnlineStep.waitingApproval.name);
+    if (payment != null) await prefs.setString(paidPlanKey, payment.planName);
   }
 
   /// Where the owner is now. Safe to call again and again (the wizard polls
@@ -311,8 +319,12 @@ class CloudAccount {
     final first = auth.currentUser;
     if (first == null) return const GoOnlineStatus(GoOnlineStep.account);
     try {
+      final before = prefs.getString(lastStepKey);
       final s = await _status(prefs);
       await prefs.setString(lastStepKey, s.step.name);
+      await prefs.setString(paidPlanKey, s.paidPlan);
+      final decided = s.step == GoOnlineStep.upload || s.step == GoOnlineStep.connected || s.step == GoOnlineStep.rejected;
+      if (before == GoOnlineStep.waitingApproval.name && decided) onDecision?.call(s.step, s.reason);
       return s;
     } on CloudAuthError catch (e) {
       if (e.kind == CloudAuthErrorKind.loginGone) {
@@ -322,7 +334,11 @@ class CloudAccount {
       }
       if (e.kind != CloudAuthErrorKind.network) throw CloudAccountException(messageFor(e));
       final last = GoOnlineStep.values.asNameMap()[prefs.getString(lastStepKey)] ?? GoOnlineStep.verifyEmail;
-      return GoOnlineStatus(last, email: first.email, workspace: prefs.getString(workspaceKey), offline: true);
+      return GoOnlineStatus(last,
+          email: first.email,
+          workspace: prefs.getString(workspaceKey),
+          offline: true,
+          paidPlan: prefs.getString(paidPlanKey) ?? '');
     }
   }
 
@@ -369,7 +385,15 @@ class CloudAccount {
   Future<void> signOut() async {
     await auth.signOut();
     final prefs = await SharedPreferences.getInstance();
-    for (final k in [workspaceKey, uploadApprovedKey, _oldUploadApprovedKey, lastStepKey, detailsKey, linkSentKey]) {
+    for (final k in [
+      workspaceKey,
+      uploadApprovedKey,
+      _oldUploadApprovedKey,
+      lastStepKey,
+      detailsKey,
+      linkSentKey,
+      paidPlanKey,
+    ]) {
       await prefs.remove(k);
     }
   }

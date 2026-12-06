@@ -105,6 +105,23 @@ class NotificationService extends GetxService {
     }
   }
 
+  /// A Windows notification with a plain message (Cloud approval, ...).
+  /// [onClick] runs after the window is brought back.
+  void showMessage(String title, String body, {Future<void> Function()? onClick}) {
+    if (!_isInitialized) return;
+    try {
+      final n = LocalNotification(title: title, body: body);
+      n.onClick = () async {
+        await windowManager.show();
+        await windowManager.focus();
+        await onClick?.call();
+      };
+      n.show();
+    } catch (e) {
+      debugPrint('Error showing local notification: $e');
+    }
+  }
+
   void _showDesktopToast(NotificationAlert alert) {
     if (!_isInitialized) return;
 

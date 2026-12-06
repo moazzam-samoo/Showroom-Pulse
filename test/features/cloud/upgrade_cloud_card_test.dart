@@ -87,6 +87,16 @@ void main() {
       expect(c.stage.value, CloudStage.notStarted);
     });
 
+    test('opening Cloud while Go Online is half way goes straight back into it; Back to Cloud stays', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(CloudAccount.lastStepKey, GoOnlineStep.waitingApproval.name);
+      final c = make();
+      await c.load(open: true);
+      expect(opened, 1);
+      await c.load(); // Back to Cloud
+      expect(opened, 1);
+    });
+
     test('a wizard left half way is "in progress"; online is "connected"', () async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(CloudAccount.lastStepKey, GoOnlineStep.waitingApproval.name);

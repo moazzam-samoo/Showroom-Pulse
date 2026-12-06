@@ -16,6 +16,13 @@ import '../../features/cloud/domain/cloud_sync_service.dart';
 import 'package:tahir_showroom/app/features/sync/domain/cloud_records.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/widgets/release_restore_dialog.dart';
 import '../../features/cloud/domain/cloud_status_service.dart';
+import '../../features/cloud/domain/cloud_account.dart';
+import '../../features/cloud/domain/cloud_approval_watcher.dart';
+import '../../features/cloud/data/firebase_cloud.dart';
+import '../../features/cloud/presentation/bindings/cloud_pane_binding.dart';
+import '../../features/cloud/presentation/widgets/cloud_pane.dart';
+import '../license/signed_license.dart';
+import '../widgets/app_toast.dart';
 import '../../features/sync/domain/publisher.dart';
 import '../services/checkpoint_service.dart';
 import '../services/customer_export_service.dart';
@@ -127,6 +134,38 @@ Future<bool> initializeAsyncServices() async {
   final cloudStatus = Get.put(CloudStatusService(
       read: CloudConnection.subscriptionReader(), readProof: CloudConnection.paymentProofs().read), permanent: true);
   cloudStatus.refresh();
+
+  // Go Online: the approval (or rejection) is told by a Windows
+  // notification, also when the wizard is closed; a waiting request is
+  // checked in the background.
+  CloudAccount.onDecision = (step, reason) {
+    final approved = step != GoOnlineStep.rejected;
+    final title = approved ? 'Cloud plan approved' : 'Cloud request not approved';
+    final body = approved
+        ? 'Open Settings → Cloud to upload your data and finish Go Online.'
+        : (reason.isEmpty ? 'Open Settings → Cloud to see why.' : reason);
+    Future<void> open() async {
+      Get.find<SettingsController>().changeCategory('Cloud');
+      if (Get.currentRoute != '/settings') await Get.offNamed('/settings');
+      ensureCloudPane().show(CloudPage.goOnline);
+    }
+
+    notificationService.showMessage(title, body, onClick: open);
+    if (approved) {
+      AppToast.showSuccess(title: title, message: body);
+    } else {
+      AppToast.showError(title: title, message: body);
+    }
+  };
+  final watcher = Get.put(
+      CloudApprovalWatcher(
+        check: () => CloudAccount(FirebaseCloudAuth(), CloudConnection.trialRequests(),
+                pcId: SignedLicense.deviceId,
+                branchId: Get.find<SettingsController>().settings.value?.mainBranchUid ?? '')
+            .status(),
+      ),
+      permanent: true);
+  watcher.tick();
 
   return isFreshDb;
 }

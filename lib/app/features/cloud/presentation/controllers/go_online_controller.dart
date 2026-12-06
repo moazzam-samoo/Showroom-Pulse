@@ -242,6 +242,7 @@ class GoOnlineController extends GetxController {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(chosenPlanKey);
     if (saved != null && saved.isNotEmpty) choice.value = saved;
+    paidPlan.value = prefs.getString(CloudAccount.paidPlanKey) ?? '';
     final last = GoOnlineStep.values.asNameMap()[prefs.getString(CloudAccount.lastStepKey)];
     if (last != null && step.value == GoOnlineStep.account) step.value = last;
   }

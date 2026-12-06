@@ -28,7 +28,7 @@ class CloudSettingsView extends StatelessWidget {
   const CloudSettingsView({super.key});
 
   static UpgradeCloudController _upgrade() {
-    if (Get.isRegistered<UpgradeCloudController>()) return Get.find<UpgradeCloudController>()..load();
+    if (Get.isRegistered<UpgradeCloudController>()) return Get.find<UpgradeCloudController>()..load(open: true);
     return Get.put(UpgradeCloudController(
       source: FirestorePlanSource(),
       isLifetime: () => SignedLicense.current.value?.data?.plan == LicensePlan.offline,
