@@ -32,15 +32,15 @@ The phone app does not exist yet. Step 21 checks the PC side of pairing only.
 | **B** | **License Manager** | |
 | 13 | Plans tab: plans (price, days, phones), trial settings, where owners pay | OK (plans and a bank account saved; the bank way showed in Pay) |
 | **C** | **Cloud on the Windows app** | |
-| 14 | Settings → Cloud: Upgrade card, plans, Lifetime price | OK after N2, N4, N6 (plan cards with the free trial, Lifetime prices) |
-| 15 | Go Online: account, email link, trial request | OK after N1, N5, N7, N8 (a paid plan, Yearly, paid first with a TID and a receipt) |
+| 14 | Settings → Cloud: Upgrade card, plans, Lifetime price | OK after N2, N4, N6 (plan cards with the free trial, Lifetime prices). 2026-12-07: plan categories Basic / Pro / Max with the Monthly / 6 Months / Yearly switch and Lifetime prices, seen on the PC |
+| 15 | Go Online: account, email link, trial request | OK after N1, N5, N7, N8 (a paid plan, Yearly, paid first with a TID and a receipt). 2026-12-07: Basic paid first again after N24; the done screen (N25) shows after Send |
 | 16 | License Manager → Online: Approve; the wizard uploads, compares totals, Approve, Connected | OK after N10, N11, N16 ("Payment OK, approve": Yearly paid until 6 Dec 2027; uploaded and Connected) |
 | 17 | Sync: indicator, a change goes online by itself, offline and back | in progress: Synced shows (sidebar, Cloud, Dashboard chip N14), also after a restart (N15, N17); a change by itself and offline and back still to do |
 | 18 | Cloud & Subscription: plan, trial banner, Export data | in progress: the plan and Paid until show at once (N12); License shows Lifetime + Cloud (N13); phones used / limit added; Export data still to do |
 | 19 | Pay / Renew: TID and picture, Reject with a reason, send again, Accept | in progress: paying with a TID and a picture works (in Go Online, step 15); Renew, Reject with a reason, send again and Accept still to do |
 | 20 | Restore a backup: the release dialog, Not now, Send | pending |
 | 21 | Pair a phone: QR and code, countdown, New code, phone limit text | pending |
-| 22 | Turn off Cloud (last, optional) | pending |
+| 22 | Turn off Cloud (last, optional) | OK 2026-12-07: signed out, the Upgrade card came back, PC data untouched (after N23; the stale plan of the deleted showroom was cleared by hand) |
 
 ## What to do in each step
 
@@ -128,5 +128,9 @@ Steps 1–12 are the same as in [MANUAL_TEST_2026-12-03.md](MANUAL_TEST_2026-12-
 | N21 | audit | License Manager | Two Approves of one paid request made two online showrooms; a late Reject undid an Accept; Mark paid pressed again after a log error added a second month; a plan edited after the payment changed the days credited. | One showroom, one decision, one credit, the terms the owner paid for | High | fixed: one guarded commit per request, version-checked decisions, payment and log in one commit with a payment id, plan history (tests in `billing_audit_test.dart`) |
 | N22 | audit | Cloud | Sync stopped at 05:00 in Pakistan, not midnight; the first receipt picture was never removed; the phone limit followed the plan's name; after a delete the PC could not pay or go online again. | As the plan says | Medium | fixed: `syncUntil` at Pakistan midnight; picture removed after 30 days; phones copied into the subscription; the delete closes the request, the PC shows "Go Online again" (new `firebase/firestore.rules` to publish) |
 | N3 | 21 | Pair a phone | The countdown did not move every second. | It counts down every second | Low | fixed: the countdown rebuilds every second (test in `pair_phone_view_test.dart`); confirm in the app (step 21) |
+| N23 | 18 | Settings → Cloud, Pay / Renew | The PC's online showroom and login had been deleted (E-Motors). The panel said "You are offline" and showed Renew; Pay / Renew said "The plans could not be loaded". | Says the PC is signed out, offers Sign in again, no Renew or upgrades; Pay says to sign in first | Medium | fixed: `CloudStatusService.signedOut`, panel and Pay messages; Turn off Cloud does not remember an unconfirmed plan (tests in `cloud_status_service_test`, `cloud_subscription_panel_test`, `pay_controller_test`) |
+| N24 | 15 | Go Online → Plan | After signing in, the plan step showed only the free trial, no Basic / Pro / Max. | The paid plans show too | Medium | fixed: the plans are read after sign in (test in `go_online_controller_test`) |
+| N25 | 15, 19 | Go Online, Pay / Renew | (Owner request) After a payment was sent the page only had an hourglass line. | A done screen: a large tick, "Payment request sent", what happens next | Low | done: `CloudDoneCard` in both places (tests in `go_online_view_test`, `pay_view_test`) |
+| N26 | 13, 19 | License Manager → Plans, Pay / Renew | (Owner request) JazzCash and EasyPaisa had no account title; the bank had one field for the number or IBAN; the details were plain lines. | Titles for JazzCash and EasyPaisa, a separate IBAN, the amount large and a Copy button per detail, bold step titles, logos of the ways to pay | Low | done (tests in `payment_proof_test`, `pay_view_test`, `plan_repository_test`, `plans_ui_test`) |
 
 Severity: **High** = wrong money or lost data, **Medium** = a feature does not work, **Low** = looks wrong or confusing text.
