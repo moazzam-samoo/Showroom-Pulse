@@ -119,6 +119,39 @@ void main() {
       expect(subs.stateOf(await requests.approve('u1')), SubscriptionState.active);
     });
 
+    test('a paid approval can resume after assigning Firebase claims fails', () async {
+      final failing = _FailingClaims()..add('u1', 'ali@x.pk');
+      subs = SubscriptionRepository(store, PlanRepository(store, clock: () => today), clock: () => today, auth: failing);
+      requests = TrialRequestRepository(store, subs, failing, clock: () => today);
+      askPaid('u1');
+
+      await expectLater(requests.approve('u1'), throwsStateError);
+      final workspace = store.docs.entries.singleWhere((e) => e.key.startsWith('paid_starts/')).value['workspace'];
+      expect((await requests.pending()).single.id, 'u1');
+
+      failing.fail = false;
+      final approved = await requests.approve('u1');
+
+      expect(approved.id, workspace);
+      expect(approved.paidUntil, DateTime.utc(2027, 6, 3));
+      expect((await subs.list()).map((s) => s.id), [workspace]);
+      expect(failing.claims['u1']!['ws'], workspace);
+      expect(await requests.pending(), isEmpty);
+    });
+
+    test('a paid request can recover a reservation left by an older failed approval', () async {
+      askPaid('u1');
+      final request = (await requests.pending()).single;
+      final reservation = 'paid_starts/u1_${request.createdAt.millisecondsSinceEpoch}';
+      await store.set(reservation, {'workspace': 'ws-removed'});
+
+      final approved = await requests.approve('u1');
+
+      expect(approved.paidUntil, DateTime.utc(2027, 6, 3));
+      expect((await store.get(reservation))!['workspace'], approved.id);
+      expect((await subs.list()).map((s) => s.id), [approved.id]);
+    });
+
     test('Approve pressed again after a cut: the period is credited once', () async {
       final cut = _CutStore();
       subs = SubscriptionRepository(cut, PlanRepository(cut, clock: () => today), clock: () => today, auth: auth);
@@ -339,7 +372,12 @@ class _CutStore extends MemoryDocStore {
 }
 
 class _FailingClaims extends MemoryAuthUsers {
+  bool fail = true;
+
   @override
-  Future<void> setClaims(String uid, SyncClaims? c) async => throw StateError('Auth is down');
+  Future<void> setClaims(String uid, SyncClaims? c) async {
+    if (fail) throw StateError('Auth is down');
+    await super.setClaims(uid, c);
+  }
 }
 // Authored by: Moazzam Samoo

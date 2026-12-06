@@ -178,7 +178,8 @@ class TrialRequestRepository {
     try {
       await _subs.giveClaims(s);
     } catch (_) {
-      if (started == null) await _subs.removeEntry(s.id, claims: false); // nothing half done
+      // Paid approval can resume on this workspace once Auth is available.
+      if (started == null && !r.paid) await _subs.removeEntry(s.id, claims: false);
       rethrow;
     }
     await _decide(id, {'status': 'approved', 'workspace': s.id, 'decidedAt': _clock().toUtc()});

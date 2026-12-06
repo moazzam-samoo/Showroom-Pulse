@@ -16,7 +16,7 @@ import 'config.dart';
 
 enum ShowroomFilter { all, renewalDue, expired, active, disabled }
 
-/// State and actions of the License Manager.
+/// State and actions of Showroom Pulse Admin.
 class ManagerController extends ChangeNotifier {
   ManagerController({
     ShowroomRepository? repository,
@@ -166,47 +166,59 @@ class ManagerController extends ChangeNotifier {
       // Looks again once a day while open, so due deletes show up.
       _daily?.cancel();
       _daily = Timer.periodic(const Duration(hours: 24), (_) => refresh());
-      final plain = http.Client();
-      try {
-        rulesOk = await clientCanReadLicenses(
-          plain,
-          projectId: projectId,
-          apiKey: config.apiKey,
-        );
-      } catch (_) {
-        rulesOk = null;
-      } finally {
-        plain.close();
-      }
-      await _reload();
-    }, rethrowError: false);
+      await Future.wait([_reload(), _checkClientRule(config.apiKey)]);
+    });
+  }
+
+  Future<void> _checkClientRule(String apiKey) async {
+    final plain = http.Client();
+    try {
+      rulesOk = await clientCanReadLicenses(plain, projectId: projectId, apiKey: apiKey)
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {
+      rulesOk = null;
+    } finally {
+      plain.close();
+    }
   }
 
   Future<void> refresh() => _run(_reload);
 
   Future<void> _reload() async {
-    showrooms = await repo.list();
-    legacy = await repo.legacyDevices();
-    if (_plans != null) {
-      plans = await _plans!.list();
-      billing = await _plans!.config();
-    }
-    if (_requests != null) trialRequests = await _requests!.pending();
-    if (_proofs != null) {
-      // A waiting payment keeps its showroom from the delete below.
-      await _proofs!.beforeCleanup();
-      payments = await _proofs!.waiting();
-    }
-    if (_subs != null) {
-      subscriptions = await _subs!.list();
-      // Unpaid trials past their delete date go on their own (plan §4.6).
-      if (dueForDelete.isNotEmpty) {
-        autoDeleted = [...autoDeleted, ...await _subs!.cleanup()];
-        subscriptions = await _subs!.list();
-      }
-    }
+    await Future.wait([_reloadShowrooms(), _reloadPlans(), _reloadOnline()]);
+  }
+
+  Future<void> _reloadShowrooms() async {
+    final (updatedShowrooms, updatedLegacy) = await (repo.list(), repo.legacyDevices()).wait;
+    showrooms = updatedShowrooms;
+    legacy = updatedLegacy;
     if (selectedId != null && selected == null) selectedId = null;
     history = selectedId == null ? [] : await repo.history(selectedId!);
+  }
+
+  Future<void> _reloadPlans() async {
+    final source = _plans;
+    if (source == null) return;
+    final (updatedPlans, updatedBilling) = await (source.list(), source.config()).wait;
+    plans = updatedPlans;
+    billing = updatedBilling;
+  }
+
+  Future<void> _reloadOnline() async {
+    final source = _subs;
+    if (source == null) return;
+    // Prune old receipts and preserve pending payments before due deletes.
+    await _proofs?.beforeCleanup();
+    subscriptions = await source.list();
+    if (dueForDelete.isNotEmpty || subscriptions.any((s) => s.deleting)) {
+      autoDeleted = [...autoDeleted, ...await source.cleanup()];
+      subscriptions = await source.list();
+    }
+    final requests = _requests?.pending() ?? Future.value(trialRequests);
+    final proofs = _proofs?.waiting(subscriptions: subscriptions) ?? Future.value(payments);
+    final (updatedRequests, updatedPayments) = await (requests, proofs).wait;
+    trialRequests = updatedRequests;
+    payments = updatedPayments;
   }
 
   Future<void> select(String? id) => _run(() async {
@@ -236,23 +248,14 @@ class ManagerController extends ChangeNotifier {
   Future<void> movePlan(String id, int delta) =>
       _planChange(() => _plans!.move(id, delta));
 
-  Future<BillingConfig> saveBilling(BillingConfig c) =>
-      _planChange(() => _plans!.saveConfig(c));
+  Future<BillingConfig> saveBilling(BillingConfig c) => _change(() async =>
+      billing = await _plans!.saveConfig(c));
 
-  /// Runs a plan change and re-reads plans and settings; errors go to the caller.
-  Future<T> _planChange<T>(Future<T> Function() action) async {
-    busy = true;
-    notifyListeners();
-    try {
-      final r = await action();
-      plans = await _plans!.list();
-      billing = await _plans!.config();
-      return r;
-    } finally {
-      busy = false;
-      notifyListeners();
-    }
-  }
+  Future<T> _planChange<T>(Future<T> Function() action) => _change(() async {
+    final result = await action();
+    await _refreshAfterChange(() async => plans = await _plans!.list());
+    return result;
+  });
 
   Future<Subscription> startTrial({
     required String showroom,
@@ -260,7 +263,7 @@ class ManagerController extends ChangeNotifier {
     required String pcId,
     bool lifetime = false,
     DateTime? startedOn,
-  }) => _subsChange(
+  }) => _changeSubscription(
     () => _subs!.startTrial(
       showroom: showroom,
       email: email,
@@ -274,62 +277,86 @@ class ManagerController extends ChangeNotifier {
   /// an error never credits the same payment twice.
   Future<Subscription> markPaid(String id, String planId,
           {BillingPeriod? period, int? amountPkr, String? paymentId}) =>
-      _subsChange(() => _subs!.markPaid(id, planId, period: period, amountPkr: amountPkr, paymentId: paymentId));
+      _changeSubscription(() => _subs!.markPaid(id, planId, period: period, amountPkr: amountPkr, paymentId: paymentId));
 
   /// Renew, upgrade (with its credit) or too early for a lower category.
   Future<PaymentQuote> quote(String id, String planId, BillingPeriod period) => _subs!.quote(id, planId, period);
 
   Future<Subscription> setPaymentPending(String id, bool pending) =>
-      _subsChange(() => _subs!.setPaymentPending(id, pending));
+      _changeSubscription(() => _subs!.setPaymentPending(id, pending));
 
-  Future<int> deleteNow(String id) => _subsChange(() => _subs!.deleteNow(id));
+  Future<int> deleteNow(String id) => _change(() async {
+    final result = await _subs!.deleteNow(id);
+    await _refreshAfterChange(() async => _rememberSubscription(await _subs!.get(id)));
+    return result;
+  });
 
-  Future<Subscription> approveRequest(String id) async {
-    try {
-      return await _subsChange(() => _requests!.approve(id));
-    } finally {
-      trialRequests = await _requests!.pending();
-      notifyListeners();
-    }
-  }
+  Future<Subscription> approveRequest(String id) => _changeSubscription(() async {
+    final result = await _requests!.approve(id);
+    trialRequests = trialRequests.where((r) => r.id != id).toList();
+    return result;
+  });
 
-  Future<void> rejectRequest(String id, String reason) async {
+  Future<void> rejectRequest(String id, String reason) => _change(() async {
     await _requests!.reject(id, reason);
-    trialRequests = await _requests!.pending();
-    notifyListeners();
+    trialRequests = trialRequests.where((r) => r.id != id).toList();
+  });
+
+  Future<Subscription> acceptPayment(String ws) => _changeSubscription(() async {
+    final result = await _proofs!.markPaid(ws);
+    payments = payments.where((p) => p.workspace != ws).toList();
+    return result;
+  });
+
+  Future<void> rejectPayment(String ws, String reason) => _change(() async {
+    await _proofs!.reject(ws, reason);
+    payments = payments.where((p) => p.workspace != ws).toList();
+    await _refreshAfterChange(() async => _rememberSubscription(await _subs!.get(ws)));
+  });
+
+  Future<int> removeEntry(String id) => _change(() async {
+    final result = await _subs!.removeEntry(id);
+    subscriptions = subscriptions.where((s) => s.id != id).toList();
+    payments = payments.where((p) => p.workspace != id).toList();
+    return result;
+  });
+
+  Future<List<({String showroom, int documents})>> cleanup() => _change(() async {
+    final result = await _subs!.cleanup();
+    await _refreshAfterChange(() async => subscriptions = await _subs!.list());
+    return result;
+  });
+
+  Future<Subscription> _changeSubscription(Future<Subscription> Function() action) => _change(() async {
+    final result = await action();
+    _rememberSubscription(result);
+    return result;
+  });
+
+  void _rememberSubscription(Subscription result) {
+    subscriptions = [
+      ...subscriptions.where((s) => s.id != result.id),
+      result,
+    ]..sort(subsRepo.compareUrgency);
   }
 
-  Future<Subscription> acceptPayment(String ws) async {
+  /// These reads run after the change is already saved.
+  Future<void> _refreshAfterChange(Future<void> Function() refresh) async {
     try {
-      return await _subsChange(() => _proofs!.markPaid(ws));
-    } finally {
-      payments = await _proofs!.waiting();
-      notifyListeners();
+      await refresh();
+    } catch (e) {
+      error = 'Change saved. Use Refresh to update this screen. ($e)';
     }
   }
 
-  Future<void> rejectPayment(String ws, String reason) async {
-    try {
-      await _subsChange(() => _proofs!.reject(ws, reason));
-    } finally {
-      payments = await _proofs!.waiting();
-      notifyListeners();
-    }
-  }
-
-  Future<int> removeEntry(String id) =>
-      _subsChange(() => _subs!.removeEntry(id));
-
-  Future<List<({String showroom, int documents})>> cleanup() =>
-      _subsChange(_subs!.cleanup);
-
-  Future<T> _subsChange<T>(Future<T> Function() action) async {
+  Future<T> _change<T>(Future<T> Function() action) async {
+    if (busy) throw StateError('Wait for the current action to finish.');
     busy = true;
+    error = null;
     notifyListeners();
     try {
       return await action();
     } finally {
-      subscriptions = await _subs!.list();
       busy = false;
       notifyListeners();
     }
@@ -363,51 +390,34 @@ class ManagerController extends ChangeNotifier {
   Future<Showroom> disable(String id, {String note = ''}) =>
       _mutate(() => repo.disable(id, note: note));
 
-  Future<void> delete(String id) async {
-    busy = true;
-    notifyListeners();
-    try {
-      await repo.delete(id);
-      if (selectedId == id) selectedId = null;
-      await _reload();
-    } finally {
-      busy = false;
-      notifyListeners();
+  Future<void> delete(String id) => _change(() async {
+    await repo.delete(id);
+    if (selectedId == id) {
+      selectedId = null;
+      history = [];
     }
-  }
+    showrooms = showrooms.where((s) => s.id != id).toList();
+    await _refreshAfterChange(_reloadShowrooms);
+  });
 
   /// Runs a change; errors go to the caller (the dialog shows them), not to
   /// the screen-wide [error].
-  Future<Showroom> _mutate(Future<Showroom> Function() action) async {
-    busy = true;
-    notifyListeners();
-    try {
-      final result = await action();
-      selectedId = result.id;
-      await _reload();
-      return result;
-    } finally {
-      busy = false;
-      notifyListeners();
-    }
-  }
+  Future<Showroom> _mutate(Future<Showroom> Function() action) => _change(() async {
+    final result = await action();
+    selectedId = result.id;
+    await _refreshAfterChange(_reloadShowrooms);
+    return result;
+  });
 
-  Future<void> _run(
-    Future<void> Function() body, {
-    bool rethrowError = true,
-  }) async {
-    busy = true;
-    error = null;
-    notifyListeners();
-    try {
-      await body();
-    } catch (e) {
-      error = e is ArgumentError ? '${e.message}' : '$e';
-      if (rethrowError) rethrow;
-    } finally {
-      busy = false;
-      notifyListeners();
-    }
+  Future<void> _run(Future<void> Function() body) async {
+    if (busy) return;
+    await _change(() async {
+      try {
+        await body();
+      } catch (e) {
+        error = e is ArgumentError ? '${e.message}' : '$e';
+      }
+    });
   }
 
   @override

@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'brand.dart';
 import 'config.dart';
 import 'manager_controller.dart';
 
@@ -68,7 +69,13 @@ class _SetupScreenState extends State<SetupScreen> {
             child: Padding(
               padding: const EdgeInsets.all(28),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Showroom Pulse · License Manager', style: Theme.of(context).textTheme.headlineSmall),
+                Row(
+                  children: [
+                    const AdminBrandMark(size: 56),
+                    const SizedBox(width: 12),
+                    Flexible(child: Text(adminAppName, style: Theme.of(context).textTheme.headlineSmall)),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 const Text('Connect with your signing key and the Firebase service account. '
                     'Both stay on this PC; never put them in the project folder or share them.'),

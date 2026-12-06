@@ -303,13 +303,14 @@ class SubscriptionRepository {
   /// All online showrooms, most urgent first.
   Future<List<Subscription>> list() async {
     final all = [for (final d in await _store.list('subscriptions')) Subscription.fromDoc(d.id, d.data)];
-    all.sort((a, b) {
-      final c = stateOf(a).index.compareTo(stateOf(b).index);
-      if (c != 0) return c;
-      final d = _nextDate(a).compareTo(_nextDate(b));
-      return d != 0 ? d : a.showroom.toLowerCase().compareTo(b.showroom.toLowerCase());
-    });
-    return all;
+    return all..sort(compareUrgency);
+  }
+
+  int compareUrgency(Subscription a, Subscription b) {
+    final state = stateOf(a).index.compareTo(stateOf(b).index);
+    if (state != 0) return state;
+    final date = _nextDate(a).compareTo(_nextDate(b));
+    return date != 0 ? date : a.showroom.toLowerCase().compareTo(b.showroom.toLowerCase());
   }
 
   /// One online showroom as it is now.
@@ -480,8 +481,14 @@ class SubscriptionRepository {
   }
 
   Future<Subscription?> _alreadyStarted(String guard) async {
-    final ws = (await _store.get(guard))?['workspace'];
-    return ws is String ? _get(ws) : null;
+    final reservation = await _store.read(guard);
+    final ws = reservation?.data['workspace'];
+    if (reservation == null || ws is! String) return null;
+    final entry = await _store.get('subscriptions/$ws');
+    if (entry != null) return Subscription.fromDoc(ws, entry);
+    // Older approvals could roll back the subscription without the reservation.
+    await _store.commit([DocWrite.delete(guard, ifVersion: reservation.version)]);
+    return null;
   }
 
   Future<Subscription> setPaymentPending(String id, bool pending) async {

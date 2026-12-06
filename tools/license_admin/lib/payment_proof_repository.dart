@@ -107,8 +107,8 @@ class PaymentProofRepository {
   DateTime get _now => _clock().toUtc();
 
   /// Proofs waiting for a decision, oldest first.
-  Future<List<PaymentProof>> waiting() async {
-    final names = {for (final s in await _subs.list()) s.id: s.showroom};
+  Future<List<PaymentProof>> waiting({List<Subscription>? subscriptions}) async {
+    final names = {for (final s in subscriptions ?? await _subs.list()) s.id: s.showroom};
     final list = [
       for (final d in await _store.list('payment_proofs'))
         if (d.data['status'] == 'sent') PaymentProof.fromDoc(d.id, d.data, showroom: names[d.id] ?? ''),
@@ -188,26 +188,38 @@ class PaymentProofRepository {
   /// pending (that showroom is never deleted), and pictures of proofs
   /// decided 30 or more days ago are removed.
   Future<void> beforeCleanup() async {
-    final pending = {for (final s in await _subs.list()) s.id: s.paymentPending};
-    for (final d in await _store.list('payment_proofs')) {
+    final (subscriptions, proofs, requests) = await (
+      _subs.list(),
+      _store.list('payment_proofs'),
+      _store.list('trial_requests'),
+    ).wait;
+    final pending = {for (final s in subscriptions) s.id: s.paymentPending};
+    for (final d in proofs) {
       if (d.data['status'] == 'sent' && pending[d.id] == false) {
         await _subs.setPaymentPending(d.id, true);
       }
-      final decided = d.data['decidedAt'];
-      if (decided is DateTime && d.data.containsKey('image') && !_now.isBefore(decided.add(keepPicture))) {
-        await _store.set('payment_proofs/${d.id}', {...d.data}..remove('image'));
-      }
+      if (_canPrunePicture(d.data, 'sent')) await _prunePicture('payment_proofs/${d.id}', 'sent');
     }
     // The receipt sent with a paid-first request (Go Online) is kept as long.
-    for (final d in await _store.list('trial_requests')) {
-      final decided = d.data['decidedAt'];
-      if (d.data['status'] != 'pending' &&
-          decided is DateTime &&
-          d.data.containsKey('image') &&
-          !_now.isBefore(decided.add(keepPicture))) {
-        await _store.set('trial_requests/${d.id}', {...d.data}..remove('image'));
-      }
+    for (final d in requests) {
+      if (_canPrunePicture(d.data, 'pending')) await _prunePicture('trial_requests/${d.id}', 'pending');
     }
+  }
+
+  bool _canPrunePicture(Map<String, Object?> proof, String waitingStatus) {
+    final decided = proof['decidedAt'];
+    return proof['status'] != waitingStatus &&
+        decided is DateTime &&
+        proof.containsKey('image') &&
+        !_now.isBefore(decided.add(keepPicture));
+  }
+
+  Future<void> _prunePicture(String path, String waitingStatus) async {
+    final current = await _store.read(path);
+    if (current == null || !_canPrunePicture(current.data, waitingStatus)) return;
+    await _store.commit([
+      DocWrite.set(path, {...current.data}..remove('image'), ifVersion: current.version),
+    ]);
   }
 
   /// After the payment is saved: a failed log line is not an error to show.

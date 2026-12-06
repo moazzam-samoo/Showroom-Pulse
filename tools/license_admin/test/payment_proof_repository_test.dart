@@ -4,10 +4,21 @@ import 'package:license_admin/plan_repository.dart';
 import 'package:license_admin/subscription_repository.dart';
 import 'package:test/test.dart';
 
+class _ProofScanStore extends MemoryDocStore {
+  Future<void> Function()? afterProofsListed;
+
+  @override
+  Future<List<StoredDoc>> list(String collectionPath) async {
+    final result = await super.list(collectionPath);
+    if (collectionPath == 'payment_proofs') await afterProofsListed?.call();
+    return result;
+  }
+}
+
 /// Screen 3's other side (plan §4.6): the owner's payment proof in
 /// `payment_proofs/<ws>`, checked in the License Manager.
 void main() {
-  late MemoryDocStore store;
+  late _ProofScanStore store;
   late PlanRepository plans;
   late SubscriptionRepository subs;
   late PaymentProofRepository proofs;
@@ -17,7 +28,7 @@ void main() {
 
   setUp(() async {
     today = DateTime.utc(2026, 12, 25);
-    store = MemoryDocStore();
+    store = _ProofScanStore();
     plans = PlanRepository(store, clock: () => today);
     subs = SubscriptionRepository(store, plans, clock: () => today);
     proofs = PaymentProofRepository(store, subs, clock: () => today);
@@ -95,6 +106,26 @@ void main() {
     await proofs.beforeCleanup();
     expect(store.docs['payment_proofs/$ws']!.containsKey('image'), isFalse);
     expect(store.docs['payment_proofs/$ws']!['tid'], 'TX123');
+  });
+
+  test('pruning an old rejection leaves the newly resubmitted receipt intact', () async {
+    final path = 'payment_proofs/$ws';
+    send(image: 'b2xk', status: 'rejected');
+    store.docs[path]!['decidedAt'] = today.subtract(const Duration(days: 31));
+    store.afterProofsListed = () async {
+      await store.set(path, {
+        ...store.docs[path]!,
+        'tid': 'NEW-RECEIPT',
+        'status': 'sent',
+        'sentAt': today,
+        'image': 'bmV3',
+      }..remove('decidedAt'));
+    };
+
+    await proofs.beforeCleanup();
+
+    final result = await store.get(path);
+    expect((result!['status'], result['tid'], result['image']), ('sent', 'NEW-RECEIPT', 'bmV3'));
   });
 }
 // Authored by: Moazzam Samoo

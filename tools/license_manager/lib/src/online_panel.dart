@@ -61,9 +61,7 @@ class OnlinePanel extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           const Text(
-            'An unpaid trial stops syncing on its last day. Its online copy is deleted automatically after the grace days '
-            '(when this app opens, once a day while it is open, and every night on GitHub). '
-            'The data on the showroom PC is never deleted. "Receipt received" keeps a showroom from the delete.',
+            'Unpaid trial copies can be removed after the payment window. Check pending receipts before deleting a workspace.',
           ),
           if (c.trialRequests.isNotEmpty) ...[const SizedBox(height: 12), _RequestsCard(controller: c)],
           if (c.payments.isNotEmpty) ...[const SizedBox(height: 12), _PaymentsCard(controller: c)],
@@ -486,104 +484,219 @@ class _SubscriptionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     final st = c.subsRepo.stateOf(s);
-    final color = subscriptionColor(st);
     final canDelete = !s.paymentPending && (st == SubscriptionState.unpaid || st == SubscriptionState.deleteDue);
     final canMarkReceipt = st != SubscriptionState.deleted && st != SubscriptionState.active;
     return Card(
       key: Key('sub-${s.showroom}'),
+      margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Row(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              flex: 4,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          s.showroom,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final identity = _identity(context);
+                final plan = _cloudPlan(context, st);
+                if (constraints.maxWidth < 660) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [identity, const SizedBox(height: 12), plan],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: identity),
+                    const SizedBox(width: 20),
+                    Expanded(child: plan),
+                  ],
+                );
+              },
+            ),
+            const Divider(height: 20),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                TextButton.icon(
+                  onPressed: () => _showDetails(context),
+                  icon: const Icon(Icons.info_outline),
+                  label: const Text('Details'),
+                ),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    if (canMarkReceipt)
+                      Tooltip(
+                        message: 'A payment receipt came and waits for checking: never deleted meanwhile',
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Checkbox(
+                              key: const Key('receipt'),
+                              value: s.paymentPending,
+                              onChanged: c.busy ? null : (v) => _try(context, () => c.setPaymentPending(s.id, v ?? false)),
+                            ),
+                            const Text('Receipt received'),
+                          ],
                         ),
                       ),
-                      if (s.lifetime) ...[
-                        const SizedBox(width: 8),
-                        const Chip(label: Text('Lifetime'), visualDensity: VisualDensity.compact),
-                      ],
-                    ],
-                  ),
-                  SelectableText('${s.email} · ${s.pcId} · ${s.id}', style: const TextStyle(fontSize: 12)),
-                ],
-              ),
-            ),
-            Expanded(
-              flex: 3,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(20),
+                    OutlinedButton.icon(
+                      key: const Key('markPaid'),
+                      onPressed: c.busy ? null : () => _showPaidDialog(context, c, s),
+                      icon: const Icon(Icons.payments_outlined),
+                      label: const Text('Mark paid'),
                     ),
-                    child: Text(
-                      subscriptionLabel(st),
-                      style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 12),
+                    TextButton(
+                      key: const Key('deleteNow'),
+                      style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+                      onPressed: canDelete && !c.busy ? () => _deleteNow(context) : null,
+                      child: const Text('Delete now'),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(c.subsRepo.daysText(s)),
-                  if (s.planName.isNotEmpty)
-                    Text(
-                      '${s.planName}${BillingPeriod.parse(s.period) == null ? '' : ' ${BillingPeriod.parse(s.period)!.label}'} · ${formatRs(s.pricePaidPkr)}',
-                      style: const TextStyle(fontSize: 12),
+                    IconButton(
+                      key: const Key('removeEntry'),
+                      tooltip: 'Remove from the list for good',
+                      onPressed: c.busy ? null : () => _remove(context),
+                      icon: const Icon(Icons.delete_forever_outlined),
                     ),
-                ],
-              ),
-            ),
-            if (canMarkReceipt)
-              Tooltip(
-                message: 'A payment receipt came and waits for checking: never deleted meanwhile',
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Checkbox(
-                      key: const Key('receipt'),
-                      value: s.paymentPending,
-                      onChanged: c.busy ? null : (v) => _try(context, () => c.setPaymentPending(s.id, v ?? false)),
-                    ),
-                    const Text('Receipt received'),
                   ],
                 ),
-              ),
-            const SizedBox(width: 8),
-            OutlinedButton(
-              key: const Key('markPaid'),
-              onPressed: c.busy ? null : () => _showPaidDialog(context, c, s),
-              child: const Text('Mark paid'),
-            ),
-            const SizedBox(width: 4),
-            TextButton(
-              key: const Key('deleteNow'),
-              style: TextButton.styleFrom(foregroundColor: const Color(0xFFB91C1C)),
-              onPressed: canDelete && !c.busy ? () => _deleteNow(context) : null,
-              child: const Text('Delete now'),
-            ),
-            IconButton(
-              key: const Key('removeEntry'),
-              tooltip: 'Remove from the list for good',
-              onPressed: c.busy ? null : () => _remove(context),
-              icon: const Icon(Icons.delete_forever_outlined),
+              ],
             ),
           ],
         ),
       ),
     );
   }
+
+  Widget _identity(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        CircleAvatar(
+          radius: 22,
+          backgroundColor: theme.colorScheme.primaryContainer,
+          foregroundColor: theme.colorScheme.onPrimaryContainer,
+          child: const Icon(Icons.storefront_outlined),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  Text(s.showroom, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                  if (s.lifetime)
+                    const Tooltip(
+                      message: 'Windows Lifetime license',
+                      child: Chip(label: Text('Lifetime'), visualDensity: VisualDensity.compact),
+                    ),
+                ],
+              ),
+              if (s.email.isNotEmpty)
+                SelectableText(s.email, style: theme.textTheme.bodySmall),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _cloudPlan(BuildContext context, SubscriptionState state) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final color = subscriptionColor(state);
+    final paid = s.paidUntil != null;
+    final deleted = state == SubscriptionState.deleted;
+    final planName = s.planName.trim();
+    final period = paid ? BillingPeriod.parse(s.period)?.label : null;
+    final title = paid
+        ? (planName.isEmpty ? 'Cloud subscription' : planName)
+        : (deleted ? 'No active plan' : 'Free trial');
+    final heading = state == SubscriptionState.expired || (deleted && paid) ? 'Last Cloud plan' : 'Current Cloud plan';
+    return Container(
+      key: const Key('onlineCloudPlan'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: colors.primary.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 4,
+            children: [
+              Icon(Icons.cloud_outlined, size: 16, color: colors.primary),
+              Text(heading, style: theme.textTheme.labelMedium?.copyWith(color: colors.onSurfaceVariant)),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(subscriptionLabel(state), style: theme.textTheme.labelSmall),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 9,
+            runSpacing: 4,
+            children: [
+              Text(title, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+              if (period != null && title.toLowerCase() != period.toLowerCase())
+                Text(period, style: theme.textTheme.labelLarge?.copyWith(color: colors.primary)),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 14,
+            runSpacing: 4,
+            children: [
+              Text(controller.subsRepo.daysText(s), style: theme.textTheme.bodyMedium),
+              if (paid) Text(formatRs(s.pricePaidPkr), style: theme.textTheme.bodyMedium),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showDetails(BuildContext context) => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(s.showroom),
+      content: SizedBox(
+        width: 380,
+        child: SelectionArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Workspace ID'),
+              Text(s.id),
+              const SizedBox(height: 12),
+              const Text('PC ID'),
+              Text(s.pcId),
+            ],
+          ),
+        ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+    ),
+  );
 }
 
 class _RemoveDialog extends StatefulWidget {

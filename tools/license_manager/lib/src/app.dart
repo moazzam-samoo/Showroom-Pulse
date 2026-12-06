@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
+import 'brand.dart';
 import 'config.dart';
 import 'main_screen.dart';
 import 'manager_controller.dart';
 import 'setup_screen.dart';
 
-/// Root of the License Manager.
+/// Root of Showroom Pulse Admin.
 class LicenseManagerApp extends StatelessWidget {
   const LicenseManagerApp({super.key, required this.controller, this.config});
 
@@ -17,7 +18,7 @@ class LicenseManagerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Showroom Pulse License Manager',
+      title: adminAppName,
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorSchemeSeed: const Color(0xFF0078D4),

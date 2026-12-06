@@ -7,6 +7,7 @@ import 'package:license_admin/showroom_repository.dart';
 import 'package:showroom_license/showroom_license.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'brand.dart';
 import 'config.dart';
 import 'format.dart';
 import 'manager_controller.dart';
@@ -30,7 +31,13 @@ class MainScreen extends StatelessWidget {
     final counts = c.counts;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Showroom Pulse · License Manager'),
+        title: const Row(
+          children: [
+            AdminBrandMark(size: 40),
+            SizedBox(width: 8),
+            Flexible(child: Text(adminAppName, overflow: TextOverflow.ellipsis)),
+          ],
+        ),
         actions: [
           if (c.busy)
             const Padding(
@@ -48,14 +55,14 @@ class MainScreen extends StatelessWidget {
           ),
           IconButton(
             tooltip: 'Settings',
-            onPressed: () => showSettingsDialog(context, c, config),
+            onPressed: c.busy ? null : () => showSettingsDialog(context, c, config),
             icon: const Icon(Icons.settings_outlined),
           ),
           const SizedBox(width: 8),
           if (c.tab == 0)
             FilledButton.icon(
               key: const Key('newShowroom'),
-              onPressed: () async {
+              onPressed: c.busy ? null : () async {
                 final s = await showShowroomForm(context, c);
                 if (s != null && context.mounted) {
                   _toast(context, '${s.name} created and published.');
@@ -105,7 +112,7 @@ class MainScreen extends StatelessWidget {
                     content: Text(c.error!),
                     actions: [
                       TextButton(
-                        onPressed: c.refresh,
+                        onPressed: c.busy ? null : c.refresh,
                         child: const Text('Retry'),
                       ),
                     ],
@@ -125,7 +132,7 @@ class MainScreen extends StatelessWidget {
                     content: Text(c.error!),
                     actions: [
                       TextButton(
-                        onPressed: c.refresh,
+                        onPressed: c.busy ? null : c.refresh,
                         child: const Text('Retry'),
                       ),
                     ],

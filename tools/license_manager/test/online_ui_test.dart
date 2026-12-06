@@ -49,8 +49,8 @@ void main() {
     store.docs['workspaces/$ws/records/bike_2'] = {'seq': 2};
   }
 
-  Future<void> pumpOnline(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1500, 950);
+  Future<void> pumpOnline(WidgetTester tester, {Size size = const Size(1500, 950)}) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -71,6 +71,51 @@ void main() {
 
   Finder inRow(String showroom, Finder f) =>
       find.descendant(of: find.byKey(Key('sub-$showroom')), matching: f);
+
+  testWidgets('the current Cloud plan is prominent and changes when the Online list is refreshed', (tester) async {
+    late Subscription initial;
+    late String maxId;
+    await tester.runAsync(() async {
+      final basic = await plans.add(const PlanInput(
+        name: 'Basic',
+        prices: {BillingPeriod.monthly: 1500},
+      ));
+      maxId = (await plans.add(const PlanInput(
+        name: 'Max',
+        prices: {BillingPeriod.yearly: 48000},
+      ))).id;
+      initial = await subs.startPaid(
+        showroom: 'Sample Motors',
+        email: 'owner@example.test',
+        pcId: 'PC-1',
+        planId: basic.id,
+        period: BillingPeriod.monthly,
+        lifetime: true,
+      );
+    });
+    await pumpOnline(tester, size: const Size(680, 700));
+    final plan = inRow('Sample Motors', find.byKey(const Key('onlineCloudPlan')));
+    Finder planText(String value) => find.descendant(of: plan, matching: find.text(value));
+
+    expect(planText('Current Cloud plan'), findsOneWidget);
+    expect(planText('Basic'), findsOneWidget);
+    expect(planText('Monthly'), findsOneWidget);
+    expect(inRow('Sample Motors', find.text('Lifetime')), findsOneWidget);
+
+    await tester.runAsync(() => subs.markPaid(initial.id, maxId, period: BillingPeriod.yearly));
+    await tapAndWait(tester, find.byTooltip('Refresh'));
+
+    expect(planText('Max'), findsOneWidget);
+    expect(planText('Yearly'), findsOneWidget);
+    expect(planText('Basic'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(inRow('Sample Motors', find.text('Details')));
+    await tester.pumpAndSettle();
+    expect(find.text('Workspace ID'), findsOneWidget);
+    expect(find.text(initial.id), findsOneWidget);
+    expect(find.text('PC-1'), findsOneWidget);
+  });
 
   testWidgets('start a trial: saved and listed with the days left', (
     tester,
@@ -93,6 +138,7 @@ void main() {
       findsOneWidget,
     );
     expect(inRow('Ali Motors', find.text('Lifetime')), findsOneWidget);
+    expect(inRow('Ali Motors', find.text('Free trial')), findsOneWidget);
   });
 
   testWidgets('a second trial for the same PC shows the error', (tester) async {
