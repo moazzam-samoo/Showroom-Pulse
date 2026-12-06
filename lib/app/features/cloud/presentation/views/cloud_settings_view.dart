@@ -58,7 +58,7 @@ class CloudSettingsView extends StatelessWidget {
       },
       turnOff: () async {
         final settings = Get.find<SettingsController>().settings.value;
-        await CloudAccount(FirebaseCloudAuth(), FirestoreTrialRequests(),
+        await CloudAccount(FirebaseCloudAuth(), CloudConnection.trialRequests(),
                 pcId: SignedLicense.deviceId, branchId: settings?.mainBranchUid ?? '')
             .signOut();
         await status.forget();

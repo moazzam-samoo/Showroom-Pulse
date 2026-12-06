@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:showroom_firestore/showroom_firestore.dart';
 import 'package:tahir_showroom/app/features/cloud/data/cloud_connection.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_account.dart';
 
 void main() {
   test('the sync store calls this app\'s Firestore as the signed-in owner', () async {
@@ -49,6 +52,54 @@ void main() {
         client: MockClient((_) async => http.Response('{"error": {"code": $code}}', code)));
     expect(await reader(404)('ws-1'), isNull);
     await expectLater(reader(403)('ws-1'), throwsA(isA<FirestoreException>()));
+  });
+
+  // Found in the manual test 2026-12-06: after the link click the Firestore
+  // plugin on Windows read trial_requests/<uid> without the new login
+  // (permission denied), so the wizard stayed on "Verify your email".
+  group('trial request over REST as the owner', () {
+    test('read: the document, or null when there is none', () async {
+      final seen = <http.BaseRequest>[];
+      final store = CloudConnection.trialRequestsWith(({bool refresh = false}) async => 'owner-token',
+          client: MockClient((r) async {
+        seen.add(r);
+        return r.url.path.endsWith('/u1')
+            ? http.Response('{"fields": {"status": {"stringValue": "approved"}, "workspace": {"stringValue": "ws-1"}}}', 200)
+            : http.Response('{}', 404);
+      }));
+      expect(await store.read('u1'), {'status': 'approved', 'workspace': 'ws-1'});
+      expect(await store.read('u2'), isNull);
+      expect(seen.first.headers['authorization'], 'Bearer owner-token');
+      expect(seen.first.url.path, endsWith('/documents/trial_requests/u1'));
+    });
+
+    test('write: one commit with the server time as createdAt', () async {
+      late Map<String, dynamic> body;
+      final store = CloudConnection.trialRequestsWith(({bool refresh = false}) async => 't',
+          client: MockClient((r) async {
+        expect(r.url.path, endsWith('/documents:commit'));
+        body = jsonDecode(r.body) as Map<String, dynamic>;
+        return http.Response('{}', 200);
+      }));
+      await store.write('u1', {'showroom': 'Ali Motors', 'status': 'pending'});
+      final w = (body['writes'] as List).single as Map;
+      expect(w['update']['name'], endsWith('/documents/trial_requests/u1'));
+      expect(w['update']['fields']['showroom'], {'stringValue': 'Ali Motors'});
+      expect(w['updateTransforms'], [
+        {'fieldPath': 'createdAt', 'setToServerValue': 'REQUEST_TIME'}
+      ]);
+    });
+
+    test('failures become the wizard\'s errors: refused, and offline', () async {
+      final refused = CloudConnection.trialRequestsWith(({bool refresh = false}) async => 't',
+          client: MockClient((_) async => http.Response('{"error": {"code": 403}}', 403)));
+      await expectLater(
+          refused.read('u1'), throwsA(isA<CloudAuthError>().having((e) => e.kind, 'kind', CloudAuthErrorKind.refused)));
+      final offline = CloudConnection.trialRequestsWith(({bool refresh = false}) async => 't',
+          client: MockClient((_) async => throw http.ClientException('no network')));
+      await expectLater(
+          offline.read('u1'), throwsA(isA<CloudAuthError>().having((e) => e.kind, 'kind', CloudAuthErrorKind.network)));
+    });
   });
 }
 // Authored by: Moazzam Samoo

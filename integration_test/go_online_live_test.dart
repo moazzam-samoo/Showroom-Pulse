@@ -134,7 +134,7 @@ void main() {
     print('SIM_UID=${user.uid}');
     expect(user.emailVerified, isFalse);
     final pcId = 'SIM-PC-${user.uid.substring(0, 6).toUpperCase()}';
-    final account = CloudAccount(auth, FirestoreTrialRequests(), pcId: pcId, branchId: 'sim-branch');
+    final account = CloudAccount(auth, CloudConnection.trialRequests(), pcId: pcId, branchId: 'sim-branch');
     expect((await account.status()).step, GoOnlineStep.verifyEmail);
 
     // 2. The owner clicks the link (tool: verify).
@@ -188,7 +188,7 @@ void main() {
     final uid = user.uid;
     final pcId = 'SIM-PC-${uid.substring(0, 6).toUpperCase()}';
     const branch = 'sim-branch';
-    final account = CloudAccount(auth, FirestoreTrialRequests(), pcId: pcId, branchId: branch);
+    final account = CloudAccount(auth, CloudConnection.trialRequests(), pcId: pcId, branchId: branch);
     const details = OwnerDetails(showroom: 'Sim Motors', owner: 'Sim Owner', phone: '0300-0000000', email: email);
     final raw = _Raw(CloudConnection.projectId);
 
@@ -331,7 +331,7 @@ void main() {
       }
     });
 
-    final account = CloudAccount(auth, FirestoreTrialRequests(), pcId: pcId, branchId: branch);
+    final account = CloudAccount(auth, CloudConnection.trialRequests(), pcId: pcId, branchId: branch);
     final c = Get.put(GoOnlineController(
       account: account,
       upload: (onStage) async => CloudUpload(isar, invest, CloudConnection.store(),
@@ -452,7 +452,7 @@ void main() {
     print('SIM_UID=${user.uid}');
     final pcId = 'SIM-PC-${email.substring(4, email.indexOf('@')).toUpperCase()}';
     const branch = 'sim-branch';
-    final account = CloudAccount(auth, FirestoreTrialRequests(), pcId: pcId, branchId: branch);
+    final account = CloudAccount(auth, CloudConnection.trialRequests(), pcId: pcId, branchId: branch);
     await waitFor('verify', () async => (await auth.reload())?.emailVerified ?? false);
     await account.requestTrial(
         details: const OwnerDetails(showroom: 'Sim Motors', owner: 'Sim Owner', phone: '0300-0000000', email: email));
@@ -542,7 +542,7 @@ void main() {
     print('SIM_UID=${user.uid}');
     final pcId = 'SIM-PC-${email.substring(4, email.indexOf('@')).toUpperCase()}';
     const branch = 'sim-branch';
-    final account = CloudAccount(auth, FirestoreTrialRequests(), pcId: pcId, branchId: branch);
+    final account = CloudAccount(auth, CloudConnection.trialRequests(), pcId: pcId, branchId: branch);
     await waitFor('verify', () async => (await auth.reload())?.emailVerified ?? false);
     await account.requestTrial(
         details: const OwnerDetails(showroom: 'Sim Motors', owner: 'Sim Owner', phone: '0300-0000000', email: email));
@@ -682,7 +682,7 @@ void main() {
     // ignore: avoid_print
     print('SIM_UID=${user.uid}');
     final pcId = 'SIM-PC-${email.substring(4, email.indexOf('@')).toUpperCase()}';
-    final account = CloudAccount(auth, FirestoreTrialRequests(), pcId: pcId, branchId: 'sim-branch');
+    final account = CloudAccount(auth, CloudConnection.trialRequests(), pcId: pcId, branchId: 'sim-branch');
     await waitFor('verify', () async => (await auth.reload())?.emailVerified ?? false);
     await account.requestTrial(
         details: const OwnerDetails(showroom: 'Sim Motors', owner: 'Sim Owner', phone: '0300-0000000', email: email));
@@ -814,7 +814,7 @@ void main() {
     print('SIM_UID=${user.uid}');
     final pcId = 'SIM-PC-${email.substring(4, email.indexOf('@')).toUpperCase()}';
     const branch = 'sim-branch';
-    final account = CloudAccount(auth, FirestoreTrialRequests(), pcId: pcId, branchId: branch);
+    final account = CloudAccount(auth, CloudConnection.trialRequests(), pcId: pcId, branchId: branch);
     await waitFor('verify', () async => (await auth.reload())?.emailVerified ?? false);
     await account.requestTrial(
         details: const OwnerDetails(showroom: 'Sim Motors', owner: 'Sim Owner', phone: '0300-0000000', email: email));
@@ -906,7 +906,7 @@ void main() {
     print('SIM_UID=${user.uid}');
     final pcId = 'SIM-PC-${email.substring(4, email.indexOf('@')).toUpperCase()}';
     const branch = 'sim-branch';
-    final account = CloudAccount(auth, FirestoreTrialRequests(), pcId: pcId, branchId: branch);
+    final account = CloudAccount(auth, CloudConnection.trialRequests(), pcId: pcId, branchId: branch);
     await waitFor('verify', () async => (await auth.reload())?.emailVerified ?? false);
     await account.requestTrial(
         details: const OwnerDetails(showroom: 'Sim Motors', owner: 'Sim Owner', phone: '0300-0000000', email: email));
@@ -977,7 +977,7 @@ void main() {
     print('SIM_UID=${user.uid}');
     final pcId = 'SIM-PC-${email.substring(4, email.indexOf('@')).toUpperCase()}';
     const branch = 'sim-branch';
-    final account = CloudAccount(auth, FirestoreTrialRequests(), pcId: pcId, branchId: branch);
+    final account = CloudAccount(auth, CloudConnection.trialRequests(), pcId: pcId, branchId: branch);
     await waitFor('verify', () async => (await auth.reload())?.emailVerified ?? false);
     await account.requestTrial(
         details: const OwnerDetails(showroom: 'Sim Motors', owner: 'Sim Owner', phone: '0300-0000000', email: email));

@@ -35,7 +35,7 @@ class GoOnlineBinding extends Bindings {
     final settings = Get.find<SettingsController>().settings.value;
     final hold = Get.find<FileService>().cloudPublishHoldMarker;
     return GoOnlineController(
-      account: CloudAccount(FirebaseCloudAuth(), FirestoreTrialRequests(),
+      account: CloudAccount(FirebaseCloudAuth(), CloudConnection.trialRequests(),
           pcId: SignedLicense.deviceId, branchId: settings?.mainBranchUid ?? ''),
       upload: (onStage) async {
         final ws = await CloudAccount.savedWorkspace();

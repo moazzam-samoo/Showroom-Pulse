@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
@@ -6,6 +8,7 @@ import 'package:showroom_firestore/showroom_firestore.dart';
 import 'package:showroom_sync/showroom_sync.dart';
 import 'package:tahir_showroom/firebase_options.dart';
 
+import '../domain/cloud_account.dart';
 import '../domain/payment_proof.dart';
 import '../domain/phone_pairing.dart';
 
@@ -63,6 +66,77 @@ abstract final class CloudConnection {
   static PairingStore pairings([FirebaseAuth? auth]) => pairingsWith(_owner(auth));
 
   static PairingStore pairingsWith(IdTokenSource token, {http.Client? client}) => _RestPairings(token, client);
+
+  /// `trial_requests/<uid>` for the signed-in owner, over REST: on Windows
+  /// the Firestore plugin did not pick up a login made in the same session
+  /// and was refused (found in the manual test, 2026-12-06).
+  static TrialRequestStore trialRequests([FirebaseAuth? auth]) => trialRequestsWith(_owner(auth));
+
+  static TrialRequestStore trialRequestsWith(IdTokenSource token, {http.Client? client}) =>
+      _RestTrialRequests(token, client);
+}
+
+class _RestTrialRequests implements TrialRequestStore {
+  _RestTrialRequests(this.token, this.client);
+  final IdTokenSource token;
+  final http.Client? client;
+
+  static const _base = 'https://firestore.googleapis.com/v1';
+
+  /// Errors in the words of the wizard ([CloudAuthError]), like the plugin's.
+  Future<T> _call<T>(String what, Future<T> Function(IdTokenClient c) f) async {
+    final c = IdTokenClient(client ?? http.Client(), token: token);
+    try {
+      return await f(c).timeout(const Duration(seconds: 30));
+    } on FirestoreException catch (e) {
+      final kind = e.status == 401 || e.status == 403
+          ? CloudAuthErrorKind.refused
+          : e.status >= 500
+              ? CloudAuthErrorKind.network
+              : CloudAuthErrorKind.other;
+      throw CloudAuthError(kind, '$what: ${e.status}');
+    } on http.ClientException catch (e) {
+      throw CloudAuthError(CloudAuthErrorKind.network, e.message);
+    } on SocketException catch (e) {
+      throw CloudAuthError(CloudAuthErrorKind.network, e.message);
+    } on TimeoutException {
+      throw const CloudAuthError(CloudAuthErrorKind.network);
+    } finally {
+      c.close();
+    }
+  }
+
+  @override
+  Future<Map<String, dynamic>?> read(String uid) => _call('read trial request', (c) async {
+        final r = await c.get(Uri.parse('$_base/${CloudConnection._docs}/trial_requests/$uid'));
+        if (r.statusCode == 404) return null;
+        if (r.statusCode != 200) throw FirestoreException(r.statusCode, r.body, 'read trial request');
+        return FirestoreCodec.decodeFields((jsonDecode(r.body) as Map)['fields'] as Map<String, dynamic>?)
+            .cast<String, dynamic>();
+      });
+
+  /// One commit, the server's time as `createdAt` (the rules check it).
+  @override
+  Future<void> write(String uid, Map<String, dynamic> data) => _call('send trial request', (c) async {
+        final r = await c.post(
+          Uri.parse('$_base/${CloudConnection._docs}:commit'),
+          headers: {'content-type': 'application/json'},
+          body: jsonEncode({
+            'writes': [
+              {
+                'update': {
+                  'name': '${CloudConnection._docs}/trial_requests/$uid',
+                  'fields': FirestoreCodec.encodeFields(Map<String, Object?>.of(data)..remove('createdAt')),
+                },
+                'updateTransforms': [
+                  {'fieldPath': 'createdAt', 'setToServerValue': 'REQUEST_TIME'}
+                ],
+              }
+            ],
+          }),
+        );
+        if (r.statusCode != 200) throw FirestoreException(r.statusCode, r.body, 'send trial request');
+      });
 }
 
 class _RestPairings implements PairingStore {
