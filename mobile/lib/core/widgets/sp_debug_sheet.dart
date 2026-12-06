@@ -134,6 +134,29 @@ class _DebugScenarioSheetBody extends StatelessWidget {
               onChanged: controller.setSimulateDeletionFailure,
             ),
             const SizedBox(height: SpTokens.space12),
+            Container(
+              padding: const EdgeInsets.all(SpTokens.space12),
+              decoration: BoxDecoration(
+                color: SpColors.surfaceCard,
+                borderRadius: BorderRadius.circular(SpTokens.radiusCard),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Sample QA Credentials & Codes',
+                      style: SpTypography.bodyStrong),
+                  SizedBox(height: SpTokens.space4),
+                  Text(
+                    'Owner: owner@samplemotors.example.test / DemoPass123!\n'
+                    'Unassigned: unassigned@samplemotors.example.test\n'
+                    'Pending: pending@samplemotors.example.test\n'
+                    'Codes: 482910 (valid), 111222 (expired), 222333 (used), 333444 (limit), 444555 (deny)',
+                    style: SpTypography.labelSm,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: SpTokens.space12),
             SpPrimaryButton(
               label: 'Replay Splash',
               onPressed: () {

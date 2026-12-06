@@ -16,6 +16,9 @@ import 'core/widgets/sp_kpi_card.dart';
 import 'core/widgets/sp_logo.dart';
 import 'core/widgets/sp_sync_subtitle.dart';
 import 'features/entry/coming_next_screen.dart';
+import 'features/entry/pairing_code_screen.dart';
+import 'features/entry/password_recovery_screen.dart';
+import 'features/entry/sign_in_screen.dart';
 import 'features/entry/splash_screen.dart';
 import 'features/entry/welcome_screen.dart';
 import 'state/app_state_scope.dart';
@@ -95,21 +98,28 @@ class _ShowroomPulseAppState extends State<ShowroomPulseApp>
             case SpRoutes.signIn:
               return SpMotion.route<void>(
                 context,
-                builder: (_) => const ComingNextScreen(
-                  title: 'Sign In',
-                  subtitle: 'Next in build order (05)',
-                  description:
-                      'Screen 05 Sign In will be built in the next TDD step.',
+                builder: (_) => const SignInScreen(),
+              );
+            case SpRoutes.recovery:
+              return SpMotion.route<void>(
+                context,
+                builder: (_) => PasswordRecoveryScreen(
+                  initialEmail: settings.arguments as String?,
                 ),
               );
             case SpRoutes.pairing:
               return SpMotion.route<void>(
                 context,
+                builder: (_) => const PairingCodeScreen(),
+              );
+            case SpRoutes.workspace:
+              return SpMotion.route<void>(
+                context,
                 builder: (_) => const ComingNextScreen(
-                  title: 'Enter Pairing Code',
-                  subtitle: 'Next in build order (03)',
+                  title: 'Choose Workspace',
+                  subtitle: 'Next in build order (08)',
                   description:
-                      'Screen 03 Enter Pairing Code will be built next.',
+                      'Screen 08 Choose Workspace will handle single-showroom access and unassigned states.',
                 ),
               );
             case SpRoutes.appLock:
@@ -122,15 +132,28 @@ class _ShowroomPulseAppState extends State<ShowroomPulseApp>
                       'Screen 10 App Lock will protect returning owner sessions.',
                 ),
               );
-            case SpRoutes.deviceAccess:
+            case SpRoutes.appLockSetup:
               return SpMotion.route<void>(
                 context,
                 builder: (_) => const ComingNextScreen(
-                  title: 'Device Access',
-                  subtitle: 'Next in build order (09)',
+                  title: 'App Lock Setup',
+                  subtitle: 'Next in build order (10)',
                   description:
-                      'Screen 09 Device Access will show pairing status.',
+                      'Screen 10 App Lock setup will configure your 4-digit PIN and biometrics.',
                 ),
+              );
+            case SpRoutes.deviceAccess:
+              return SpMotion.route<void>(
+                context,
+                builder: (ctx) {
+                  final c = AppStateScope.read(ctx);
+                  return ComingNextScreen(
+                    title: 'Device Access',
+                    subtitle: 'Next in build order (09)',
+                    description:
+                        'Phone: ${c.pendingPhoneName} · Status: ${c.pairingStatus.name}. Screen 09 will provide Check status, Approved, Denied, and Revoked views.',
+                  );
+                },
               );
             case SpRoutes.privacyPublic:
               return SpMotion.route<void>(

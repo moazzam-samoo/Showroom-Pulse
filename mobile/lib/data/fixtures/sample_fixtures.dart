@@ -33,6 +33,17 @@ abstract final class SampleFixtures {
   static const String defaultPhoneName = 'Owner Phone (Android)';
   static const String sampleQrPayload = 'showroompulse://pair?code=482910';
 
+  static String? parsePairingQrCode(String payload) {
+    final uri = Uri.tryParse(payload.trim());
+    if (uri == null ||
+        uri.scheme != 'showroompulse' ||
+        uri.host != 'pair') {
+      return null;
+    }
+    final code = uri.queryParameters['code']?.trim() ?? '';
+    return RegExp(r'^\d{6}$').hasMatch(code) ? code : null;
+  }
+
   static PairingCodeOutcome classifyPairingCode(
     String code, {
     required Set<String> usedCodes,

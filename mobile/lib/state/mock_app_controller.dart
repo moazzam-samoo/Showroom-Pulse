@@ -6,6 +6,15 @@ import '../data/models/subscription_info.dart';
 import 'app_scenarios.dart';
 import 'workspace_session_state.dart';
 
+enum SignInResult {
+  successNeedsPinSetup,
+  successLocked,
+  unassigned,
+  pendingDevice,
+  invalidCredentials,
+  offline,
+}
+
 class MockAppController extends ChangeNotifier {
   MockAppController()
       : _ownerSession = WorkspaceSessionState(
@@ -28,6 +37,7 @@ class MockAppController extends ChangeNotifier {
       WorkspaceAccessScenario.assignedSingle;
 
   PairingStatus pairingStatus = PairingStatus.idle;
+  bool _willDenyPendingPairing = false;
   String pendingPhoneName = SampleFixtures.defaultPhoneName;
   String? pairingError;
   final Set<String> usedPairingCodes = <String>{};
@@ -86,7 +96,39 @@ class MockAppController extends ChangeNotifier {
     isLocked = false;
     pinError = null;
     pairingStatus = PairingStatus.idle;
+    _willDenyPendingPairing = false;
     notifyListeners();
+  }
+
+  SignInResult signIn(String rawEmail, String password) {
+    final email = rawEmail.trim().toLowerCase();
+    if (syncScenario == SyncScenario.offlineNoCache ||
+        syncScenario == SyncScenario.offlineCached ||
+        email == SampleFixtures.offlineEmail) {
+      return SignInResult.offline;
+    }
+    if (password != SampleFixtures.ownerPassword) {
+      return SignInResult.invalidCredentials;
+    }
+    if (email == SampleFixtures.ownerEmail) {
+      workspaceScenario = WorkspaceAccessScenario.assignedSingle;
+      startOwnerSession(requireLock: isPinConfigured);
+      return isPinConfigured
+          ? SignInResult.successLocked
+          : SignInResult.successNeedsPinSetup;
+    }
+    if (email == SampleFixtures.unassignedEmail) {
+      workspaceScenario = WorkspaceAccessScenario.unassigned;
+      notifyListeners();
+      return SignInResult.unassigned;
+    }
+    if (email == SampleFixtures.pendingEmail) {
+      pairingStatus = PairingStatus.waiting;
+      _willDenyPendingPairing = false;
+      notifyListeners();
+      return SignInResult.pendingDevice;
+    }
+    return SignInResult.invalidCredentials;
   }
 
   // Pairing flow
@@ -111,12 +153,14 @@ class MockAppController extends ChangeNotifier {
       case PairingCodeOutcome.valid:
         usedPairingCodes.add(rawCode.trim());
         pairingStatus = PairingStatus.waiting;
+        _willDenyPendingPairing = false;
         pairingError = null;
         notifyListeners();
         return null;
       case PairingCodeOutcome.willDeny:
         usedPairingCodes.add(rawCode.trim());
-        pairingStatus = PairingStatus.denied;
+        pairingStatus = PairingStatus.waiting;
+        _willDenyPendingPairing = true;
         pairingError = null;
         notifyListeners();
         return null;
@@ -136,8 +180,11 @@ class MockAppController extends ChangeNotifier {
   void checkPairingStatus({bool forceApprove = false}) {
     if (forceApprove) {
       pairingStatus = PairingStatus.approved;
+      _willDenyPendingPairing = false;
     } else if (pairingStatus == PairingStatus.waiting) {
-      pairingStatus = PairingStatus.approved;
+      pairingStatus = _willDenyPendingPairing
+          ? PairingStatus.denied
+          : PairingStatus.approved;
     }
     notifyListeners();
   }
