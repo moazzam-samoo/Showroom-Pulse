@@ -5,7 +5,7 @@
 - **Source of truth:** [mobile-r1-ui-master-prompt.md](../design/mobile-r1-ui-master-prompt.md) · [multi-branch-sync-mobile.md](multi-branch-sync-mobile.md#7-mobile-app) · [mobile-design-system.md](../design/mobile-design-system.md) · [showroom_pulse_mobile_design_system.md](../design/showroom_pulse_mobile_design_system.md)
 - **Implementation plan:** [mobile-r1-ui-implementation.md](mobile-r1-ui-implementation.md)
 - **Status values:** `todo` | `built` | `tested by owner` | `committed`
-- **Progress:** `7 / 25` done (1 Foundation + 22 screen families + 1 shared PDF preview + 1 final verification & README)
+- **Progress:** `10 / 25` done (1 Foundation + 22 screen families + 1 shared PDF preview + 1 final verification & README)
 
 ---
 
@@ -32,9 +32,9 @@
 | [x] | `05` | Sign In | `Mobile App UI/05 · Sign In.png` | Real email/password validation, show/hide, `example.test` mock accounts, loading, invalid credentials & offline errors, `Forgot password?` → `06`, single workspace skips `08`, unassigned → `08`, pending → `09` | `committed` |
 | [x] | `06` | Password Recovery | `Mobile App UI/06 · Password Recovery.png` | Email validation, `Send Reset Link`, generic preview confirmation, mock resend, back to `05`; owner-only Windows PC guidance (replaces staff-invitation help) | `committed` |
 | [x] | `03` | Enter Pairing Code | `Mobile App UI/03 · Enter Pairing Code.png` | `Type code` + simulated `Scan QR` (`showroompulse://pair?code=482910`), manual fallback, prefilled `Phone name` field, 10-min single-use note, invalid/expired/used/phone-limit/offline states, `Sign in instead` → `05`, valid → `09` | `committed` |
-| [ ] | `08` | Choose Workspace | `Mobile App UI/08 · Choose Workspace.png` | Single showroom (`Sample Motors`, `Saddar · Owner`), skipped on normal single-workspace sign-in; `Not connected yet` → `03`, offline cached entry → `10`, offline no-cache & revoked/unassigned states | `todo` |
-| [ ] | `09` | Device Access | `Mobile App UI/09 · Device Access.png` *(card style reused)* | Repurposed for pairing approval: phone name, `Waiting for the PC to Allow`, manual `Check status`, denied (`The PC denied this phone`), revoked (`Removed on the PC`), switch account; approved → `10` | `todo` |
-| [ ] | `10` | App Lock (Unlock + Setup/Settings) | `Mobile App UI/10 · App Lock.png` + `09 · Device Access.png` *(setup layout)* | 4-digit PIN setup/confirm/unlock, backspace, wrong PIN + retry, `Forgot PIN? Sign in again`, simulated fingerprint & auto-lock toggles, hides all business data while locked, locks on background resume | `todo` |
+| [x] | `08` | Choose Workspace | `Mobile App UI/08 · Choose Workspace.png` | Single showroom (`Sample Motors`, `Saddar · Owner`), skipped on normal single-workspace sign-in; `Not connected yet` → `03`, offline cached entry → `10`, offline no-cache & revoked/unassigned states | `committed` |
+| [x] | `09` | Device Access | `Mobile App UI/09 · Device Access.png` *(card style reused)* | Repurposed for pairing approval: phone name, `Waiting for the PC to Allow`, manual `Check status`, denied (`The PC denied this phone`), revoked (`Removed on the PC`), switch account; approved → `10` | `committed` |
+| [x] | `10` | App Lock (Unlock + Setup/Settings) | `Mobile App UI/10 · App Lock.png` + `09 · Device Access.png` *(setup layout)* | 4-digit PIN setup/confirm/unlock, backspace, wrong PIN + retry, `Forgot PIN? Sign in again`, simulated fingerprint & auto-lock toggles, hides all business data while locked, locks on background resume | `committed` |
 | [ ] | `11` | Owner Home | `Mobile App UI/11 · Owner Home.png` | Computed KPIs, `Saddar` + `Updated from PC · 10 Dec, 4:12 pm`, bell → `12`, shortcuts → `19` & `27`, Recent Activity, pull-to-refresh; stale >1 day, offline cached, offline no-cache, Cloud off on PC, online copy deleted, grace/expiry banners | `todo` |
 | [ ] | `12` | Alerts | `Mobile App UI/12 · Alerts.png` | Date groups (`Today · 10 Dec 2026`, `Earlier`), unread cyan dots, `Mark all read`, seen/unseen toggle, EMI alert → `28`, back restores list, empty state | `todo` |
 | [ ] | `13` | Reports | `Mobile App UI/13 · Reports.png` | Date/range sheet (`Today`, `This Week`, `This Month`, `All Time`), Sales & Profit bar chart + tabular detail toggle, Outstanding EMIs, Stock Valuation, Tax Collected (separate), `Download PDF` → `P1` | `todo` |

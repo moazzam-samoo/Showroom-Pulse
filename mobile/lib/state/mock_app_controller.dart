@@ -228,6 +228,30 @@ class MockAppController extends ChangeNotifier {
     }
   }
 
+  void resetPinAndSignOut() {
+    _configuredPin = null;
+    isPinConfigured = false;
+    signOut();
+  }
+
+  void updateLockPreferences({bool? biometrics, bool? autoLock}) {
+    if (biometrics != null) {
+      biometricsEnabled = biometrics;
+    }
+    if (autoLock != null) {
+      autoLockEnabled = autoLock;
+    }
+    notifyListeners();
+  }
+
+  void lockNow() {
+    if (isOwner && isPinConfigured) {
+      isLocked = true;
+      pinError = null;
+      notifyListeners();
+    }
+  }
+
   // Tab, Filters, Alerts
   void setTabIndex(int index) {
     if (currentWorkspace.activeTabIndex == index) return;
@@ -380,11 +404,19 @@ class MockAppController extends ChangeNotifier {
 
   void setWorkspaceScenario(WorkspaceAccessScenario value) {
     workspaceScenario = value;
+    if (value == WorkspaceAccessScenario.revoked && isOwner) {
+      _sessionMode = SessionMode.signedOut;
+      isLocked = false;
+    }
     notifyListeners();
   }
 
   void setPairingStatus(PairingStatus value) {
     pairingStatus = value;
+    if (value == PairingStatus.revoked && isOwner) {
+      _sessionMode = SessionMode.signedOut;
+      isLocked = false;
+    }
     notifyListeners();
   }
 

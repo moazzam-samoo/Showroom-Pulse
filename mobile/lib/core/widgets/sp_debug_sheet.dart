@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../data/fixtures/sample_fixtures.dart';
 import '../../data/models/subscription_info.dart';
 import '../../state/app_scenarios.dart';
 import '../../state/app_state_scope.dart';
@@ -121,6 +122,85 @@ class _DebugScenarioSheetBody extends StatelessWidget {
               ],
             ),
             const SizedBox(height: SpTokens.space16),
+            const Text('Workspace Scenario (08)', style: SpTypography.bodyStrong),
+            const SizedBox(height: SpTokens.space8),
+            Wrap(
+              spacing: SpTokens.space8,
+              runSpacing: SpTokens.space8,
+              children: [
+                for (final s in WorkspaceAccessScenario.values)
+                  ChoiceChip(
+                    label: Text(s.name),
+                    selected: controller.workspaceScenario == s,
+                    onSelected: (_) => controller.setWorkspaceScenario(s),
+                  ),
+              ],
+            ),
+            const SizedBox(height: SpTokens.space16),
+            const Text('Pairing Status (09)', style: SpTypography.bodyStrong),
+            const SizedBox(height: SpTokens.space8),
+            Wrap(
+              spacing: SpTokens.space8,
+              runSpacing: SpTokens.space8,
+              children: [
+                for (final p in PairingStatus.values)
+                  ChoiceChip(
+                    label: Text(p.name),
+                    selected: controller.pairingStatus == p,
+                    onSelected: (_) => controller.setPairingStatus(p),
+                  ),
+              ],
+            ),
+            const SizedBox(height: SpTokens.space16),
+            const Text('Quick Jump (Entry Screens)',
+                style: SpTypography.bodyStrong),
+            const SizedBox(height: SpTokens.space8),
+            Wrap(
+              spacing: SpTokens.space8,
+              runSpacing: SpTokens.space8,
+              children: [
+                ActionChip(
+                  label: const Text('08 Workspace'),
+                  onPressed: () {
+                    final rootNav = Navigator.of(context, rootNavigator: true);
+                    Navigator.of(context).pop();
+                    rootNav.pushNamed(SpRoutes.workspace);
+                  },
+                ),
+                ActionChip(
+                  label: const Text('09 Device Access'),
+                  onPressed: () {
+                    final rootNav = Navigator.of(context, rootNavigator: true);
+                    Navigator.of(context).pop();
+                    rootNav.pushNamed(SpRoutes.deviceAccess);
+                  },
+                ),
+                ActionChip(
+                  label: const Text('10 Setup'),
+                  onPressed: () {
+                    final rootNav = Navigator.of(context, rootNavigator: true);
+                    Navigator.of(context).pop();
+                    rootNav.pushNamed(SpRoutes.appLockSetup);
+                  },
+                ),
+                ActionChip(
+                  label: const Text('10 Lock'),
+                  onPressed: () {
+                    if (!controller.isPinConfigured) {
+                      controller.configurePin(
+                        SampleFixtures.defaultReturningPin,
+                      );
+                    }
+                    controller.startOwnerSession(requireLock: true);
+                    controller.lockNow();
+                    final rootNav = Navigator.of(context, rootNavigator: true);
+                    Navigator.of(context).pop();
+                    rootNav.pushNamed(SpRoutes.appLock);
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: SpTokens.space16),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Simulate PDF save failure'),
@@ -150,7 +230,8 @@ class _DebugScenarioSheetBody extends StatelessWidget {
                     'Owner: owner@samplemotors.example.test / DemoPass123!\n'
                     'Unassigned: unassigned@samplemotors.example.test\n'
                     'Pending: pending@samplemotors.example.test\n'
-                    'Codes: 482910 (valid), 111222 (expired), 222333 (used), 333444 (limit), 444555 (deny)',
+                    'Codes: 482910 (valid), 111222 (expired), 222333 (used), 333444 (limit), 444555 (deny)\n'
+                    'Returning PIN: 1234',
                     style: SpTypography.labelSm,
                   ),
                 ],

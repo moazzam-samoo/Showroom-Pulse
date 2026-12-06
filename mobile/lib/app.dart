@@ -15,12 +15,17 @@ import 'core/widgets/sp_debug_sheet.dart';
 import 'core/widgets/sp_kpi_card.dart';
 import 'core/widgets/sp_logo.dart';
 import 'core/widgets/sp_sync_subtitle.dart';
+import 'features/entry/app_lock_screen.dart';
+import 'features/entry/app_lock_setup_screen.dart';
+import 'features/entry/choose_workspace_screen.dart';
 import 'features/entry/coming_next_screen.dart';
+import 'features/entry/device_access_screen.dart';
 import 'features/entry/pairing_code_screen.dart';
 import 'features/entry/password_recovery_screen.dart';
 import 'features/entry/sign_in_screen.dart';
 import 'features/entry/splash_screen.dart';
 import 'features/entry/welcome_screen.dart';
+import 'state/app_scenarios.dart';
 import 'state/app_state_scope.dart';
 import 'state/mock_app_controller.dart';
 
@@ -115,45 +120,25 @@ class _ShowroomPulseAppState extends State<ShowroomPulseApp>
             case SpRoutes.workspace:
               return SpMotion.route<void>(
                 context,
-                builder: (_) => const ComingNextScreen(
-                  title: 'Choose Workspace',
-                  subtitle: 'Next in build order (08)',
-                  description:
-                      'Screen 08 Choose Workspace will handle single-showroom access and unassigned states.',
-                ),
+                builder: (_) => const ChooseWorkspaceScreen(),
               );
             case SpRoutes.appLock:
               return SpMotion.route<void>(
                 context,
-                builder: (_) => const ComingNextScreen(
-                  title: 'App Lock',
-                  subtitle: 'Next in build order (10)',
-                  description:
-                      'Screen 10 App Lock will protect returning owner sessions.',
-                ),
+                builder: (_) => const AppLockScreen(),
               );
             case SpRoutes.appLockSetup:
               return SpMotion.route<void>(
                 context,
-                builder: (_) => const ComingNextScreen(
-                  title: 'App Lock Setup',
-                  subtitle: 'Next in build order (10)',
-                  description:
-                      'Screen 10 App Lock setup will configure your 4-digit PIN and biometrics.',
+                duration: SpMotion.step,
+                builder: (_) => AppLockSetupScreen(
+                  isFromSettings: settings.arguments == true,
                 ),
               );
             case SpRoutes.deviceAccess:
               return SpMotion.route<void>(
                 context,
-                builder: (ctx) {
-                  final c = AppStateScope.read(ctx);
-                  return ComingNextScreen(
-                    title: 'Device Access',
-                    subtitle: 'Next in build order (09)',
-                    description:
-                        'Phone: ${c.pendingPhoneName} · Status: ${c.pairingStatus.name}. Screen 09 will provide Check status, Approved, Denied, and Revoked views.',
-                  );
-                },
+                builder: (_) => const DeviceAccessScreen(),
               );
             case SpRoutes.privacyPublic:
               return SpMotion.route<void>(
@@ -193,6 +178,13 @@ class FoundationShellHost extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = AppStateScope.of(context);
+    if (!controller.isDemo &&
+        controller.pairingStatus == PairingStatus.revoked) {
+      return const DeviceAccessScreen();
+    }
+    if (controller.isOwner && controller.isLocked) {
+      return AppLockScreen(onUnlocked: () {});
+    }
     return SpBottomNavShell(
       onExitDemo: () => _handleExitDemo(context, controller),
       homeBuilder: (_) => const _FoundationHomeTab(),

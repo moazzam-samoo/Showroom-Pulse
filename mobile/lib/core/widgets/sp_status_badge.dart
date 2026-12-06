@@ -47,11 +47,13 @@ class SpStatusBadge extends StatelessWidget {
             Icon(icon, size: 14, color: fg),
             const SizedBox(width: SpTokens.space4),
           ],
-          Text(
-            label,
-            style: SpTypography.labelSm.copyWith(
-              color: fg,
-              fontWeight: FontWeight.w600,
+          Flexible(
+            child: Text(
+              label,
+              style: SpTypography.labelSm.copyWith(
+                color: fg,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],

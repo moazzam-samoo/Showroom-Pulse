@@ -51,7 +51,8 @@ void main() {
 
     expect(controller.isOwner, isTrue);
     expect(controller.isLocked, isTrue);
-    expect(find.textContaining('App Lock'), findsWidgets);
+    expect(find.text('Unlock Showroom Pulse'), findsOneWidget);
+    expect(find.textContaining('Rs '), findsNothing);
   });
 
   testWidgets('01 Splash routes pendingDevice to Device Access', (tester) async {
