@@ -97,18 +97,22 @@ class TrialRequestRepository {
     if (user.email.trim().toLowerCase() != r.email) {
       throw ArgumentError('The email in the request does not match the login.');
     }
-    final s = await _subs.startTrial(
-      showroom: r.showroom,
-      email: r.email,
-      pcId: r.pcId,
-      lifetime: await _hasLifetime(r.pcId),
-      ownerUid: id,
-      branchId: r.branchId,
-    );
+    // An Approve cut off after the trial started (network) is finished on
+    // the same workspace, not refused as a second trial.
+    final started = (await _subs.list()).where((x) => x.ownerUid == id && x.deletedAt == null).firstOrNull;
+    final s = started ??
+        await _subs.startTrial(
+          showroom: r.showroom,
+          email: r.email,
+          pcId: r.pcId,
+          lifetime: await _hasLifetime(r.pcId),
+          ownerUid: id,
+          branchId: r.branchId,
+        );
     try {
       await _subs.giveClaims(s);
     } catch (_) {
-      await _subs.removeEntry(s.id, claims: false); // nothing half done
+      if (started == null) await _subs.removeEntry(s.id, claims: false); // nothing half done
       rethrow;
     }
     final d = (await _store.get('trial_requests/$id'))!;

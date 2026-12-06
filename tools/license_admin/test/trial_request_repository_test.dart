@@ -50,6 +50,35 @@ void main() {
     expect(await requests.pending(), isEmpty);
   });
 
+  test('approve cut off after the trial started (network): Approve again finishes it, same workspace', () async {
+    final cut = _CutStore();
+    subs = SubscriptionRepository(cut, PlanRepository(cut, clock: () => today), clock: () => today, auth: auth);
+    requests = TrialRequestRepository(cut, subs, auth, clock: () => today);
+    auth.add('u1', 'ali@x.pk');
+    cut.docs['trial_requests/u1'] = {
+      'showroom': 'Ali Motors',
+      'email': 'ali@x.pk',
+      'pcId': 'PC-1',
+      'branchId': 'branch-main',
+      'status': 'pending',
+    };
+    cut.cutNext = 'trial_requests/';
+    await expectLater(requests.approve('u1'), throwsA(isA<StateError>()));
+    expect(cut.docs['trial_requests/u1']!['status'], 'pending');
+
+    final s = await requests.approve('u1');
+    expect(cut.docs.keys.where((k) => k.startsWith('subscriptions/')), ['subscriptions/${s.id}']);
+    expect((cut.docs['trial_requests/u1']!['status'], cut.docs['trial_requests/u1']!['workspace']), ('approved', s.id));
+    expect(auth.claims['u1']!['ws'], s.id);
+  });
+
+  test('another login on the same PC still cannot get a second trial', () async {
+    ask('u1');
+    await requests.approve('u1');
+    ask('u2', email: 'b@x.pk');
+    await expectLater(requests.approve('u2'), throwsA(isA<ArgumentError>()));
+  });
+
   test('a Lifetime customer is found from its offline license, not from what the app says', () async {
     store.docs['showrooms/a'] = {'name': 'Ali Motors', 'plan': 'offline', 'devices': ['PC-1'], 'disabled': false};
     store.docs['showrooms/b'] = {'name': 'Cloud', 'plan': 'online', 'devices': ['PC-2'], 'disabled': false};
@@ -143,6 +172,20 @@ void main() {
           reason: 'the day after the last paid day');
     });
   });
+}
+
+/// A store whose next write under [cutNext] is lost (the network drops).
+class _CutStore extends MemoryDocStore {
+  String? cutNext;
+  @override
+  Future<void> set(String path, Map<String, Object?> data) async {
+    final c = cutNext;
+    if (c != null && path.startsWith(c)) {
+      cutNext = null;
+      throw StateError('connection closed');
+    }
+    return super.set(path, data);
+  }
 }
 
 class _FailingClaims extends MemoryAuthUsers {
