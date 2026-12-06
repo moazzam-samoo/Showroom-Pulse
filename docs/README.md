@@ -33,6 +33,7 @@ The app's code is in `lib/` and its tests are in `test/`. Start with [`../README
 - [DESIGN_SYSTEM.md](design/DESIGN_SYSTEM.md): design identity lock (colors, typography, components); read it before UI work
 - [mobile-design-system.md](design/mobile-design-system.md): mobile brand, tokens, components, responsive layouts, transaction states and Figma handoff
 - [mobile-figma-ui-ux-prompt.md](design/mobile-figma-ui-ux-prompt.md): prompt for the Figma design of the mobile app (46 screens) and six Windows cloud-setup frames
+- [mobile-r1-ui-master-prompt.md](design/mobile-r1-ui-master-prompt.md): Android-only Flutter UI prototype brief with R1 screen mapping, local fixtures, read-only navigation and PDF preview flows
 - [website-figma-ui-ux-prompt.md](design/website-figma-ui-ux-prompt.md): 14 website pages and eight Windows update frames, including setup downloads, release notes and support
 - [website-design-system.md](design/website-design-system.md): shared brand, responsive layouts, components and feedback for website downloads and Windows updates
 - [website-admin-figma-ui-ux-prompt.md](design/website-admin-figma-ui-ux-prompt.md): 18 private admin screens for Windows releases, Google Play, website content, media and publishing history

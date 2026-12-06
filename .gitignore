@@ -87,3 +87,6 @@ license_signing.key
 *serviceAccount*.json
 *firebase-adminsdk*.json
 firebase-admin.json
+
+# Mobile UI design exports (kept locally, not in git)
+Mobile App UI/
