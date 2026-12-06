@@ -49,6 +49,16 @@ void main() {
     expect(find.text('Bank: Meezan Bank'), findsOneWidget);
   });
 
+  testWidgets('each way to pay is a tile with its icon; a tap chooses it', (tester) async {
+    await show(tester);
+    for (final m in ['jazzCash', 'easyPaisa', 'bank']) {
+      expect(find.descendant(of: find.byKey(Key('pay.method.$m')), matching: find.byType(Icon)), findsWidgets);
+    }
+    await tester.tap(find.byKey(const Key('pay.method.easyPaisa')));
+    await tester.pump();
+    expect(c.method.value?.name, 'easyPaisa');
+  });
+
   testWidgets('opened from Go Online: the plan chosen there is already chosen here', (tester) async {
     await show(tester, planId: 'y');
     expect(c.plan.value?.id, 'y');

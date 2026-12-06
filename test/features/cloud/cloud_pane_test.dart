@@ -14,6 +14,7 @@ void main() {
   late List<String> closed;
   late List<String?> payPlans;
   late int shown;
+  late List<String> readied;
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -21,6 +22,7 @@ void main() {
     closed = [];
     payPlans = [];
     shown = 0;
+    readied = [];
     Get.put(CloudPane(
       enter: (page, planId) {
         made.add(page.name);
@@ -29,6 +31,7 @@ void main() {
       leave: (page) => closed.add(page.name),
       pageFor: (page) => Text('panel ${page.name}'),
       ensureVisible: () => shown++,
+      ready: (page) => readied.add(page.name),
       leaveDelay: Duration.zero,
     ));
   });
@@ -70,6 +73,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('panel pair'), findsOneWidget);
     expect(closed, ['goOnline', 'pay']);
+  });
+
+  testWidgets('a flow shown again (back on Settings after another screen) gets its controller back first',
+      (tester) async {
+    await pump(tester);
+    CloudPane.goOnline();
+    await tester.pumpAndSettle();
+    expect(readied, contains('goOnline'));
+    readied.clear();
+    // Leaving Settings disposes the page (and GetX deletes its controllers);
+    // coming back builds the flow again.
+    await pumpWidgetInApp(tester, const SizedBox());
+    await pump(tester);
+    expect(readied, ['goOnline']);
   });
 
   testWidgets('opening the page already shown does not close it', (tester) async {

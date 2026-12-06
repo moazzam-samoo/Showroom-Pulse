@@ -50,6 +50,17 @@ CloudPane ensureCloudPane() {
           case CloudPage.home:
         }
       },
+      ready: (page) {
+        switch (page) {
+          case CloudPage.goOnline:
+            if (!Get.isRegistered<GoOnlineController>()) Get.put(GoOnlineBinding.build());
+          case CloudPage.pay:
+            if (!Get.isRegistered<PayController>()) Get.put(PayBinding.build()..load());
+          case CloudPage.pair:
+            if (!Get.isRegistered<PairPhoneController>()) Get.put(PairPhoneBinding.build()..start());
+          case CloudPage.home:
+        }
+      },
       pageFor: (page) => switch (page) {
         CloudPage.goOnline => const GoOnlinePanel(),
         CloudPage.pay => const PayPanel(),

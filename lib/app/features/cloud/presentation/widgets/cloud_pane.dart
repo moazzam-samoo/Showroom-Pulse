@@ -17,6 +17,7 @@ class CloudPane extends GetxController {
     required this.pageFor,
     required this.ensureVisible,
     this.onHome,
+    this.ready,
     this.leaveDelay = const Duration(milliseconds: 400),
   });
 
@@ -31,6 +32,10 @@ class CloudPane extends GetxController {
 
   /// Brings Settings → Cloud to the front (from the Dashboard banner).
   final void Function() ensureVisible;
+
+  /// Before a flow is built: makes its controller again when GetX removed
+  /// it (Settings left for another screen and opened again).
+  final void Function(CloudPage page)? ready;
 
   /// Back on the Cloud card (it reloads where Go Online is).
   final void Function()? onHome;
@@ -97,12 +102,24 @@ class CloudPaneHost extends StatelessWidget {
                       onPressed: CloudPane.home,
                     ),
                     const SizedBox(height: AppSpacing.sm),
-                    pane.pageFor(p),
+                    _Flow(pane, p),
                   ],
                 ),
         ),
       );
     });
+  }
+}
+/// Builds a flow once its controller is there.
+class _Flow extends StatelessWidget {
+  const _Flow(this.pane, this.page);
+  final CloudPane pane;
+  final CloudPage page;
+
+  @override
+  Widget build(BuildContext context) {
+    pane.ready?.call(page);
+    return pane.pageFor(page);
   }
 }
 // Authored by: Moazzam Samoo

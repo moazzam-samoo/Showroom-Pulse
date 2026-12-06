@@ -8,6 +8,7 @@ import 'package:tahir_showroom/app/core/widgets/app_button.dart';
 import 'package:tahir_showroom/app/core/widgets/app_text_field.dart';
 
 import '../../domain/cloud_offer.dart';
+import '../../domain/payment_proof.dart';
 import '../controllers/pay_controller.dart';
 
 /// Screen 3, Pay / Renew (plan §4.6, W2b), as a page.
@@ -160,11 +161,11 @@ class _Form extends StatelessWidget {
         else ...[
           Wrap(spacing: AppSpacing.sm, runSpacing: AppSpacing.sm, children: [
             for (final m in ways)
-              ChoiceChip(
+              PayMethodTile(
                 key: Key('pay.method.${m.name}'),
-                label: Text(m.label),
+                method: m,
                 selected: c.method.value == m,
-                onSelected: (_) => c.chooseMethod(m),
+                onTap: () => c.chooseMethod(m),
               ),
           ]),
           const SizedBox(height: AppSpacing.sm),
@@ -317,6 +318,56 @@ class _Note extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
       child: Text(text, style: AppTypography.bodyMedium().copyWith(color: color)),
+    );
+  }
+}
+/// A way to pay with its own icon and colour; a tap chooses it.
+class PayMethodTile extends StatelessWidget {
+  const PayMethodTile({super.key, required this.method, required this.selected, required this.onTap});
+  final PayMethod method;
+  final bool selected;
+  final VoidCallback onTap;
+
+  static (IconData, Color) look(PayMethod m) => switch (m) {
+        PayMethod.jazzCash => (Icons.phone_android, const Color(0xFFE11B22)),
+        PayMethod.easyPaisa => (Icons.account_balance_wallet_outlined, const Color(0xFF2EAD4B)),
+        PayMethod.bank => (Icons.account_balance, const Color(0xFF2563EB)),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (icon, color) = look(method);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          width: 190,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: selected ? color : Theme.of(context).dividerColor, width: selected ? 2 : 1),
+            color: selected ? color.withValues(alpha: 0.10) : scheme.surface,
+          ),
+          child: Row(children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(AppRadius.sm + 4)),
+              child: Icon(icon, color: Colors.white, size: 20),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(child: Text(method.label, style: AppTypography.bodyBold())),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 150),
+              child: Icon(selected ? Icons.check_circle : Icons.circle_outlined,
+                  key: ValueKey(selected), size: 18, color: selected ? color : scheme.outline),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }

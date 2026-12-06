@@ -32,7 +32,7 @@ CloudOffer testOffer({bool accounts = true}) => CloudOffer.from({
       'y': {'name': 'Yearly', 'days': 365, 'pricePkr': 30000, 'active': true, 'order': 1},
     }, {
       'lifetimeDiscountPercent': 20,
-      if (accounts) ...{'jazzCash': '0300-1234567', 'accountNumber': 'PK00MEZN0000', 'bankName': 'Meezan Bank'},
+      if (accounts) ...{'jazzCash': '0300-1234567', 'easyPaisa': '0345-7654321', 'accountNumber': 'PK00MEZN0000', 'bankName': 'Meezan Bank'},
     });
 
 /// Screen 3, Pay / Renew (plan §4.6, W2b).
