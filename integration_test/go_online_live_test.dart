@@ -672,7 +672,8 @@ void main() {
     var turnedOff = 0;
     final c = Get.put(CloudSubscriptionController(
       status: status,
-      exportData: () async {
+      // Back up this PC: here it also writes what reached the cloud, to check it.
+      backUp: () async {
         await CloudExport(store, workspace: ws).writeTo(exportFile);
         return exportFile.path;
       },
@@ -692,8 +693,8 @@ void main() {
     expect(find.text('Free trial'), findsOneWidget);
     expect(find.text(status.status!.banner!), findsOneWidget);
 
-    // 3. Export data: the whole online copy in a file.
-    await tester.tap(find.byKey(const Key('cloud.export')));
+    // 3. Back up this PC (and the whole online copy read back).
+    await tester.tap(find.byKey(const Key('cloud.backup')));
     while (c.busy.value) {
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
