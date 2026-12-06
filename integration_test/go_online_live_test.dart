@@ -77,6 +77,11 @@ import 'package:tahir_showroom/firebase_options.dart';
 /// trial, Export data, the trial ending unpaid (the rules stop the sync),
 /// Mark paid (sync again), Turn off Cloud.
 ///
+/// PHASE=categories: plan categories (Basic, Pro, Max): a paid Basic,
+/// Your plan with only higher categories and their credit, an upgrade proof
+/// for Pro accepted by the License Manager (Pro from today, worth the full
+/// price), and the plan remembered by Turn off Cloud.
+///
 /// PHASE=payment: screen 3 (Pay / Renew) after the trial ends unpaid: the
 /// proof with a TID and a real picture, what the rules refuse, the License
 /// Manager's Reject (reason shown), sent again, accepted (plan active).
@@ -355,11 +360,13 @@ void main() {
     );
     await w.refreshStatus();
     expect(w.step.value, GoOnlineStep.waitingApproval);
+    final period = plan.periods.contains(BillingPeriod.yearly) ? BillingPeriod.yearly : plan.periods.first;
+    await w.choosePeriod(period);
     w.choose(plan.id);
     w.startPayment();
     final pay = Get.find<PayController>();
     await pay.load();
-    expect(pay.plan.value?.id, plan.id);
+    expect((pay.plan.value?.id, pay.period.value), (plan.id, period));
     final picture = img.encodeJpg(img.Image(width: 40, height: 30), quality: 70);
     pay
       ..chooseMethod(PayMethod.jazzCash)
@@ -377,8 +384,10 @@ void main() {
     final ws = (await CloudAccount.savedWorkspace())!;
     final sub = (await CloudConnection.subscriptionReader()(ws))!;
     // ignore: avoid_print
-    print('SIM_PAYFIRST ${sub['planName']} until ${sub['paidUntil']}');
-    expect(sub['planName'], plan.name);
+    print('SIM_PAYFIRST ${sub['planName']} ${sub['period']} until ${sub['paidUntil']}, '
+        'Rs ${sub['pricePaidPkr']}, phones ${sub['phones']}, branches ${sub['branches']}, staff ${sub['staff']}');
+    expect((sub['planName'], sub['period']), (plan.name, period.name));
+    expect(sub['pricePaidPkr'], plan.priceOf(period));
     expect(sub['paidUntil'], isNotNull);
     expect(await raw.read('trials/pc_$pcId'), 403);
 
@@ -892,6 +901,122 @@ void main() {
     // ignore: avoid_print
     print('SIM_DONE');
   }, timeout: const Timeout(Duration(minutes: 30)), skip: phase != 'payment');
+  testWidgets('Plan categories: Your plan, upgrade with credit, remembered after Turn off', (tester) async {
+    expect(email, startsWith('sim-'), reason: 'pass --dart-define=EMAIL=sim-…@example.com');
+    final auth = _NoMailAuth(FirebaseCloudAuth());
+    if (auth.currentUser != null) await auth.signOut();
+
+    // 1. Online on the trial; the developer marks Basic paid (tool: paid).
+    final user = await auth.signUp(email, password);
+    // ignore: avoid_print
+    print('SIM_UID=${user.uid}');
+    final pcId = 'SIM-PC-${email.substring(4, email.indexOf('@')).toUpperCase()}';
+    final account = CloudAccount(auth, CloudConnection.trialRequests(), pcId: pcId, branchId: 'sim-branch');
+    await waitFor('verify', () async => (await auth.reload())?.emailVerified ?? false);
+    await account.requestTrial(
+        details: const OwnerDetails(showroom: 'Sim Motors', owner: 'Sim Owner', phone: '0300-0000000', email: email));
+    await waitFor('approve', () async => (await account.status()).step == GoOnlineStep.upload);
+    await account.markUploadApproved();
+    final proofs = CloudConnection.paymentProofs();
+    final status = Get.put(CloudStatusService(
+        read: CloudConnection.subscriptionReader(), readProof: proofs.read, every: null));
+    final real = await CloudOffer.load(FirestorePlanSource());
+    // ignore: avoid_print
+    print('SIM_CATEGORIES ${real.plans.map((p) => '${p.name}(${p.rank})').join(', ')}');
+    expect(real.plans.map((p) => p.name), ['Basic', 'Pro', 'Max']);
+    final basic = real.plans[0], pro = real.plans[1];
+    await waitFor('paid', () async {
+      await status.refresh();
+      return status.status?.kind == CloudPlanKind.active;
+    });
+    final paid = status.subscription.value!;
+    // ignore: avoid_print
+    print('SIM_BASIC ${paid.planLabel} from ${paid.paidFrom} until ${paid.paidUntil}, Rs ${paid.pricePaidPkr}, '
+        'phones ${paid.phones}, branches ${paid.branches}, staff ${paid.staff}');
+    expect((paid.planId, paid.period, paid.pricePaidPkr), (basic.id, BillingPeriod.monthly, basic.priceOf(BillingPeriod.monthly)));
+
+    // 2. Your plan on screen: Basic · Monthly, Pro and Max offered with the credit.
+    final sc = Get.put(CloudSubscriptionController(
+      status: status,
+      backUp: () async => 'none',
+      turnOff: () async {},
+      loadOffer: () async => real,
+      isLifetime: () => false,
+      onUpgrade: (_, __) {},
+    ));
+    await sc.loadPlans();
+    await tester.pumpWidget(GetMaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lightTheme,
+      home: const Scaffold(body: SingleChildScrollView(padding: EdgeInsets.all(24), child: CloudSubscriptionPanel())),
+    ));
+    await tester.pump();
+    expect(find.text('Basic · Monthly'), findsOneWidget);
+    expect(find.byKey(Key('cloud.upgrade.${basic.id}')), findsNothing);
+    expect(find.byKey(Key('cloud.upgrade.${pro.id}')), findsOneWidget);
+    final up = sc.upgrades.firstWhere((u) => u.plan.id == pro.id);
+    // ignore: avoid_print
+    print('SIM_UPGRADE_QUOTE ${up.plan.name} ${up.period.label}: price ${up.quote.pricePkr}, '
+        'credit ${up.quote.creditPkr}, due ${up.quote.duePkr}');
+    expect(up.quote.kind, PaymentKind.upgrade);
+
+    // 3. Pay the upgrade: the proof carries kind, period and credit.
+    final offer = CloudOffer(
+      plans: real.plans,
+      trialDays: real.trialDays,
+      lifetimeDiscountPercent: real.lifetimeDiscountPercent,
+      accounts: real.accounts.methods.isEmpty ? const PaymentAccounts(jazzCash: '0300-0000000') : real.accounts,
+    );
+    final c = Get.put(PayController(
+      loadOffer: () async => offer,
+      store: proofs,
+      workspace: CloudAccount.savedWorkspace,
+      isLifetime: () => false,
+      pickImage: () async => null,
+      subscription: () => status.subscription.value,
+      initialPlanId: pro.id,
+      initialPeriod: BillingPeriod.monthly,
+      onSent: status.refresh,
+    ));
+    await c.load();
+    expect(c.plans.map((p) => p.id), contains(basic.id), reason: 'Basic is the own plan: Renew');
+    expect((c.quote!.kind, c.amount), (PaymentKind.upgrade, up.quote.duePkr));
+    c
+      ..chooseMethod(c.offer.value!.accounts.methods.first)
+      ..tid.value = 'SIM-UPGRADE-1';
+    await c.submit();
+    expect(c.error.value, '');
+    final ws = (await CloudAccount.savedWorkspace())!;
+    final raw = _Raw(CloudConnection.projectId);
+    // ignore: avoid_print
+    print('SIM_PROOF_SENT due ${c.amount}');
+
+    // 4. Accepted (tool: proofaccept): Pro from today, worth its full price.
+    await waitFor('proofaccept', () async {
+      await status.refresh();
+      return status.subscription.value?.planId == pro.id && status.subscription.value?.proof?.status == ProofStatus.paid;
+    });
+    final now = status.subscription.value!;
+    // ignore: avoid_print
+    print('SIM_UPGRADED ${now.planLabel} from ${now.paidFrom} until ${now.paidUntil}, worth Rs ${now.pricePaidPkr}, '
+        'phones ${now.phones}, branches ${now.branches}, staff ${now.staff}');
+    expect((now.period, now.pricePaidPkr, now.phones), (BillingPeriod.monthly, pro.priceOf(BillingPeriod.monthly), pro.phones));
+    expect(now.paidUntil!.difference(now.paidFrom!).inDays, 30);
+    expect(await raw.write('payment_proofs/$ws', {'tid': 'T9', 'status': 'paid'}), 403);
+
+    // 5. Turn off Cloud remembers Pro · Monthly for the card.
+    await UpgradeCloudController.rememberPlan(now);
+    final prefs = await SharedPreferences.getInstance();
+    // ignore: avoid_print
+    print('SIM_REMEMBERED ${prefs.getString(UpgradeCloudController.rememberedPlanKey)}');
+    expect(UpgradeCloudController.readRemembered(prefs)!.plan, '${pro.name} · Monthly');
+    await prefs.remove(UpgradeCloudController.rememberedPlanKey);
+
+    await auth.signOut();
+    Get.reset();
+    // ignore: avoid_print
+    print('SIM_DONE');
+  }, timeout: const Timeout(Duration(minutes: 30)), skip: phase != 'categories');
   testWidgets('Release after restore: held, Not now, Send (release dialog)', (tester) async {
     expect(email, startsWith('sim-'), reason: 'pass --dart-define=EMAIL=sim-…@example.com');
     final auth = _NoMailAuth(FirebaseCloudAuth());
