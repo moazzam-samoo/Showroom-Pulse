@@ -124,7 +124,12 @@ enum GoOnlineStep {
 
 class GoOnlineStatus {
   const GoOnlineStatus(this.step,
-      {this.email = '', this.reason = '', this.workspace, this.offline = false, this.paidPlan = ''});
+      {this.email = '',
+      this.reason = '',
+      this.workspace,
+      this.offline = false,
+      this.paidPlan = '',
+      this.copyDeletedOn = ''});
   final GoOnlineStep step;
   final String email;
 
@@ -137,6 +142,11 @@ class GoOnlineStatus {
 
   /// The paid plan sent with the request (paid first), or empty.
   final String paidPlan;
+
+  /// The online copy was deleted on this day (yyyy-MM-dd; an unpaid trial
+  /// or plan): the owner may go online again with a paid plan, which makes
+  /// a new online showroom. Empty otherwise.
+  final String copyDeletedOn;
 
   @override
   String toString() => 'GoOnlineStatus($step${offline ? ', offline' : ''})';
@@ -356,6 +366,12 @@ class CloudAccount {
         return at(GoOnlineStep.requestTrial);
       case 'rejected':
         return at(GoOnlineStep.rejected, reason: '${req!['reason'] ?? ''}');
+      case 'closed':
+        // The License Manager deleted the online copy: the old workspace is
+        // forgotten here (sync stops asking for it), the PC data stays.
+        await forgetWorkspace();
+        return GoOnlineStatus(GoOnlineStep.requestTrial,
+            email: user.email, copyDeletedOn: '${req!['deletedOn'] ?? ''}');
       case 'approved':
         final claims = await auth.tokenClaims(refresh: true);
         final ws = claims['ws'];
@@ -379,6 +395,15 @@ class CloudAccount {
     final ws = prefs.getString(workspaceKey) ?? '';
     if (ws.isEmpty) throw StateError('No workspace to approve.');
     await prefs.setString(uploadApprovedKey, ws);
+  }
+
+  /// Forgets the online workspace on this PC (deleted online), keeping the
+  /// login, so Go Online can start a new one.
+  static Future<void> forgetWorkspace() async {
+    final prefs = await SharedPreferences.getInstance();
+    for (final k in [workspaceKey, uploadApprovedKey, _oldUploadApprovedKey]) {
+      await prefs.remove(k);
+    }
   }
 
   /// Signs out of the online account on this PC. The PC data is not touched.

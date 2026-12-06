@@ -126,15 +126,14 @@ void main() {
       expect((repo.stateOf(p), repo.daysText(p)), (SubscriptionState.expired, 'Expired 03 Feb 2027'));
     });
 
-    test('paying after the delete opens the same workspace again', () async {
+    test('paying after the delete is refused here: the owner goes online again (a new workspace)', () async {
       final plan = await plans.add(const PlanInput(name: 'Monthly', days: 30, pricePkr: 3000));
       final s = await trial();
       seed(s.id);
       today = DateTime.utc(2026, 12, 26);
       await repo.cleanup();
-      final p = await repo.markPaid(s.id, plan.id);
-      expect(repo.stateOf(p), SubscriptionState.active);
-      expect(p.deletedAt, isNull);
+      await expectLater(repo.markPaid(s.id, plan.id), throwsA(isA<ArgumentError>()));
+      expect(repo.stateOf(await repo.get(s.id)), SubscriptionState.deleted);
     });
 
     test('every payment is logged', () async {

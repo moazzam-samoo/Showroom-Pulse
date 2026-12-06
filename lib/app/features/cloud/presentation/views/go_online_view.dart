@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:intl/intl.dart';
 import 'package:tahir_showroom/app/core/constants/app_radius.dart';
 import 'package:tahir_showroom/app/core/constants/app_spacing.dart';
 import 'package:tahir_showroom/app/core/constants/app_typography.dart';
@@ -45,8 +46,8 @@ class GoOnlinePanel extends StatelessWidget {
                       duration: const Duration(milliseconds: 260),
                       switchInCurve: Curves.easeOutCubic,
                       switchOutCurve: Curves.easeInCubic,
-                      layoutBuilder: (current, previous) => Stack(
-                          alignment: Alignment.topLeft, children: [...previous, if (current != null) current]),
+                      layoutBuilder: (current, previous) =>
+                          Stack(alignment: Alignment.topLeft, children: [...previous, if (current != null) current]),
                       transitionBuilder: (child, a) => FadeTransition(
                         opacity: a,
                         child: SlideTransition(
@@ -101,29 +102,28 @@ class _StepBar extends StatelessWidget {
             shape: BoxShape.circle,
             color: done || active ? scheme.primary : Colors.transparent,
             border: Border.all(color: done || active ? scheme.primary : scheme.outline, width: 1.5),
-            boxShadow: active
-                ? [BoxShadow(color: scheme.primary.withValues(alpha: 0.35), blurRadius: 10)]
-                : const [],
+            boxShadow: active ? [BoxShadow(color: scheme.primary.withValues(alpha: 0.35), blurRadius: 10)] : const [],
           ),
           child: done
               ? Icon(Icons.check, size: 15, color: scheme.onPrimary)
               : Text('${i + 1}',
-                  style: AppTypography.caption(color: active ? scheme.onPrimary : scheme.onSurface.withValues(alpha: 0.6))),
+                  style: AppTypography.caption(
+                      color: active ? scheme.onPrimary : scheme.onSurface.withValues(alpha: 0.6))),
         ));
         if (i < steps.length - 1) {
           dots.add(Expanded(
             child: Container(
               height: 3,
               margin: const EdgeInsets.symmetric(horizontal: 6),
-              decoration: BoxDecoration(color: scheme.outline.withValues(alpha: 0.3), borderRadius: BorderRadius.circular(2)),
+              decoration:
+                  BoxDecoration(color: scheme.outline.withValues(alpha: 0.3), borderRadius: BorderRadius.circular(2)),
               alignment: Alignment.centerLeft,
               child: AnimatedFractionallySizedBox(
                 duration: d,
                 curve: Curves.easeOut,
                 widthFactor: i < current ? 1 : 0,
-                child: Container(
-                    decoration:
-                        BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(2))),
+                child:
+                    Container(decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(2))),
               ),
             ),
           ));
@@ -285,8 +285,7 @@ class _AccountStepState extends State<_AccountStep> {
     if (signIn) {
       c.signIn(email.text, password.text);
     } else {
-      c.signUp(
-          OwnerDetails(showroom: showroom.text, owner: owner.text, phone: phone.text, email: email.text),
+      c.signUp(OwnerDetails(showroom: showroom.text, owner: owner.text, phone: phone.text, email: email.text),
           password.text);
     }
   }
@@ -410,6 +409,12 @@ class _VerifyStep extends StatelessWidget {
 /// The free trial and the paid plans as cards, as real apps show them. A
 /// paid plan also starts with the free trial; it is paid for once the PC
 /// is connected (or later in Settings → Cloud).
+/// "2026-12-05" as "5 Dec 2026".
+String _deletedOn(String iso) {
+  final d = DateTime.tryParse(iso);
+  return d == null ? iso : DateFormat('d MMM yyyy').format(d);
+}
+
 class _PlanStep extends StatelessWidget {
   const _PlanStep();
 
@@ -424,6 +429,11 @@ class _PlanStep extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _title(rejected ? 'Your request was not approved' : 'Choose your plan'),
+          if (!c.trialAllowed) ...[
+            _Note('Your online copy was deleted on ${_deletedOn(c.copyDeletedOn.value)} because it was not paid. '
+                'The data on this PC is safe. Choose a plan and pay to go online again: everything is uploaded again.'),
+            const SizedBox(height: AppSpacing.base),
+          ],
           if (rejected) ...[
             _Note(c.reason.value.isEmpty ? 'No reason was given.' : c.reason.value, error: true),
             const SizedBox(height: AppSpacing.base),
@@ -433,16 +443,17 @@ class _PlanStep extends StatelessWidget {
                 ? '${c.trialDays.value} days free, no payment now. We check every request by hand.'
                 : 'After approval you upload your data and pay for ${plan.name}. We check every request by hand.'),
           Wrap(spacing: AppSpacing.md, runSpacing: AppSpacing.md, children: [
-            CloudPlanCard(
-              key: const Key('goOnline.plan.trial'),
-              selected: c.choice.value == GoOnlineController.trialChoice,
-              title: 'Free trial',
-              subtitle: '${c.trialDays.value} days free',
-              price: 'Rs. 0',
-              lines: const ['Online copy of your showroom', '1 owner phone', 'No payment now'],
-              badge: 'Start here',
-              onTap: () => c.choose(GoOnlineController.trialChoice),
-            ),
+            if (c.trialAllowed)
+              CloudPlanCard(
+                key: const Key('goOnline.plan.trial'),
+                selected: c.choice.value == GoOnlineController.trialChoice,
+                title: 'Free trial',
+                subtitle: '${c.trialDays.value} days free',
+                price: 'Rs. 0',
+                lines: const ['Online copy of your showroom', '1 owner phone', 'No payment now'],
+                badge: 'Start here',
+                onTap: () => c.choose(GoOnlineController.trialChoice),
+              ),
             if (offer != null)
               for (final p in offer.plans)
                 CloudPlanCard(

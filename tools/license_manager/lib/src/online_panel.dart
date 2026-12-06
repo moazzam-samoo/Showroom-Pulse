@@ -872,6 +872,9 @@ class _PaidDialogState extends State<_PaidDialog> {
   String? error;
   bool saving = false;
 
+  /// One payment per dialog: Save again after an error credits it once.
+  final paymentId = 'manual_${DateTime.now().microsecondsSinceEpoch}';
+
   @override
   void initState() {
     super.initState();
@@ -905,6 +908,7 @@ class _PaidDialogState extends State<_PaidDialog> {
         widget.s.id,
         planId!,
         amountPkr: int.tryParse(amount.text.replaceAll(',', '').trim()),
+        paymentId: paymentId,
       );
       if (mounted) Navigator.of(context).pop();
     } catch (e) {

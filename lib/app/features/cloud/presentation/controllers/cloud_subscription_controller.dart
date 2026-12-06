@@ -9,8 +9,9 @@ import '../../domain/phone_pairing.dart';
 class CloudSubscriptionController extends GetxController {
   CloudSubscriptionController({
     required this.status,
-    required this.exportData,
+    required this.backUp,
     required this.turnOff,
+    this.onGoOnlineAgain,
     this.onPay,
     this.onTurnedOff,
     this.listPhones,
@@ -21,8 +22,13 @@ class CloudSubscriptionController extends GetxController {
 
   final CloudStatusService status;
 
-  /// Writes the online copy to a file and returns its path.
-  final Future<String> Function() exportData;
+  /// Saves a full backup of this PC (the same file Settings → Database
+  /// restores) and returns its path.
+  final Future<String> Function() backUp;
+
+  /// The online copy was deleted: Go Online again from the PC (a new
+  /// online showroom; the data is uploaded again).
+  final void Function()? onGoOnlineAgain;
 
   /// Stops Cloud on this PC (signs out; the PC data is not touched).
   final Future<void> Function() turnOff;
@@ -58,10 +64,10 @@ class CloudSubscriptionController extends GetxController {
     message.value = '';
     error.value = '';
     try {
-      message.value = 'The online copy was saved to ${await exportData()}';
+      message.value = 'Backup saved: ${await backUp()}\nTo bring it back: Settings → Database → Import.';
     } catch (e) {
-      debugPrint('Cloud export: $e');
-      error.value = 'The online copy could not be read. Check the internet and try again.';
+      debugPrint('Back up this PC: $e');
+      error.value = 'The backup could not be saved. Check the disk space and try again.';
     } finally {
       busy.value = false;
     }

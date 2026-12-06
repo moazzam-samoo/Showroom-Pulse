@@ -24,11 +24,11 @@ import 'pay_binding.dart';
 class GoOnlineBinding {
   /// Plan §12: a full backup before the first upload, in
   /// `ShowroomPulse/Backups/` (null when it could not be saved).
-  static Future<String?> backupBeforeUpload() {
+  static Future<String?> backupBeforeUpload({String prefix = 'Before_Go_Online'}) {
     final files = Get.find<FileService>();
     final stamp = DateFormat('yyyy-MM-dd_HHmmss').format(DateTime.now());
     return BackupService(Get.find<IsarService>(), files)
-        .exportBackupTo(p.join(files.rootPath, 'Backups', 'Before_Go_Online_$stamp.showroompulse'));
+        .exportBackupTo(p.join(files.rootPath, 'Backups', '${prefix}_$stamp.showroompulse'));
   }
 
   static GoOnlineController build() {

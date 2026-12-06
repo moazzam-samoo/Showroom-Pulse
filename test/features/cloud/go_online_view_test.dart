@@ -258,6 +258,24 @@ void main() {
     });
   });
 
+  testWidgets('after the online copy was deleted: a note, no free trial, a plan is needed', (tester) async {
+    await tester.runAsync(() async {
+      await account.signUp(owner, 'secret123');
+      auth.verify();
+      await account.requestTrial();
+      requests.docs['u1']!
+        ..['status'] = 'closed'
+        ..['workspace'] = 'ws-old'
+        ..['deletedOn'] = '2026-12-05';
+      await c.refreshStatus();
+    });
+    await pump(tester);
+    expect(find.textContaining('online copy was deleted on 5 Dec 2026'), findsOneWidget);
+    expect(find.byKey(const Key('goOnline.plan.trial')), findsNothing);
+    expect(c.choice.value, 'm1', reason: 'the first plan is chosen for the owner');
+    expect(find.text('Continue to payment'), findsOneWidget);
+  });
+
   testWidgets('choose a plan: the free trial first, then the plans; a tap selects one', (tester) async {
     await tester.runAsync(() async {
       await account.signUp(owner, 'secret123');

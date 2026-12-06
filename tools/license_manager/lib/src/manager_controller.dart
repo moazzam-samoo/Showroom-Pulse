@@ -270,8 +270,10 @@ class ManagerController extends ChangeNotifier {
     ),
   );
 
-  Future<Subscription> markPaid(String id, String planId, {int? amountPkr}) =>
-      _subsChange(() => _subs!.markPaid(id, planId, amountPkr: amountPkr));
+  /// [paymentId]: one per Mark paid dialog, so pressing Save again after
+  /// an error never credits the same payment twice.
+  Future<Subscription> markPaid(String id, String planId, {int? amountPkr, String? paymentId}) =>
+      _subsChange(() => _subs!.markPaid(id, planId, amountPkr: amountPkr, paymentId: paymentId));
 
   Future<Subscription> setPaymentPending(String id, bool pending) =>
       _subsChange(() => _subs!.setPaymentPending(id, pending));

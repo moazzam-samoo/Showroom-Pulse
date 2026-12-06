@@ -21,9 +21,12 @@ class PairPhoneBinding {
         },
       );
 
-  /// The phones of the paid plan (`plans/<id>.phones`); 1 on the trial.
+  /// The phones the subscription paid for (copied at payment, so a renamed
+  /// or hidden plan changes nothing); older subscriptions: the plan of
+  /// that name, 1 on the trial.
   static Future<int> phoneLimit() async {
     final sub = Get.isRegistered<CloudStatusService>() ? Get.find<CloudStatusService>().subscription.value : null;
+    if (sub?.phones != null) return sub!.phones!;
     final name = sub?.paidUntil == null ? '' : sub!.planName;
     if (name.isEmpty) return 1;
     final offer = await CloudOffer.load(FirestorePlanSource());

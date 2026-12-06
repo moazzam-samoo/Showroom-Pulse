@@ -125,6 +125,18 @@ class GoOnlineController extends GetxController {
 
   void choose(String id) => choice.value = id;
 
+  /// The online copy was deleted on this day (yyyy-MM-dd): no free trial
+  /// again, a paid plan makes a new online showroom. Empty otherwise.
+  final copyDeletedOn = ''.obs;
+
+  bool get trialAllowed => copyDeletedOn.value.isEmpty;
+
+  /// Without the free trial, the first plan is chosen for the owner.
+  void _pickPlanIfNoTrial() {
+    final plans = offer.value?.plans ?? const [];
+    if (!trialAllowed && choice.value == trialChoice && plans.isNotEmpty) choice.value = plans.first.id;
+  }
+
   /// Stepper item (0-4) for the current step.
   int get stepperIndex => switch (step.value) {
         GoOnlineStep.account || GoOnlineStep.wrongPc => 0,
@@ -225,6 +237,7 @@ class GoOnlineController extends GetxController {
     try {
       final o = await load();
       offer.value = o;
+      _pickPlanIfNoTrial();
       if (o.trialDays > 0) trialDays.value = o.trialDays;
       _offerLoaded = true;
       if (choice.value != trialChoice && !o.plans.any((p) => p.id == choice.value)) choice.value = trialChoice;
@@ -253,7 +266,11 @@ class GoOnlineController extends GetxController {
     email.value = s.email;
     reason.value = s.reason;
     offline.value = s.offline;
-    if (!s.offline) paidPlan.value = s.paidPlan;
+    if (!s.offline) {
+      paidPlan.value = s.paidPlan;
+      copyDeletedOn.value = s.copyDeletedOn;
+      _pickPlanIfNoTrial();
+    }
   }
 
   Future<void> _loadTrialDays() async {

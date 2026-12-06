@@ -141,7 +141,8 @@ class TrialRequestRepository {
     if (started != null) {
       // A paid plan is credited once, also when Approve is pressed again.
       s = r.paid && started.paidUntil == null
-          ? await _subs.markPaid(started.id, r.planId, amountPkr: r.amountPkr)
+          ? await _subs.markPaid(started.id, r.planId,
+              amountPkr: r.amountPkr, paidAt: r.createdAt, paymentId: 'request_${id}_${r.createdAt.millisecondsSinceEpoch}')
           : started;
     } else if (r.paid) {
       s = await _subs.startPaid(
@@ -153,6 +154,8 @@ class TrialRequestRepository {
         lifetime: await _hasLifetime(r.pcId),
         ownerUid: id,
         branchId: r.branchId,
+        requestKey: '${id}_${r.createdAt.millisecondsSinceEpoch}',
+        paidAt: r.createdAt,
       );
     } else {
       s = await _subs.startTrial(

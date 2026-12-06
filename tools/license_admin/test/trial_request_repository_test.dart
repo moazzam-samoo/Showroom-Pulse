@@ -277,7 +277,7 @@ void main() {
   });
 
   group('claims follow the subscription', () {
-    test('deleting the online copy takes the workspace away; paying gives it back', () async {
+    test('deleting the online copy takes the workspace away; Mark paid does not bring it back', () async {
       ask('u1');
       final s = await requests.approve('u1');
       final plan = await PlanRepository(store).add(const PlanInput(name: 'M', days: 30, pricePkr: 3000));
@@ -286,8 +286,8 @@ void main() {
       await subs.deleteNow(s.id);
       expect(auth.claims['u1'], isEmpty);
 
-      await subs.markPaid(s.id, plan.id);
-      expect(auth.claims['u1']!['ws'], s.id);
+      await expectLater(subs.markPaid(s.id, plan.id), throwsA(isA<ArgumentError>()));
+      expect(auth.claims['u1'], isEmpty);
     });
 
     test('removing an entry takes the workspace away too', () async {
@@ -300,10 +300,10 @@ void main() {
     test('syncUntil tells the security rules until when sync is allowed', () async {
       ask('u1');
       final s = await requests.approve('u1');
-      expect(store.docs['subscriptions/${s.id}']!['syncUntil'], DateTime.utc(2026, 12, 20));
+      expect(store.docs['subscriptions/${s.id}']!['syncUntil'], DateTime.utc(2026, 12, 19, 19));
       final plan = await PlanRepository(store).add(const PlanInput(name: 'M', days: 30, pricePkr: 3000));
       await subs.markPaid(s.id, plan.id);
-      expect(store.docs['subscriptions/${s.id}']!['syncUntil'], DateTime.utc(2027, 1, 19),
+      expect(store.docs['subscriptions/${s.id}']!['syncUntil'], DateTime.utc(2027, 1, 18, 19),
           reason: 'the last paid day is 4 Jan, then 14 days of grace');
     });
   });

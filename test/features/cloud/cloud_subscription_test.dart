@@ -28,6 +28,13 @@ void main() {
 
   CloudPlanStatus on(Map<String, Object?> d, DateTime day) => CloudSubscription.fromDoc(d).statusOn(day);
 
+  test('the phones the plan paid for come with the subscription (kept in the offline copy); old ones: unknown', () {
+    final s = CloudSubscription.fromDoc({...doc(paidUntil: '2027-12-06', planName: 'Yearly'), 'phones': 3});
+    expect(s.phones, 3);
+    expect(CloudSubscription.fromJson(s.toJson()).phones, 3);
+    expect(CloudSubscription.fromDoc(doc()).phones, isNull);
+  });
+
   test('trial: days left, an info banner', () {
     final s = on(doc(), DateTime(2026, 12, 6, 18, 30));
     expect((s.kind, s.daysLeft), (CloudPlanKind.trial, 15));

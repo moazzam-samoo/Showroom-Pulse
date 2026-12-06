@@ -53,10 +53,10 @@
         }
         allow read: if signedIn() && request.auth.uid == uid;
         allow create: if verified() && request.auth.uid == uid && asked();
-        // asking again after a rejection, or adding the payment to a request
-        // still waiting
+        // asking again after a rejection or after the online copy was
+        // deleted (closed), or adding the payment to a request still waiting
         allow update: if verified() && request.auth.uid == uid
-          && resource.data.status in ['rejected', 'pending'] && asked();
+          && resource.data.status in ['rejected', 'pending', 'closed'] && asked();
         allow delete: if false;
       }
 

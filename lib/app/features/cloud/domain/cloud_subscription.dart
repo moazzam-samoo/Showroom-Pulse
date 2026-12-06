@@ -59,7 +59,12 @@ class CloudSubscription {
     this.deletedAt,
     this.lifetime = false,
     this.proof,
+    this.phones,
   });
+
+  /// Owner phones the plan paid for includes (written by the License
+  /// Manager at payment); null on subscriptions written before.
+  final int? phones;
 
   /// First day without the trial.
   final DateTime trialEndsAt;
@@ -84,6 +89,7 @@ class CloudSubscription {
         deletedAt: deletedAt,
         lifetime: lifetime,
         proof: p,
+        phones: phones,
       );
 
   static DateTime? _date(Object? v) =>
@@ -100,6 +106,7 @@ class CloudSubscription {
         deletedAt: _date(d['deletedAt']),
         lifetime: d['lifetime'] == true,
         proof: d['proof'] is Map ? ProofState.fromDoc((d['proof'] as Map).cast<String, Object?>()) : null,
+        phones: d['phones'] is int ? d['phones'] as int : null,
       );
 
   /// For the prefs cache (offline shows the last one read).
@@ -112,6 +119,7 @@ class CloudSubscription {
         'deletedAt': _iso(deletedAt),
         'lifetime': lifetime,
         if (proof != null) 'proof': proof!.toJson(),
+        if (phones != null) 'phones': phones,
       };
 
   static CloudSubscription fromJson(Map<String, Object?> m) => fromDoc(m);

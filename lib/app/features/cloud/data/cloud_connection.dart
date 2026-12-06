@@ -51,11 +51,20 @@ abstract final class CloudConnection {
   /// `subscriptions/<ws>` for the signed-in owner. Over REST, not the
   /// Firestore plugin: on Windows the plugin keeps the token from before
   /// the approval (no `ws` claim), so the rules refuse it.
-  static Future<Map<String, Object?>?> Function(String workspace) subscriptionReader([FirebaseAuth? auth]) =>
-      subscriptionReaderWith(_owner(auth));
+  static Future<Map<String, Object?>?> Function(String workspace) subscriptionReader([FirebaseAuth? auth]) {
+    final a = auth ?? FirebaseAuth.instance;
+    return subscriptionReaderWith(_owner(auth), ownRequest: () async {
+      final uid = a.currentUser?.uid;
+      return uid == null ? null : trialRequests(auth).read(uid);
+    });
+  }
 
+  /// [ownRequest]: the owner's own `trial_requests/<uid>`. Once the online
+  /// copy is deleted the login has no workspace and the subscription is
+  /// refused; the request (closed by the License Manager) tells it, and it
+  /// comes back as a deleted subscription.
   static Future<Map<String, Object?>?> Function(String workspace) subscriptionReaderWith(IdTokenSource token,
-          {http.Client? client}) =>
+          {http.Client? client, Future<Map<String, Object?>?> Function()? ownRequest}) =>
       (workspace) async {
         final c = IdTokenClient(client ?? http.Client(), token: token);
         try {
@@ -64,6 +73,13 @@ abstract final class CloudConnection {
                   '/documents/subscriptions/$workspace'))
               .timeout(const Duration(seconds: 30));
           if (r.statusCode == 404) return null;
+          if (r.statusCode == 403 && ownRequest != null) {
+            final req = await ownRequest();
+            if (req?['status'] == 'closed' && req?['workspace'] == workspace) {
+              final on = '${req?['deletedOn'] ?? ''}';
+              return {'deletedAt': on, 'trialEndsAt': on, 'deleteAt': on, 'planName': ''};
+            }
+          }
           if (r.statusCode != 200) throw FirestoreException(r.statusCode, r.body, 'read subscription');
           return FirestoreCodec.decodeFields((jsonDecode(r.body) as Map)['fields'] as Map<String, dynamic>?);
         } finally {

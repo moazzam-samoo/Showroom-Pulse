@@ -25,7 +25,22 @@ class CloudPlan {
     required this.active,
     required this.order,
     required this.updatedAt,
+    this.history = const [],
   });
+
+  /// Earlier terms, oldest first: each held until its `until` (UTC).
+  final List<PlanTerms> history;
+
+  /// The days, price and phones in force at [t] (null: now). An owner who
+  /// paid before an edit gets what the plan said then.
+  PlanTerms termsAt(DateTime? t) {
+    if (t != null) {
+      for (final h in history) {
+        if (t.isBefore(h.until!)) return h;
+      }
+    }
+    return PlanTerms(days: days, pricePkr: pricePkr, phones: phones);
+  }
 
   final String id;
   final String name;
@@ -46,6 +61,7 @@ class CloudPlan {
         'active': active,
         'order': order,
         'updatedAt': updatedAt,
+        if (history.isNotEmpty) 'history': [for (final h in history) h.toDoc()],
       };
 
   static CloudPlan fromDoc(String id, Map<String, Object?> d) => CloudPlan(
@@ -57,9 +73,14 @@ class CloudPlan {
         active: d['active'] as bool? ?? false,
         order: d['order'] as int? ?? 0,
         updatedAt: d['updatedAt'] as DateTime? ?? DateTime.utc(2000),
+        history: [
+          for (final h in d['history'] as List? ?? const [])
+            if (h is Map) PlanTerms.fromDoc(h.cast<String, Object?>()),
+        ],
       );
 
-  CloudPlan copyWith({PlanInput? input, bool? active, int? order, DateTime? updatedAt}) => CloudPlan(
+  CloudPlan copyWith({PlanInput? input, bool? active, int? order, DateTime? updatedAt, List<PlanTerms>? history}) =>
+      CloudPlan(
         id: id,
         name: input?.name.trim() ?? name,
         days: input?.days ?? days,
@@ -68,6 +89,27 @@ class CloudPlan {
         active: active ?? this.active,
         order: order ?? this.order,
         updatedAt: updatedAt ?? this.updatedAt,
+        history: history ?? this.history,
+      );
+}
+
+/// What a plan gave for its price at one time.
+class PlanTerms {
+  const PlanTerms({required this.days, required this.pricePkr, required this.phones, this.until});
+  final int days;
+  final int pricePkr;
+  final int phones;
+
+  /// When these terms stopped (null: still in force).
+  final DateTime? until;
+
+  Map<String, Object?> toDoc() => {'days': days, 'pricePkr': pricePkr, 'phones': phones, 'until': until};
+
+  static PlanTerms fromDoc(Map<String, Object?> d) => PlanTerms(
+        days: d['days'] as int? ?? 0,
+        pricePkr: d['pricePkr'] as int? ?? 0,
+        phones: d['phones'] as int? ?? 1,
+        until: d['until'] as DateTime? ?? DateTime.utc(2000),
       );
 }
 
@@ -169,7 +211,15 @@ class PlanRepository {
     final all = await list();
     final old = _find(all, id);
     _validate(input, all, selfId: id);
-    final p = old.copyWith(input: input, updatedAt: _now);
+    final changed = old.days != input.days || old.pricePkr != input.pricePkr || old.phones != input.phones;
+    final p = old.copyWith(
+      input: input,
+      updatedAt: _now,
+      // Kept so a payment sent before the edit gets the old terms.
+      history: changed
+          ? [...old.history, PlanTerms(days: old.days, pricePkr: old.pricePkr, phones: old.phones, until: _now)]
+          : null,
+    );
     await _store.set('plans/$id', p.toDoc());
     await _log('plan edited', id, _describe(input));
     return p;

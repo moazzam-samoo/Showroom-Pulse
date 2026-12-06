@@ -54,6 +54,17 @@ void main() {
     await expectLater(reader(403)('ws-1'), throwsA(isA<FirestoreException>()));
   });
 
+  test('refused because the online copy was deleted: told by the own request (closed), as a deleted subscription',
+      () async {
+    final read = CloudConnection.subscriptionReaderWith(({bool refresh = false}) async => 't',
+        client: MockClient((_) async => http.Response('{"error": {"code": 403}}', 403)),
+        ownRequest: () async => {'status': 'closed', 'workspace': 'ws-1', 'deletedOn': '2026-12-05'});
+    final d = (await read('ws-1'))!;
+    expect(d['deletedAt'], '2026-12-05');
+    // another workspace closed, or no request: still an error
+    await expectLater(read('ws-2'), throwsA(isA<FirestoreException>()));
+  });
+
   // Found in the manual test 2026-12-06: after the link click the Firestore
   // plugin on Windows read trial_requests/<uid> without the new login
   // (permission denied), so the wizard stayed on "Verify your email".

@@ -77,7 +77,7 @@ void main() {
       expect(store.docs.containsKey('workspaces/${s.id}/records/bike_0'), isTrue);
     });
 
-    test('payment while the delete is under way is refused with a plain message; after it, it opens again',
+    test('payment while the delete is under way is refused with a plain message; after it too (Go Online again)',
         () async {
       final s = await dueTrial();
       Object? refused;
@@ -92,9 +92,9 @@ void main() {
       expect(refused, isA<ArgumentError>());
       expect('$refused', contains('being deleted'));
 
-      final paid = await subs.markPaid(s.id, monthly);
-      expect((subs.stateOf(paid), paid.deletedAt), (SubscriptionState.active, null));
-      expect(auth.claims['u1']?['ws'], s.id, reason: 'the PC uploads everything again');
+      // Plan §4.6: paying after the delete makes a new workspace, from the PC.
+      await expectLater(subs.markPaid(s.id, monthly), throwsA(isA<ArgumentError>()));
+      expect(auth.claims['u1'], isEmpty);
     });
 
     test('a delete cut off half way is finished by the next cleanup', () async {
@@ -159,7 +159,7 @@ void main() {
     test('sync keeps working for 14 days with a renew notice, then stops', () async {
       final s = await subs.startTrial(showroom: 'Ali Motors', email: 'ali@x.pk', pcId: 'PC-1');
       final paid = await subs.markPaid(s.id, monthly); // until 4 Jan 2027
-      expect(store.docs['subscriptions/${s.id}']!['syncUntil'], DateTime.utc(2027, 1, 19));
+      expect(store.docs['subscriptions/${s.id}']!['syncUntil'], DateTime.utc(2027, 1, 18, 19), reason: '19 Jan 00:00 PKT');
 
       now = DateTime.utc(2027, 1, 5, 12);
       expect(subs.stateOf(paid), SubscriptionState.grace);

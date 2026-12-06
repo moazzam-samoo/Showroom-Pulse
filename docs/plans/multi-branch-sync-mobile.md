@@ -156,7 +156,7 @@ The security rules give clients no write to any of these. The service account us
 | Payment receipt sent | `paymentPending = true`: the workspace is **never deleted while a payment waits** for verification |
 | Paid (Mark paid) | `status = active`, `paidUntil` set. The PC publishes what changed meanwhile |
 | 20 (deleteAt) without payment | Automatic delete of the workspace: `records`, `commands`, the workspace doc, the phone logins. The owner's email login is kept (claims removed), so they can buy later |
-| Pays after the delete | A new workspace. The publisher uploads everything again from the PC ("a new workspace gets everything", already tested) |
+| Pays after the delete | A new workspace: Settings → Cloud shows "Go Online again", the wizard asks for a paid plan (no second free trial), the License Manager approves it. The publisher uploads everything again from the PC ("a new workspace gets everything", already tested). Mark paid on the deleted entry is refused |
 
 **How the automatic delete runs.** Without a server or a paid Firebase plan, in two places:
 - **Every night on GitHub** (`.github/workflows/cloud-cleanup.yml`, 02:00 Pakistan time): `dart run bin/license_admin.dart cleanup` with the service account from the repository secret `FIREBASE_ADMIN_JSON`. Runs even when the developer's PC is off. A failed run sends GitHub's failure email. GitHub runs scheduled workflows only from the default branch, so the file must be on `main`; it checks out `feature/multi-branch-sync` until that is merged.

@@ -111,10 +111,10 @@ class PaymentProofRepository {
       if (d == null || d.data['status'] != 'sent') throw ArgumentError('No payment is waiting for this showroom.');
       final p = PaymentProof.fromDoc(ws, d.data);
       try {
-        final s = await _subs.markPaid(ws, p.planId, amountPkr: p.amountPkr, attempts: 1, alsoWrite: [
+        final s = await _subs.markPaid(ws, p.planId, amountPkr: p.amountPkr, attempts: 1, paidAt: p.sentAt, alsoWrite: [
           DocWrite.set('payment_proofs/$ws', {...d.data, 'status': 'paid', 'decidedAt': _now}, ifVersion: d.version),
         ]);
-        await _log('payment accepted', ws, '${p.methodLabel} ${p.tid}, Rs ${p.amountPkr}, ${p.planName}');
+        await _logQuietly('payment accepted', ws, '${p.methodLabel} ${p.tid}, Rs ${p.amountPkr}, ${p.planName}');
         return s;
       } on ConcurrentChangeException {
         continue; // the proof or the showroom changed: read both again
@@ -129,20 +129,32 @@ class PaymentProofRepository {
     if (why.isEmpty) throw ArgumentError('Write why the payment is rejected (the owner sees it).');
     final p = await _waiting(ws);
     await _decide(ws, 'rejected', reason: why);
+    // (the decision above is refused if the payment was accepted meanwhile)
     if ((await _subs.list()).any((s) => s.id == ws && s.paymentPending)) {
       await _subs.setPaymentPending(ws, false);
     }
     await _log('payment rejected', ws, '${p.methodLabel} ${p.tid}: $why');
   }
 
+  /// Decides a proof that is still waiting; refused if it was decided
+  /// meanwhile (a late Reject never undoes an Accept).
   Future<void> _decide(String ws, String status, {String reason = ''}) async {
-    final d = (await _store.get('payment_proofs/$ws'))!;
-    await _store.set('payment_proofs/$ws', {
-      ...d,
-      'status': status,
-      if (reason.isNotEmpty) 'reason': reason,
-      'decidedAt': _now,
-    });
+    final d = await _store.read('payment_proofs/$ws');
+    if (d == null || d.data['status'] != 'sent') {
+      throw ArgumentError('This payment was already ${d?.data['status'] ?? 'removed'}. Refresh.');
+    }
+    final ok = await _store.commit([
+      DocWrite.set(
+          'payment_proofs/$ws',
+          {
+            ...d.data,
+            'status': status,
+            if (reason.isNotEmpty) 'reason': reason,
+            'decidedAt': _now,
+          },
+          ifVersion: d.version),
+    ]);
+    if (!ok) throw ArgumentError('This payment was decided meanwhile. Refresh.');
   }
 
   /// Run before the nightly delete: a waiting proof marks its payment
@@ -159,6 +171,23 @@ class PaymentProofRepository {
         await _store.set('payment_proofs/${d.id}', {...d.data}..remove('image'));
       }
     }
+    // The receipt sent with a paid-first request (Go Online) is kept as long.
+    for (final d in await _store.list('trial_requests')) {
+      final decided = d.data['decidedAt'];
+      if (d.data['status'] != 'pending' &&
+          decided is DateTime &&
+          d.data.containsKey('image') &&
+          !_now.isBefore(decided.add(keepPicture))) {
+        await _store.set('trial_requests/${d.id}', {...d.data}..remove('image'));
+      }
+    }
+  }
+
+  /// After the payment is saved: a failed log line is not an error to show.
+  Future<void> _logQuietly(String action, String target, String detail) async {
+    try {
+      await _log(action, target, detail);
+    } catch (_) {}
   }
 
   Future<void> _log(String action, String target, String detail) =>

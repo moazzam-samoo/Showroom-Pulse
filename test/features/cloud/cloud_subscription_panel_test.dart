@@ -15,7 +15,7 @@ import '../../helpers/pump.dart';
 /// Screen 5, Cloud & Subscription (plan §4.6, W4), and the banner.
 void main() {
   late CloudStatusService status;
-  late int exports, turnOffs, turnedOff, pays, pairs;
+  late int exports, turnOffs, turnedOff, pays, pairs, againOnline;
   late List<PairedPhone> phones;
   late List<String> revoked;
 
@@ -32,7 +32,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     status = Get.put(CloudStatusService(read: (_) async => null, every: null, clock: () => DateTime(2026, 12, 6)));
-    exports = turnOffs = turnedOff = pays = pairs = 0;
+    exports = turnOffs = turnedOff = pays = pairs = againOnline = 0;
     phones = [];
     revoked = [];
     limit = 1;
@@ -41,10 +41,11 @@ void main() {
 
   CloudSubscriptionController controller({bool payable = false}) => Get.put(CloudSubscriptionController(
         status: status,
-        exportData: () async {
+        backUp: () async {
           exports++;
-          return r'C:\Users\me\Documents\Showroom Pulse PDFs\Cloud copy.json';
+          return r'C:\Users\me\Documents\ShowroomPulse\Backups\Backup_2026-12-06.showroompulse';
         },
+        onGoOnlineAgain: () => againOnline++,
         turnOff: () async => turnOffs++,
         onTurnedOff: () => turnedOff++,
         onPay: payable ? () => pays++ : null,
@@ -74,15 +75,34 @@ void main() {
     expect(pays, 1);
   });
 
-  testWidgets('Export data writes the file and says where', (tester) async {
+  testWidgets('Back up this PC saves a backup that Settings → Database can restore, and says where', (tester) async {
     status.subscription.value = sub();
     final c = controller();
     await pumpWidgetInApp(tester, const CloudSubscriptionPanel());
-    await tester.tap(find.byKey(const Key('cloud.export')));
+    expect(find.text('Back up this PC'), findsOneWidget);
+    expect(find.text('Export data'), findsNothing);
+    await tester.tap(find.byKey(const Key('cloud.backup')));
     await tester.pump();
     expect(exports, 1);
-    expect(c.message.value, contains('Cloud copy.json'));
-    expect(find.textContaining('Cloud copy.json'), findsOneWidget);
+    expect(c.message.value, contains('Backup_2026-12-06.showroompulse'));
+    expect(find.textContaining('Settings → Database'), findsOneWidget);
+  });
+
+  testWidgets('the online copy was deleted: Go Online again', (tester) async {
+    status.subscription.value = CloudSubscription.fromDoc(
+        {'trialEndsAt': '2026-11-16', 'deleteAt': '2026-11-21', 'deletedAt': '2026-11-21'});
+    controller();
+    await pumpWidgetInApp(tester, const CloudSubscriptionPanel());
+    expect(find.textContaining('deleted'), findsWidgets);
+    await tester.tap(find.byKey(const Key('cloud.goOnlineAgain')));
+    expect(againOnline, 1);
+  });
+
+  testWidgets('a running plan: no Go Online again', (tester) async {
+    status.subscription.value = sub();
+    controller();
+    await pumpWidgetInApp(tester, const CloudSubscriptionPanel());
+    expect(find.byKey(const Key('cloud.goOnlineAgain')), findsNothing);
   });
 
   testWidgets('Turn off Cloud explains what happens and needs a confirm', (tester) async {
@@ -93,6 +113,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.textContaining('keeps all its data'), findsOneWidget);
     expect(find.textContaining('keeps working offline'), findsOneWidget);
+    expect(find.textContaining('Your plan is not cancelled'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(turnOffs, 0);

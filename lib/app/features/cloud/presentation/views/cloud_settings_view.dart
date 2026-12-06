@@ -1,18 +1,15 @@
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:intl/intl.dart';
 import 'package:tahir_showroom/app/core/constants/app_spacing.dart';
 import 'package:tahir_showroom/app/core/license/signed_license.dart';
-import 'package:tahir_showroom/app/core/services/pdf_output.dart';
 import 'package:tahir_showroom/app/features/settings/presentation/controllers/settings_controller.dart';
 
+import '../bindings/go_online_binding.dart';
 import '../bindings/pair_phone_binding.dart';
 import '../../data/cloud_connection.dart';
 import '../../data/firebase_cloud.dart';
 import '../../domain/cloud_account.dart';
-import '../../domain/cloud_export.dart';
 import '../../domain/cloud_status_service.dart';
 import '../../domain/cloud_sync_service.dart';
 import '../controllers/cloud_subscription_controller.dart';
@@ -53,14 +50,15 @@ class CloudSettingsView extends StatelessWidget {
     if (Get.isRegistered<CloudSubscriptionController>()) return;
     Get.put(CloudSubscriptionController(
       status: status,
-      exportData: () async {
-        final ws = await CloudSyncService.connectedWorkspace();
-        if (ws == null) throw StateError('Not online');
-        final dir = await PdfOutput.outputDir();
-        final name = 'Showroom Pulse online copy ${DateFormat('yyyy-MM-dd').format(DateTime.now())}';
-        final file = File(PdfOutput.uniquePath(dir, name, ext: '.json'));
-        await CloudExport(CloudConnection.store(), workspace: ws).writeTo(file);
-        return file.path;
+      backUp: () async => await GoOnlineBinding.backupBeforeUpload(prefix: 'Backup') ?? (throw StateError('not saved')),
+      onGoOnlineAgain: () async {
+        // The online copy was deleted: forget it here (the login stays),
+        // then Go Online makes a new online showroom with a paid plan.
+        await CloudAccount.forgetWorkspace();
+        await status.forget();
+        if (Get.isRegistered<CloudSyncService>()) await Get.find<CloudSyncService>().syncNow();
+        await upgrade.load();
+        CloudPane.goOnline();
       },
       turnOff: () async {
         await _account().signOut();

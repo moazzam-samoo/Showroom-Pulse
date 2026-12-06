@@ -80,6 +80,16 @@ class CloudSubscriptionPanel extends StatelessWidget {
                 icon: Icons.payments_outlined,
                 onPressed: s.canPay ? c.onPay : null,
               ),
+              if (s.kind == CloudPlanKind.deleted && c.onGoOnlineAgain != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: AppButton(
+                    key: const Key('cloud.goOnlineAgain'),
+                    text: 'Go Online again',
+                    icon: Icons.cloud_upload_outlined,
+                    onPressed: c.onGoOnlineAgain,
+                  ),
+                ),
               if (c.onPay == null)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.xs),
@@ -133,9 +143,9 @@ class CloudSubscriptionPanel extends StatelessWidget {
             section('Your data', [
               Wrap(spacing: AppSpacing.md, runSpacing: AppSpacing.sm, children: [
                 AppButton(
-                  key: const Key('cloud.export'),
-                  text: 'Export data',
-                  icon: Icons.download_outlined,
+                  key: const Key('cloud.backup'),
+                  text: 'Back up this PC',
+                  icon: Icons.save_alt_outlined,
                   variant: AppButtonVariant.secondary,
                   isLoading: c.busy.value,
                   onPressed: c.busy.value ? null : c.export,
@@ -192,7 +202,8 @@ class CloudSubscriptionPanel extends StatelessWidget {
         content: const Text(
           'This PC keeps all its data and keeps working offline.\n\n'
           'Changes on this PC are no longer sent online, and phones stop getting new data. '
-          'The online copy stays until your trial or plan ends.\n\n'
+          'Your plan is not cancelled: it stays paid until its date, and the online copy stays '
+          'until your trial or plan ends.\n\n'
           'You can turn Cloud on again with Go Online.',
         ),
         actions: [

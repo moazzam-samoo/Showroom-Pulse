@@ -285,6 +285,32 @@ void main() {
     expect(prefs.getString(CloudAccount.lastStepKey), isNull, reason: 'the Cloud card no longer says in progress');
   });
 
+  test('the online copy was deleted (request closed): plans again, no free trial, and the old workspace is forgotten',
+      () async {
+    await account.signUp(owner, 'secret123');
+    auth.verify();
+    await account.requestTrial();
+    requests.docs['u1']!
+      ..['status'] = 'approved'
+      ..['workspace'] = 'ws-abc123def4';
+    auth.claims = {'ws': 'ws-abc123def4', 'branch': 'branch-main', 'role': 'authority', 'device': 'PC-1'};
+    await account.status();
+    await account.markUploadApproved();
+
+    requests.docs['u1']!
+      ..['status'] = 'closed'
+      ..['deletedOn'] = '2026-12-05';
+    auth.claims = {};
+    final s = await account.status();
+    expect((s.step, s.copyDeletedOn), (GoOnlineStep.requestTrial, '2026-12-05'));
+    expect(await CloudAccount.savedWorkspace(), isNull);
+    expect(await CloudSyncService.connectedWorkspace(), isNull);
+
+    await account.requestTrial(
+        payment: const PaymentProof(planId: 'y', planName: 'Yearly', amountPkr: 1, method: PayMethod.bank, tid: 'T'));
+    expect(requests.docs['u1']!['status'], 'pending');
+  });
+
   test('sign out forgets the workspace on this PC (the PC data stays)', () async {
     await account.signUp(owner, 'secret123');
     auth.verify();
