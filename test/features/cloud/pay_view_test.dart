@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_offer.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_subscription.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/controllers/pay_controller.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/views/pay_view.dart';
 
@@ -22,8 +23,7 @@ void main() {
   });
   tearDown(Get.reset);
 
-  Future<void> show(WidgetTester tester,
-      {bool dark = false, Size size = const Size(1400, 900), String? planId}) async {
+  Future<void> show(WidgetTester tester, {bool dark = false, Size size = const Size(1400, 900), String? planId}) async {
     c = Get.put(PayController(
       initialPlanId: planId,
       loadOffer: () async => offer,
@@ -39,8 +39,8 @@ void main() {
 
   testWidgets('the plans with their prices; the chosen way shows where to pay', (tester) async {
     await show(tester);
-    expect(find.text('Monthly'), findsOneWidget);
-    expect(find.text('Yearly'), findsOneWidget);
+    expect(find.byKey(const Key('pay.plan.m')), findsOneWidget);
+    expect(find.byKey(const Key('pay.plan.y')), findsOneWidget);
     expect(find.textContaining('3,000'), findsWidgets);
     expect(find.text('JazzCash number: 0300-1234567'), findsOneWidget);
     await tester.tap(find.byKey(const Key('pay.method.bank')));
@@ -62,6 +62,57 @@ void main() {
   testWidgets('opened from Go Online: the plan chosen there is already chosen here', (tester) async {
     await show(tester, planId: 'y');
     expect(c.plan.value?.id, 'y');
+  });
+
+  testWidgets('mid-plan: the own category says Renew, a higher one what is due today and the credit', (tester) async {
+    offer = CloudOffer.from({
+      'pro': {
+        'name': 'Pro',
+        'order': 2,
+        'prices': {'monthly': 3000},
+        'active': true
+      },
+      'max': {
+        'name': 'Max',
+        'order': 3,
+        'prices': {'monthly': 5000},
+        'active': true
+      },
+      'basic': {
+        'name': 'Basic',
+        'order': 1,
+        'prices': {'monthly': 1500},
+        'active': true
+      },
+    }, {
+      'jazzCash': '0300-1234567'
+    });
+    c = Get.put(PayController(
+      loadOffer: () async => offer,
+      store: proofs,
+      workspace: () async => 'ws-1',
+      isLifetime: () => false,
+      pickImage: () async => null,
+      subscription: () => CloudSubscription.fromDoc({
+        'trialEndsAt': '2026-11-20',
+        'deleteAt': '2026-11-25',
+        'paidFrom': '2026-12-05',
+        'paidUntil': '2027-01-04',
+        'planId': 'pro',
+        'planName': 'Pro',
+        'period': 'monthly',
+        'pricePaidPkr': 3000,
+      }),
+      clock: () => DateTime(2026, 12, 20),
+    ));
+    await c.load();
+    await pumpWidgetInApp(tester, const PayPanel());
+    expect(find.byKey(const Key('pay.plan.basic')), findsNothing, reason: 'a lower plan waits for the renewal');
+    expect(find.descendant(of: find.byKey(const Key('pay.plan.pro')), matching: find.text('Renew')), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byKey(const Key('pay.plan.max')), matching: find.text('Rs. 3,500 today, Rs. 1,500 credit')),
+        findsOneWidget);
   });
 
   testWidgets('a Lifetime PC sees the full and the discounted price', (tester) async {

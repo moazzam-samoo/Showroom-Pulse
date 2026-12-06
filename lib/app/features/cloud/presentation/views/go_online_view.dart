@@ -14,7 +14,7 @@ import '../../domain/cloud_totals.dart';
 import '../../domain/cloud_upload.dart';
 import '../controllers/go_online_controller.dart';
 import '../widgets/cloud_pane.dart';
-import '../widgets/cloud_plan_card.dart';
+import '../widgets/cloud_plan_picker.dart';
 import 'pay_view.dart';
 
 /// Go Online as an onboarding: the step bar on top, the current step below
@@ -441,36 +441,36 @@ class _PlanStep extends StatelessWidget {
           ] else
             _para(plan == null
                 ? '${c.trialDays.value} days free, no payment now. We check every request by hand.'
-                : 'After approval you upload your data and pay for ${plan.name}. We check every request by hand.'),
-          Wrap(spacing: AppSpacing.md, runSpacing: AppSpacing.md, children: [
-            if (c.trialAllowed)
-              CloudPlanCard(
-                key: const Key('goOnline.plan.trial'),
-                selected: c.choice.value == GoOnlineController.trialChoice,
-                title: 'Free trial',
-                subtitle: '${c.trialDays.value} days free',
-                price: 'Rs. 0',
-                lines: const ['Online copy of your showroom', '1 owner phone', 'No payment now'],
-                badge: 'Start here',
-                onTap: () => c.choose(GoOnlineController.trialChoice),
-              ),
-            if (offer != null)
-              for (final p in offer.plans)
-                CloudPlanCard(
-                  key: Key('goOnline.plan.${p.id}'),
-                  selected: c.choice.value == p.id,
-                  title: p.name,
-                  subtitle: CloudOffer.lengthLabel(p.days),
-                  price: PriceFormatter.formatPKR(c.priceOf(p).toDouble()),
-                  oldPrice: c.priceOf(p) != p.pricePkr ? PriceFormatter.formatPKR(p.pricePkr.toDouble()) : null,
-                  lines: [
-                    'Pay after approval',
-                    '${p.phones} owner phone${p.phones == 1 ? '' : 's'}',
-                    if (c.priceOf(p) != p.pricePkr) 'Lifetime discount ${offer.lifetimeDiscountPercent}%',
-                  ],
-                  onTap: () => c.choose(p.id),
-                ),
-          ]),
+                : 'Pay for ${plan.name} (${c.shownPeriod.label}) first; then we check the payment and approve. '
+                    'We check every request by hand.'),
+          if (offer == null)
+            CloudPlanPicker(
+              offer: const CloudOffer(plans: []),
+              period: c.period.value,
+              onPeriod: c.choosePeriod,
+              selected: c.choice.value,
+              onSelect: c.choose,
+              lifetime: c.lifetime,
+              keyPrefix: 'goOnline',
+              trialDays: c.trialAllowed ? c.trialDays.value : null,
+            )
+          else ...[
+            CloudPlanPicker(
+              offer: offer,
+              period: c.period.value,
+              onPeriod: c.choosePeriod,
+              selected: c.choice.value,
+              onSelect: c.choose,
+              lifetime: c.lifetime,
+              keyPrefix: 'goOnline',
+              trialDays: c.trialAllowed ? c.trialDays.value : null,
+            ),
+            if (c.lifetime && offer.plans.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text('Lifetime license: ${offer.lifetimeDiscountPercent}% off every plan.',
+                  style: AppTypography.caption(color: Colors.green.shade700)),
+            ],
+          ],
           const SizedBox(height: AppSpacing.lg),
           AppButton(
             key: const Key('goOnline.requestTrial'),

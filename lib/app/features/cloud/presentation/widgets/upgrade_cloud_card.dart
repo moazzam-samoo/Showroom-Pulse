@@ -3,12 +3,12 @@ import 'package:get/get.dart';
 import 'package:tahir_showroom/app/core/constants/app_radius.dart';
 import 'package:tahir_showroom/app/core/constants/app_spacing.dart';
 import 'package:tahir_showroom/app/core/constants/app_typography.dart';
-import 'package:tahir_showroom/app/core/utils/price_formatter.dart';
+import 'package:intl/intl.dart';
 import 'package:tahir_showroom/app/core/widgets/app_button.dart';
 
 import '../../domain/cloud_offer.dart';
 import '../controllers/upgrade_cloud_controller.dart';
-import 'cloud_plan_card.dart';
+import 'cloud_plan_picker.dart';
 import 'sync_indicator.dart';
 
 /// Screen 1 (plan §4.6, W1): what Cloud gives, the plans and prices from
@@ -64,6 +64,8 @@ class UpgradeCloudCard extends StatelessWidget {
               const LinearProgressIndicator()
             else if (c.offline.value)
               _Offline(onRetry: c.load)
+            else if (c.remembered.value != null)
+              _Remembered(c.remembered.value!)
             else if (offer != null) ...[
               _PlanPicker(c, offer),
               if (offer.plans.isEmpty) ...[
@@ -79,7 +81,11 @@ class UpgradeCloudCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.lg),
             AppButton(
               key: const Key('cloud.goOnline'),
-              text: c.chosenPlan == null ? 'Start free trial' : 'Continue with ${c.chosenPlan!.name}',
+              text: c.remembered.value != null
+                  ? 'Turn Cloud on again'
+                  : c.chosenPlan == null
+                      ? 'Start free trial'
+                      : 'Continue with ${c.chosenPlan!.name} · ${c.shownPeriod.label}',
               icon: Icons.cloud_upload_outlined,
               onPressed: c.onGoOnline,
             ),
@@ -146,6 +152,7 @@ class _Connected extends StatelessWidget {
     );
   }
 }
+
 /// Go Online was started on this PC and not finished: where it stopped
 /// and Continue (the plans were already chosen in the wizard).
 class _InProgress extends StatelessWidget {
@@ -194,8 +201,30 @@ class _InProgress extends StatelessWidget {
     );
   }
 }
-/// The free trial and the plans as selectable cards; the choice is kept
-/// for Go Online.
+
+/// Cloud was turned off on this PC with a paid plan still running: the
+/// plan is remembered, and signing in again turns Cloud back on.
+class _Remembered extends StatelessWidget {
+  const _Remembered(this.r);
+  final ({String plan, DateTime paidUntil}) r;
+
+  @override
+  Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(Icons.workspace_premium_outlined, color: Theme.of(context).colorScheme.primary),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Text(
+            'You have ${r.plan}, paid until ${DateFormat('d MMM yyyy').format(r.paidUntil)}. '
+            'Sign in to turn Cloud on again: your plan carries on.',
+            key: const Key('cloud.remembered'),
+            style: AppTypography.body(),
+          ),
+        ),
+      ]);
+}
+
+/// The free trial and the categories for the chosen period, as selectable
+/// cards; the choice is kept for Go Online.
 class _PlanPicker extends StatelessWidget {
   const _PlanPicker(this.c, this.offer);
   final UpgradeCloudController c;
@@ -205,40 +234,19 @@ class _PlanPicker extends StatelessWidget {
   Widget build(BuildContext context) => Obx(() => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-              Text('Choose your plan: try it free for ${offer.trialDays} days, or start a paid plan.',
-                  style: AppTypography.bodyBold()),
-              const SizedBox(height: AppSpacing.md),
-              Wrap(
-                spacing: AppSpacing.md,
-                runSpacing: AppSpacing.md,
-                children: [
-                  CloudPlanCard(
-                    key: const Key('cloud.plan.trial'),
-                    selected: c.choice.value == UpgradeCloudController.trialChoice,
-                    title: 'Free trial',
-                    subtitle: '${offer.trialDays} days free',
-                    price: 'Rs. 0',
-                    lines: const ['Online copy of your showroom', '1 owner phone', 'No payment now'],
-                    badge: 'Start here',
-                    onTap: () => c.choose(UpgradeCloudController.trialChoice),
-                  ),
-                  for (final p in offer.plans)
-                    CloudPlanCard(
-                      key: Key('cloud.plan.${p.id}'),
-                      selected: c.choice.value == p.id,
-                      title: p.name,
-                      subtitle: CloudOffer.lengthLabel(p.days),
-                      price: PriceFormatter.formatPKR(c.priceOf(p).toDouble()),
-                      oldPrice:
-                          c.priceOf(p) != p.pricePkr ? PriceFormatter.formatPKR(p.pricePkr.toDouble()) : null,
-                      lines: [
-                        'Pay after approval',
-                        '${p.phones} owner phone${p.phones == 1 ? '' : 's'}',
-                      ],
-                      onTap: () => c.choose(p.id),
-                    ),
-                ],
-              ),
+          Text('Choose your plan: try it free for ${offer.trialDays} days, or start a paid plan.',
+              style: AppTypography.bodyBold()),
+          const SizedBox(height: AppSpacing.md),
+          CloudPlanPicker(
+            offer: offer,
+            period: c.period.value,
+            onPeriod: c.choosePeriod,
+            selected: c.choice.value,
+            onSelect: c.choose,
+            lifetime: c.lifetime,
+            keyPrefix: 'cloud',
+            trialDays: offer.trialDays,
+          ),
         ],
       ));
 }

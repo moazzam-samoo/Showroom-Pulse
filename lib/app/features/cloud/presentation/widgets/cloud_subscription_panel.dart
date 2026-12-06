@@ -4,8 +4,10 @@ import 'package:intl/intl.dart';
 import 'package:tahir_showroom/app/core/constants/app_radius.dart';
 import 'package:tahir_showroom/app/core/constants/app_spacing.dart';
 import 'package:tahir_showroom/app/core/constants/app_typography.dart';
+import 'package:tahir_showroom/app/core/utils/price_formatter.dart';
 import 'package:tahir_showroom/app/core/widgets/app_button.dart';
 
+import '../../domain/cloud_offer.dart';
 import '../../domain/cloud_subscription.dart';
 import '../../domain/phone_pairing.dart';
 import '../controllers/cloud_subscription_controller.dart';
@@ -68,15 +70,21 @@ class CloudSubscriptionPanel extends StatelessWidget {
             if (s == null)
               Text('The plan could not be read yet. Press Check again.', style: AppTypography.body())
             else ...[
-              Text(s.title, style: AppTypography.h3()),
-              Text(s.untilText, style: AppTypography.body()),
+              if (sub != null && sub.paidUntil != null && sub.planName.isNotEmpty)
+                _YourPlan(sub: sub, status: s)
+              else ...[
+                Text(s.title, style: AppTypography.h3()),
+                Text(s.untilText, style: AppTypography.body()),
+              ],
               if (sub?.lifetime ?? false)
                 Text('Lifetime license: you get the Lifetime discount on every plan.',
                     style: AppTypography.caption(color: Colors.green.shade700)),
               const SizedBox(height: AppSpacing.md),
               AppButton(
                 key: const Key('cloud.pay'),
-                text: s.kind == CloudPlanKind.active || s.kind == CloudPlanKind.grace || s.kind == CloudPlanKind.expired ? 'Renew' : 'Pay / Renew',
+                text: s.kind == CloudPlanKind.active || s.kind == CloudPlanKind.grace || s.kind == CloudPlanKind.expired
+                    ? 'Renew'
+                    : 'Pay / Renew',
                 icon: Icons.payments_outlined,
                 onPressed: s.canPay ? c.onPay : null,
               ),
@@ -93,9 +101,30 @@ class CloudSubscriptionPanel extends StatelessWidget {
               if (c.onPay == null)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.xs),
-                  child: Text('Paying from the app comes in the next update.',
-                      style: AppTypography.caption(color: muted)),
+                  child:
+                      Text('Paying from the app comes in the next update.', style: AppTypography.caption(color: muted)),
                 ),
+              if (c.onTopPlan)
+                section('Upgrade', [
+                  Text("You're on the top plan: everything Cloud offers is included.",
+                      key: const Key('cloud.topPlan'), style: AppTypography.body()),
+                ])
+              else if (c.upgrades.isNotEmpty && s.kind != CloudPlanKind.deleted)
+                section('Upgrade', [
+                  Text('The unused part of your plan is taken off the price. The new plan starts today.',
+                      style: AppTypography.caption(color: muted)),
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(key: const Key('cloud.upgrades'), spacing: AppSpacing.md, runSpacing: AppSpacing.md, children: [
+                    for (final u in c.upgrades)
+                      _UpgradeTile(
+                        key: Key('cloud.upgrade.${u.plan.id}'),
+                        plan: u.plan,
+                        period: u.period,
+                        quote: u.quote,
+                        onTap: c.onUpgrade == null ? null : () => c.onUpgrade!(u.plan.id, u.period),
+                      ),
+                  ]),
+                ]),
             ],
             section('Sync', const [SyncIndicator(expanded: true)]),
             section('Phones', trailing: c.limit.value == null ? null : _PhoneCount(c.phones.length, c.limit.value!), [
@@ -219,6 +248,106 @@ class CloudSubscriptionPanel extends StatelessWidget {
     if (ok == true) await c.confirmTurnOff();
   }
 }
+
+/// Your plan: the category badge, "Pro · Yearly", until when it is paid
+/// and what it includes.
+class _YourPlan extends StatelessWidget {
+  const _YourPlan({required this.sub, required this.status});
+  final CloudSubscription sub;
+  final CloudPlanStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final muted = scheme.onSurface.withValues(alpha: 0.7);
+    String n(int v, String one, String many) => '$v ${v == 1 ? one : many}';
+    final features = [
+      if (sub.phones != null) n(sub.phones!, 'owner phone', 'owner phones'),
+      if (sub.branches != null) '${n(sub.branches!, 'branch', 'branches')} · coming soon',
+      if (sub.staff != null) '${n(sub.staff!, 'staff login', 'staff logins')} · coming soon',
+      if (sub.period != null) sub.prioritySupport ? 'Priority support' : 'Normal support',
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Container(
+          key: const Key('cloud.planBadge'),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: scheme.primary.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.workspace_premium_outlined, size: 16, color: scheme.primary),
+            const SizedBox(width: 4),
+            Text(sub.planName.toUpperCase(), style: AppTypography.caption(color: scheme.primary)),
+          ]),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(child: Text(sub.planLabel, style: AppTypography.h3())),
+      ]),
+      const SizedBox(height: AppSpacing.xs),
+      Text(
+        status.kind == CloudPlanKind.active
+            ? '${status.untilText} · ${status.daysLeft} day${status.daysLeft == 1 ? '' : 's'} left'
+            : status.untilText,
+        style: AppTypography.body(),
+      ),
+      if (features.isNotEmpty) ...[
+        const SizedBox(height: AppSpacing.sm),
+        for (final f in features)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Row(children: [
+              Icon(Icons.check, size: 16, color: scheme.primary),
+              const SizedBox(width: 6),
+              Text(f, style: AppTypography.body(color: muted)),
+            ]),
+          ),
+      ],
+    ]);
+  }
+}
+
+/// A higher category on Your plan: its price for the period, what is due
+/// today and the credit.
+class _UpgradeTile extends StatelessWidget {
+  const _UpgradeTile({super.key, required this.plan, required this.period, required this.quote, this.onTap});
+  final OfferPlan plan;
+  final BillingPeriod period;
+  final PaymentQuote quote;
+  final VoidCallback? onTap;
+
+  static String _rs(int v) => PriceFormatter.formatPKR(v.toDouble());
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: Container(
+        width: 200,
+        padding: const EdgeInsets.all(AppSpacing.base),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${plan.name} · ${period.label}', style: AppTypography.bodyBold()),
+          Text(_rs(quote.pricePkr), style: AppTypography.caption()),
+          const SizedBox(height: AppSpacing.xs),
+          Text('${_rs(quote.duePkr)} today, ${_rs(quote.creditPkr)} credit',
+              style: AppTypography.body(color: scheme.primary)),
+          const SizedBox(height: AppSpacing.xs),
+          for (final f in plan.features) Text(f, style: AppTypography.caption()),
+          const SizedBox(height: AppSpacing.xs),
+          Text('Upgrade', style: AppTypography.bodyBold(color: scheme.primary)),
+        ]),
+      ),
+    );
+  }
+}
+
 /// "1 / 2": phones in use of the plan's phones; red when full.
 class _PhoneCount extends StatelessWidget {
   const _PhoneCount(this.used, this.limit);

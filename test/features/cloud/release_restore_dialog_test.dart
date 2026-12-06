@@ -25,7 +25,8 @@ void main() {
     runs = [PublishRun(status: PublishStatus.heldAfterRestore, holdReason: reason)];
     released = 0;
     sync = Get.put(CloudSyncService(
-      publish: (_) async => runs.isNotEmpty ? runs.removeAt(0) : const PublishRun(published: 2, status: PublishStatus.synced),
+      publish: (_) async =>
+          runs.isNotEmpty ? runs.removeAt(0) : const PublishRun(published: 2, status: PublishStatus.synced),
       every: null,
       releaseHold: () async => released++,
     ));

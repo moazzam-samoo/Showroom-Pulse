@@ -95,6 +95,7 @@ class _LosesBikeE2 extends MemorySyncStore {
           .where((r) => !(r.type == 'bike' && r.data['engineNumber'] == 'E2'))
           .toList();
 }
+
 class CloudExportCount {
   static Future<int> records(SyncStore store, String ws) async =>
       (await store.changesAfter(ws, 0, limit: 10000)).length;

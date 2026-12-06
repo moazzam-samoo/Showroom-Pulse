@@ -5,6 +5,8 @@ import 'package:get/get.dart';
 import 'package:tahir_showroom/app/core/constants/app_spacing.dart';
 import 'package:tahir_showroom/app/core/widgets/app_button.dart';
 
+import '../../domain/cloud_offer.dart' show BillingPeriod;
+
 /// What Settings → Cloud shows in its area: the Cloud card, or one of the
 /// Cloud flows (Go Online, Pay / Renew, Pair a phone) in the same place,
 /// like an onboarding, never as a separate page.
@@ -22,7 +24,7 @@ class CloudPane extends GetxController {
   });
 
   /// Gets the flow's controller ready (a pay page gets the chosen plan).
-  final void Function(CloudPage page, String? planId) enter;
+  final void Function(CloudPage page, String? planId, BillingPeriod? period) enter;
 
   /// Closes the flow's controller once its page has faded out.
   final void Function(CloudPage page) leave;
@@ -44,13 +46,14 @@ class CloudPane extends GetxController {
   final page = CloudPage.home.obs;
 
   static void goOnline() => Get.find<CloudPane>().show(CloudPage.goOnline);
-  static void pay([String? planId]) => Get.find<CloudPane>().show(CloudPage.pay, planId: planId);
+  static void pay([String? planId, BillingPeriod? period]) =>
+      Get.find<CloudPane>().show(CloudPage.pay, planId: planId, period: period);
   static void pair() => Get.find<CloudPane>().show(CloudPage.pair);
   static void home() => Get.find<CloudPane>().show(CloudPage.home);
 
-  void show(CloudPage next, {String? planId}) {
+  void show(CloudPage next, {String? planId, BillingPeriod? period}) {
     final old = page.value;
-    if (next != CloudPage.home) enter(next, planId);
+    if (next != CloudPage.home) enter(next, planId, period);
     page.value = next;
     if (old != next && old != CloudPage.home) {
       // The old page is still fading out: close its controller afterwards,
@@ -110,6 +113,7 @@ class CloudPaneHost extends StatelessWidget {
     });
   }
 }
+
 /// Builds a flow once its controller is there.
 class _Flow extends StatelessWidget {
   const _Flow(this.pane, this.page);

@@ -112,10 +112,12 @@ void main() {
     await connect();
     final gate = Completer<PublishRun>();
     var calls = 0;
-    s = CloudSyncService(publish: (_) {
-      calls++;
-      return gate.future;
-    }, every: null);
+    s = CloudSyncService(
+        publish: (_) {
+          calls++;
+          return gate.future;
+        },
+        every: null);
     final a = s.syncNow();
     final b = s.syncNow();
     await pumpEventQueue();

@@ -38,7 +38,8 @@ void main() {
     });
 
     test('a paired phone; revoked ones are not active', () {
-      final p = PairedPhone.fromDoc('p1', {'name': 'Pixel 7', 'status': 'active', 'pairedAt': DateTime.utc(2026, 12, 6)});
+      final p =
+          PairedPhone.fromDoc('p1', {'name': 'Pixel 7', 'status': 'active', 'pairedAt': DateTime.utc(2026, 12, 6)});
       expect((p.uid, p.name, p.active, p.pairedAt), ('p1', 'Pixel 7', true, DateTime.utc(2026, 12, 6)));
       expect(PairedPhone.fromDoc('p2', {'name': 'Old', 'status': 'revoked'}).active, isFalse);
     });
@@ -48,8 +49,8 @@ void main() {
     late List<http.Request> seen;
     late List<http.Response> replies;
 
-    PairingStore store() => CloudConnection.pairingsWith(({bool refresh = false}) async => 'owner-token',
-            client: MockClient((r) async {
+    PairingStore store() =>
+        CloudConnection.pairingsWith(({bool refresh = false}) async => 'owner-token', client: MockClient((r) async {
           seen.add(r);
           return replies.isEmpty ? http.Response('{}', 200) : replies.removeAt(0);
         }));
@@ -142,8 +143,8 @@ void main() {
 
     test('refused calls are errors', () async {
       replies.addAll([http.Response('{}', 403), http.Response('{}', 403)]); // a fresh token too
-      await expectLater(store().allow('1', workspace: 'w', phoneUid: 'p', phoneName: 'n'),
-          throwsA(isA<FirestoreException>()));
+      await expectLater(
+          store().allow('1', workspace: 'w', phoneUid: 'p', phoneName: 'n'), throwsA(isA<FirestoreException>()));
     });
   });
 }

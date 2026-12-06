@@ -14,9 +14,11 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    s = CloudSyncService(publish: (_) async {
-      return const PublishRun(status: PublishStatus.synced);
-    }, every: null);
+    s = CloudSyncService(
+        publish: (_) async {
+          return const PublishRun(status: PublishStatus.synced);
+        },
+        every: null);
   });
   tearDown(Get.reset);
 

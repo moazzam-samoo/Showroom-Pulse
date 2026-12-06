@@ -153,7 +153,8 @@ class CloudSyncService extends GetxService {
     return true;
   }
 
-  static const _offlineWords = 'No internet. Your data on this PC is safe; changes go online when the internet is back.';
+  static const _offlineWords =
+      'No internet. Your data on this PC is safe; changes go online when the internet is back.';
 
   Future<void> _run() async {
     final ws = await connectedWorkspace();
@@ -174,7 +175,8 @@ class CloudSyncService extends GetxService {
         case PublishStatus.offline:
           _set(SyncIndicatorState.offline, _offlineWords);
         case PublishStatus.retryLater:
-          _set(SyncIndicatorState.offline, 'The online copy was busy. Your data on this PC is safe; it tries again soon.');
+          _set(SyncIndicatorState.offline,
+              'The online copy was busy. Your data on this PC is safe; it tries again soon.');
         case PublishStatus.heldAfterRestore:
           _set(SyncIndicatorState.needsAttention,
               'This PC has restored data (a backup, a checkpoint or a reset). It is not sent online until you allow it.');

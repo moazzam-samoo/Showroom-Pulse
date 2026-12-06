@@ -25,7 +25,7 @@ void main() {
     subs = SubscriptionRepository(store, plans, clock: () => now, auth: auth);
     proofs = PaymentProofRepository(store, subs, clock: () => now);
     requests = TrialRequestRepository(store, subs, auth, clock: () => now);
-    monthly = (await plans.add(const PlanInput(name: 'Monthly', days: 30, pricePkr: 3000))).id;
+    monthly = (await plans.add(const PlanInput(name: 'Monthly', prices: {BillingPeriod.monthly: 3000}))).id;
   });
 
   /// An unpaid trial past its delete date, with synced data.
@@ -133,13 +133,14 @@ void main() {
   });
 
   test('the plan edited after the owner paid: the owner gets what they paid for', () async {
-    final half = (await plans.add(const PlanInput(name: '6 Months', days: 180, pricePkr: 8000))).id;
+    final family =
+        (await plans.add(const PlanInput(name: 'Family', prices: {BillingPeriod.sixMonths: 8000}, phones: 3))).id;
     final s = await subs.startTrial(showroom: 'Ali Motors', email: 'ali@x.pk', pcId: 'PC-1');
-    sendProof(s.id, planId: half, amount: 8000);
+    sendProof(s.id, planId: family, amount: 8000);
     now = now.add(const Duration(hours: 1));
-    await plans.update(half, const PlanInput(name: '6 Months', days: 30, pricePkr: 8000));
+    await plans.update(family, const PlanInput(name: 'Family', prices: {BillingPeriod.sixMonths: 9000}, phones: 1));
     final paid = await proofs.markPaid(s.id);
-    expect(paid.paidUntil, DateTime.utc(2027, 6, 3), reason: '180 days, as sent');
+    expect((paid.paidUntil, paid.phones), (DateTime.utc(2027, 6, 3), 3), reason: '180 days and 3 phones, as sent');
   });
 
   test('sync stops at midnight in Pakistan, not 05:00', () async {
@@ -190,11 +191,11 @@ void main() {
   });
 
   test('a subscription keeps the phones of the plan paid for (a renamed or hidden plan changes nothing)', () async {
-    final family = (await plans.add(const PlanInput(name: 'Family', days: 30, pricePkr: 5000, phones: 3))).id;
+    final family = (await plans.add(const PlanInput(name: 'Family', prices: {BillingPeriod.monthly: 5000}, phones: 3))).id;
     final s = await subs.startTrial(showroom: 'Ali Motors', email: 'ali@x.pk', pcId: 'PC-1');
     expect(store.docs['subscriptions/${s.id}']!['phones'], 1, reason: 'the trial');
     await subs.markPaid(s.id, family);
-    await plans.update(family, const PlanInput(name: 'Family plus', days: 30, pricePkr: 5000, phones: 3));
+    await plans.update(family, const PlanInput(name: 'Family plus', prices: {BillingPeriod.monthly: 5000}, phones: 3));
     await plans.setActive(family, false);
     expect(store.docs['subscriptions/${s.id}']!['phones'], 3);
   });

@@ -1,10 +1,13 @@
 import 'dart:math';
 
+import 'package:showroom_domain/showroom_domain.dart' show CloudBilling, PaymentKind, PaymentQuote;
 import 'package:showroom_license/showroom_license.dart';
 
 import 'auth_admin.dart';
 import 'firestore_rest.dart';
 import 'plan_repository.dart';
+
+export 'package:showroom_domain/showroom_domain.dart' show PaymentKind, PaymentQuote;
 import 'showroom_repository.dart' show formatDisplayDate, formatIsoDate;
 
 /// Where an online showroom stands (plan §4.6).
@@ -52,7 +55,24 @@ class Subscription {
     this.branchId = '',
     this.deleting = false,
     this.phones = 1,
+    this.period = '',
+    this.paidFrom,
+    this.branches = 1,
+    this.staff = 0,
+    this.prioritySupport = false,
   });
+
+  /// The period paid for (`BillingPeriod.name`; '' before categories).
+  final String period;
+
+  /// The day the current paid period (and its [pricePaidPkr]) started.
+  final DateTime? paidFrom;
+
+  /// Branches, staff logins and support of the category paid for, copied
+  /// at payment like [phones].
+  final int branches;
+  final int staff;
+  final bool prioritySupport;
 
   /// Owner phones the paid plan includes (1 on the trial), copied at
   /// payment: renaming or hiding the plan later changes nothing.
@@ -135,6 +155,11 @@ class Subscription {
         'branchId': branchId,
         'deleting': deleting,
         'phones': phones,
+        'period': period,
+        'paidFrom': paidFrom == null ? '' : formatIsoDate(paidFrom!),
+        'branches': branches,
+        'staff': staff,
+        'support': prioritySupport ? 'priority' : 'normal',
         // Midnight in Pakistan, like the business dates: the rules compare
         // it with the server time.
         'syncUntil': pakistanMidnight(syncUntil),
@@ -160,6 +185,11 @@ class Subscription {
         branchId: d['branchId'] as String? ?? '',
         deleting: d['deleting'] as bool? ?? false,
         phones: d['phones'] as int? ?? 1,
+        period: d['period'] as String? ?? '',
+        paidFrom: _date(d['paidFrom']),
+        branches: d['branches'] as int? ?? 1,
+        staff: d['staff'] as int? ?? 0,
+        prioritySupport: d['support'] == 'priority',
       );
 
   Subscription copyWith({
@@ -173,6 +203,11 @@ class Subscription {
     int? deletedDocs,
     bool? deleting,
     int? phones,
+    String? period,
+    DateTime? paidFrom,
+    int? branches,
+    int? staff,
+    bool? prioritySupport,
   }) =>
       Subscription(
         id: id,
@@ -194,6 +229,11 @@ class Subscription {
         branchId: branchId,
         deleting: deleting ?? this.deleting,
         phones: phones ?? this.phones,
+        period: period ?? this.period,
+        paidFrom: paidFrom ?? this.paidFrom,
+        branches: branches ?? this.branches,
+        staff: staff ?? this.staff,
+        prioritySupport: prioritySupport ?? this.prioritySupport,
       );
 }
 
@@ -382,6 +422,7 @@ class SubscriptionRepository {
     String branchId = '',
     String requestKey = '',
     DateTime? paidAt,
+    BillingPeriod? period,
   }) async {
     final name = showroom.trim();
     final mail = email.trim().toLowerCase();
@@ -399,6 +440,7 @@ class SubscriptionRepository {
     }
     final config = await _plans.config();
     final terms = plan.termsAt(paidAt);
+    final per = _periodOf(plan.name, terms, period);
     final start = _today;
     final s = Subscription(
       id: _newId(),
@@ -412,17 +454,22 @@ class SubscriptionRepository {
       deleteAt: _addDays(start, config.deleteAfterDays),
       ownerUid: ownerUid,
       branchId: branchId,
-      paidUntil: _addDays(start, terms.days),
+      paidUntil: _addDays(start, per.days),
       planId: plan.id,
       planName: plan.name,
-      pricePaidPkr: amountPkr ?? config.priceFor(terms.pricePkr, lifetime: lifetime),
+      pricePaidPkr: amountPkr ?? config.priceFor(terms.priceFor(per), lifetime: lifetime),
       phones: terms.phones,
+      period: per.name,
+      paidFrom: start,
+      branches: terms.branches,
+      staff: terms.staff,
+      prioritySupport: terms.prioritySupport,
     );
     final ok = await _store.commit([
       DocWrite.set('subscriptions/${s.id}', s.toDoc(), mustNotExist: true),
       if (guard != null) DocWrite.set(guard, {'workspace': s.id, 'at': _clock().toUtc()}, mustNotExist: true),
       _logWrite('paid plan started', s.id,
-          '$name: ${plan.name}, Rs ${s.pricePaidPkr}, until ${formatIsoDate(s.paidUntil!)}'),
+          '$name: ${plan.name} ${per.label}, Rs ${s.pricePaidPkr}, until ${formatIsoDate(s.paidUntil!)}'),
     ]);
     if (!ok) {
       final done = guard == null ? null : await _alreadyStarted(guard);
@@ -443,11 +490,60 @@ class SubscriptionRepository {
     return s;
   }
 
-  /// Records a payment for [planId]. The paid period runs on from the
-  /// current one if that has not ended yet, otherwise from today. The days,
-  /// price and phones are the plan's as they were at [paidAt] (when the
-  /// owner paid; a later edit of the plan changes nothing). The price has
-  /// the Lifetime discount unless [amountPkr] is typed.
+  /// The period to charge: [asked], or the first one the category sells.
+  static BillingPeriod _periodOf(String name, PlanTerms terms, BillingPeriod? asked) {
+    final per = asked ?? terms.periods.firstOrNull;
+    if (per == null || terms.priceFor(per) <= 0) {
+      throw ArgumentError('$name is not sold ${asked == null ? 'for any period' : asked.label}. Choose another period.');
+    }
+    return per;
+  }
+
+  /// What paying for [planId] and [period] means for this showroom today:
+  /// renew, upgrade (with the credit) or a lower category too early.
+  Future<PaymentQuote> quote(String id, String planId, BillingPeriod period, {DateTime? paidAt}) async {
+    final all = await _plans.list();
+    final plan = all.where((p) => p.id == planId).firstOrNull ?? (throw ArgumentError('Choose a plan.'));
+    return _quote(await _get(id), plan, all, period, paidAt, await _plans.config());
+  }
+
+  PaymentQuote _quote(
+      Subscription s, CloudPlan plan, List<CloudPlan> all, BillingPeriod? asked, DateTime? paidAt, BillingConfig config) {
+    final terms = plan.termsAt(paidAt);
+    final per = _periodOf(plan.name, terms, asked);
+    // A plan no longer in the list (removed, or from before categories)
+    // counts as the lowest: any category is an upgrade from it.
+    final current = all.where((p) => p.id == s.planId).firstOrNull;
+    return CloudBilling.quote(
+      today: _today,
+      paidUntil: s.paidUntil,
+      paidFrom: s.paidFrom,
+      pricePaidPkr: s.pricePaidPkr,
+      currentPeriod: BillingPeriod.parse(s.period),
+      samePlan: plan.id == s.planId,
+      higher: current == null || plan.order > current.order,
+      pricePkr: config.priceFor(terms.priceFor(per), lifetime: s.lifetime),
+      period: per,
+    );
+  }
+
+  /// The unused part of what the current period is worth.
+  int _unused(Subscription s, DateTime today) => CloudBilling.unusedPkr(
+      today: today,
+      paidUntil: s.paidUntil,
+      paidFrom: s.paidFrom,
+      pricePaidPkr: s.pricePaidPkr,
+      period: BillingPeriod.parse(s.period));
+
+  /// Records a payment for [planId] and [period] (null: the first period
+  /// the category sells). The same category renews: it runs on from the
+  /// last paid day if that has not passed. A higher one while the plan runs
+  /// is an upgrade: the unused part is credited and it starts today. A
+  /// lower one waits for the last paid day. The prices and features are the
+  /// plan's as they were at [paidAt] (when the owner paid). [amountPkr] is
+  /// the money received (default: the price, less the credit, with the
+  /// Lifetime discount); the period is worth that plus what was left of the
+  /// one before.
   ///
   /// The period and its log are saved in one commit, only if the showroom
   /// did not change meanwhile; refused while the cloud copy is being
@@ -455,18 +551,22 @@ class SubscriptionRepository {
   /// [alsoWrite] goes in the same commit (the payment proof). The same
   /// [paymentId] again (a retry after a lost reply) credits nothing.
   Future<Subscription> markPaid(String id, String planId,
-      {int? amountPkr,
+      {BillingPeriod? period,
+      int? amountPkr,
       List<DocWrite> alsoWrite = const [],
       int attempts = 5,
       String? paymentId,
       DateTime? paidAt}) async {
-    final plan = (await _plans.list()).where((p) => p.id == planId).firstOrNull;
+    final all = await _plans.list();
+    final plan = all.where((p) => p.id == planId).firstOrNull;
     if (plan == null) throw ArgumentError('Choose a plan.');
     if (amountPkr != null && amountPkr < 0) throw ArgumentError('The amount cannot be negative.');
     final logId = 'pay_${(paymentId ?? _newId()).replaceAll('/', '_')}';
     if (paymentId != null && await _store.get('billing_log/$logId') != null) return _get(id);
     final config = await _plans.config();
     final terms = plan.termsAt(paidAt);
+    final per = _periodOf(plan.name, terms, period);
+    late PaymentQuote q;
     return (await _update(id, (s) {
       if (s.deleting) {
         throw ArgumentError('The online copy of ${s.showroom} is being deleted right now. '
@@ -476,21 +576,38 @@ class SubscriptionRepository {
         throw ArgumentError('The online copy of ${s.showroom} was deleted. The owner can Go Online again '
             'from the PC (Settings → Cloud) and pay there: that makes a new online showroom.');
       }
-      final base = s.paidUntil != null && !s.paidUntil!.isBefore(_today) ? s.paidUntil! : _today;
+      q = _quote(s, plan, all, per, paidAt, config);
+      if (q.kind == PaymentKind.lowerTooEarly) {
+        throw ArgumentError('${s.showroom} is paid for a higher plan until ${formatDisplayDate(s.paidUntil!)}. '
+            '${plan.name} can start after that, at the renewal.');
+      }
+      final today = _today;
+      final paid = amountPkr ?? q.duePkr;
       return s.copyWith(
-        paidUntil: _addDays(base, terms.days),
+        paidUntil: q.until,
+        paidFrom: today,
         planId: plan.id,
         planName: plan.name,
-        pricePaidPkr: amountPkr ?? config.priceFor(terms.pricePkr, lifetime: s.lifetime),
+        period: per.name,
+        // What the period is worth: the money, and what was left before
+        // (the credit of an upgrade, or the days a renewal runs on from).
+        pricePaidPkr: paid + (q.kind == PaymentKind.upgrade || q.kind == PaymentKind.renew ? _unused(s, today) : 0),
         paymentPending: false,
         phones: terms.phones,
+        branches: terms.branches,
+        staff: terms.staff,
+        prioritySupport: terms.prioritySupport,
       );
     },
         attempts: attempts,
         finish: (next) => [
               ...alsoWrite,
-              _logWrite('paid', id,
-                  '${next.showroom}: ${plan.name}, Rs ${next.pricePaidPkr}, until ${formatIsoDate(next.paidUntil!)}',
+              _logWrite(
+                  'paid',
+                  id,
+                  '${next.showroom}: ${plan.name} ${per.label}, Rs ${amountPkr ?? q.duePkr}'
+                  '${q.kind == PaymentKind.upgrade ? ' (upgrade, credit Rs ${q.creditPkr})' : q.kind == PaymentKind.renew ? ' (renew)' : ''}'
+                  ', until ${formatIsoDate(next.paidUntil!)}',
                   docId: logId),
             ]))!;
   }

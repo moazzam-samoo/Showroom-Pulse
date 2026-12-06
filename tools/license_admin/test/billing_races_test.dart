@@ -24,7 +24,7 @@ void main() {
     auth = MemoryAuthUsers();
     subs = SubscriptionRepository(store, plans, clock: () => now, auth: auth);
     proofs = PaymentProofRepository(store, subs, clock: () => now);
-    monthly = (await plans.add(const PlanInput(name: 'Monthly', days: 30, pricePkr: 3000))).id;
+    monthly = (await plans.add(const PlanInput(name: 'Monthly', prices: {BillingPeriod.monthly: 3000}))).id;
   });
 
   /// An unpaid trial past its delete date (ended 16 Nov, delete 21 Nov),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
@@ -6,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../domain/cloud_account.dart';
 import '../../domain/cloud_offer.dart';
+import '../../domain/cloud_subscription.dart';
 import '../../domain/cloud_sync_service.dart';
 
 /// Where this PC is with Go Online.
@@ -36,10 +38,50 @@ class UpgradeCloudController extends GetxController {
   static const trialChoice = 'trial';
   static const chosenPlanKey = 'cloud_chosen_plan';
 
+  /// The period of the Monthly | 6 Months | Yearly switch, kept for Go Online.
+  final period = BillingPeriod.monthly.obs;
+  static const chosenPeriodKey = 'cloud_chosen_period';
+
+  /// The paid plan kept when Cloud was turned off ("Pro · Yearly" and its
+  /// last paid day): no free trial is offered then, only signing in again.
+  static const rememberedPlanKey = 'cloud_remembered_plan';
+  final remembered = Rxn<({String plan, DateTime paidUntil})>();
+
   OfferPlan? get chosenPlan =>
       choice.value == trialChoice ? null : offer.value?.plans.where((p) => p.id == choice.value).firstOrNull;
 
-  int priceOf(OfferPlan p) => offer.value?.priceFor(p, lifetime: lifetime) ?? p.pricePkr;
+  /// The period shown (the one chosen, if some category sells it).
+  BillingPeriod get shownPeriod {
+    final o = offer.value;
+    if (o == null) return period.value;
+    final ps = o.periods;
+    return ps.contains(period.value) || ps.isEmpty ? period.value : ps.first;
+  }
+
+  Future<void> choosePeriod(BillingPeriod p) async {
+    period.value = p;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(chosenPeriodKey, p.name);
+  }
+
+  /// Before Cloud is turned off: keeps a paid plan ([sub]) for the card.
+  static Future<void> rememberPlan(CloudSubscription? sub) async {
+    final prefs = await SharedPreferences.getInstance();
+    final until = sub?.paidUntil;
+    if (sub == null || until == null || sub.planName.isEmpty) return;
+    await prefs.setString(
+        rememberedPlanKey, jsonEncode({'plan': sub.planLabel, 'paidUntil': until.toIso8601String().substring(0, 10)}));
+  }
+
+  static ({String plan, DateTime paidUntil})? readRemembered(SharedPreferences prefs) {
+    try {
+      final m = jsonDecode(prefs.getString(rememberedPlanKey) ?? '') as Map<String, dynamic>;
+      final until = DateTime.parse('${m['paidUntil']}T00:00:00');
+      return (plan: m['plan'] as String, paidUntil: until);
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<void> choose(String id) async {
     choice.value = id;
@@ -92,6 +134,10 @@ class UpgradeCloudController extends GetxController {
   void _stageFrom(SharedPreferences prefs, bool online) {
     lastStep.value = GoOnlineStep.values.asNameMap()[prefs.getString(CloudAccount.lastStepKey)];
     choice.value = prefs.getString(chosenPlanKey) ?? trialChoice;
+    period.value = BillingPeriod.parse(prefs.getString(chosenPeriodKey)) ?? BillingPeriod.monthly;
+    if (online) unawaited(prefs.remove(rememberedPlanKey));
+    final r = online ? null : readRemembered(prefs);
+    remembered.value = r != null && !r.paidUntil.isBefore(DateTime.now().subtract(const Duration(days: 1))) ? r : null;
     stage.value = online
         ? CloudStage.connected
         : (prefs.getString(CloudAccount.lastStepKey) != null || prefs.getString(CloudAccount.workspaceKey) != null)

@@ -50,48 +50,46 @@ void main() {
       find.descendant(of: find.byKey(Key('plan-$plan')), matching: f);
 
   testWidgets(
-    'add a plan: it is saved in Firebase and listed with its Lifetime price',
+    'add a category: three prices and what it includes, saved in Firebase and listed with Lifetime prices',
     (tester) async {
       await pumpPlans(tester);
       expect(find.text('No plans yet. Add the first one.'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('addPlan')));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('plan-name')), 'Monthly');
-      await tester.enterText(find.byKey(const Key('plan-days')), '30');
-      await tester.enterText(find.byKey(const Key('plan-price')), '3,000');
-      await tester.enterText(find.byKey(const Key('plan-phones')), '2');
+      await tester.enterText(find.byKey(const Key('plan-name')), 'Pro');
+      await tester.enterText(find.byKey(const Key('plan-price-monthly')), '3,000');
+      await tester.enterText(find.byKey(const Key('plan-price-sixMonths')), '15000');
+      await tester.enterText(find.byKey(const Key('plan-price-yearly')), '28000');
+      await tester.enterText(find.byKey(const Key('plan-phones')), '3');
+      await tester.enterText(find.byKey(const Key('plan-branches')), '2');
+      await tester.enterText(find.byKey(const Key('plan-staff')), '5');
       await tapAndWait(tester, find.byKey(const Key('plan-save')));
 
-      final saved = await tester.runAsync(plans.list);
-      expect(saved!.single.name, 'Monthly');
+      final p = (await tester.runAsync(plans.list))!.single;
+      expect(p.name, 'Pro');
       expect(
-        (saved.single.days, saved.single.pricePkr, saved.single.phones),
-        (30, 3000, 2),
+        (p.priceFor(BillingPeriod.monthly), p.priceFor(BillingPeriod.sixMonths), p.priceFor(BillingPeriod.yearly)),
+        (3000, 15000, 28000),
       );
-      expect(inRow('Monthly', find.text('30 days')), findsOneWidget);
-      expect(inRow('Monthly', find.text('Rs 3,000')), findsOneWidget);
-      expect(
-        inRow('Monthly', find.text('Rs 2,400')),
-        findsOneWidget,
-        reason: '20% Lifetime discount',
-      );
+      expect((p.phones, p.branches, p.staff, p.prioritySupport), (3, 2, 5, false));
+      expect(inRow('Pro', find.text('Monthly Rs 3,000')), findsOneWidget);
+      expect(inRow('Pro', find.text('Yearly Rs 28,000')), findsOneWidget);
+      expect(inRow('Pro', find.textContaining('Lifetime: Rs 2,400')), findsOneWidget, reason: '20% Lifetime discount');
+      expect(inRow('Pro', find.text('3 phones · 2 branches · 5 staff · normal support')), findsOneWidget);
     },
   );
 
-  testWidgets('a duration chip fills the days', (tester) async {
+  testWidgets('priority support is a switch', (tester) async {
     await pumpPlans(tester);
     await tester.tap(find.byKey(const Key('addPlan')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('days-365')));
-    await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<TextField>(find.byKey(const Key('plan-days')))
-          .controller!
-          .text,
-      '365',
-    );
+    await tester.enterText(find.byKey(const Key('plan-name')), 'Max');
+    await tester.enterText(find.byKey(const Key('plan-price-monthly')), '5000');
+    await tester.tap(find.byKey(const Key('plan-priority')));
+    await tapAndWait(tester, find.byKey(const Key('plan-save')));
+    expect((await tester.runAsync(plans.list))!.single.prioritySupport, isTrue);
+    expect(inRow('Max', find.textContaining('priority support')), findsOneWidget);
   });
 
   testWidgets('a wrong entry shows the error and saves nothing', (
@@ -100,52 +98,50 @@ void main() {
     await pumpPlans(tester);
     await tester.tap(find.byKey(const Key('addPlan')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('plan-name')), 'Monthly');
-    await tester.enterText(find.byKey(const Key('plan-days')), '30');
-    await tester.enterText(find.byKey(const Key('plan-price')), '0');
+    await tester.enterText(find.byKey(const Key('plan-name')), 'Basic');
     await tapAndWait(tester, find.byKey(const Key('plan-save')));
 
-    expect(find.text('Enter a price above 0.'), findsOneWidget);
+    expect(find.textContaining('Enter a price above 0 for at least one period'), findsOneWidget);
     expect(await tester.runAsync(plans.list), isEmpty);
   });
 
   testWidgets('edit a price, hide a plan, move it', (tester) async {
     await tester.runAsync(() async {
       await plans.add(
-        const PlanInput(name: 'Monthly', days: 30, pricePkr: 3000),
+        const PlanInput(name: 'Basic', prices: {BillingPeriod.monthly: 1500}),
       );
       await plans.add(
-        const PlanInput(name: 'Yearly', days: 365, pricePkr: 30000),
+        const PlanInput(name: 'Pro', prices: {BillingPeriod.monthly: 3000}),
       );
     });
     await pumpPlans(tester);
 
-    await tester.tap(inRow('Monthly', find.byTooltip('Edit')));
+    await tester.tap(inRow('Basic', find.byTooltip('Edit')));
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<TextField>(find.byKey(const Key('plan-price')))
+          .widget<TextField>(find.byKey(const Key('plan-price-monthly')))
           .controller!
           .text,
-      '3000',
+      '1500',
     );
-    await tester.enterText(find.byKey(const Key('plan-price')), '3500');
+    await tester.enterText(find.byKey(const Key('plan-price-monthly')), '1800');
     await tapAndWait(tester, find.byKey(const Key('plan-save')));
-    expect(inRow('Monthly', find.text('Rs 3,500')), findsOneWidget);
+    expect(inRow('Basic', find.text('Monthly Rs 1,800')), findsOneWidget);
 
-    await tapAndWait(tester, inRow('Monthly', find.byType(Switch)));
+    await tapAndWait(tester, inRow('Basic', find.byType(Switch)));
     expect(
       (await tester.runAsync(
         () => plans.list(activeOnly: true),
       ))!.map((p) => p.name),
-      ['Yearly'],
+      ['Pro'],
     );
-    expect(inRow('Monthly', find.text('Hidden')), findsOneWidget);
+    expect(inRow('Basic', find.text('Hidden')), findsOneWidget);
 
-    await tapAndWait(tester, inRow('Yearly', find.byTooltip('Move up')));
+    await tapAndWait(tester, inRow('Pro', find.byTooltip('Move up')));
     expect((await tester.runAsync(plans.list))!.map((p) => p.name), [
-      'Yearly',
-      'Monthly',
+      'Pro',
+      'Basic',
     ]);
   });
 

@@ -38,7 +38,8 @@ class MemoryPairings implements PairingStore {
   }
 
   @override
-  Future<void> allow(String code, {required String workspace, required String phoneUid, required String phoneName}) async {
+  Future<void> allow(String code,
+      {required String workspace, required String phoneUid, required String phoneName}) async {
     final p = pairings[code]!;
     if (p['status'] != 'requested' || p['phoneUid'] != phoneUid) throw StateError('refused');
     (members[workspace] ??= {})[phoneUid] = PairedPhone(uid: phoneUid, name: phoneName, active: true);

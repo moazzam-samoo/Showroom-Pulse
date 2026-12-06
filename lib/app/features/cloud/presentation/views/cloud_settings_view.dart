@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:tahir_showroom/app/core/constants/app_spacing.dart';
@@ -9,6 +8,7 @@ import '../bindings/go_online_binding.dart';
 import '../bindings/pair_phone_binding.dart';
 import '../../data/cloud_connection.dart';
 import '../../data/firebase_cloud.dart';
+import '../../domain/cloud_offer.dart';
 import '../../domain/cloud_account.dart';
 import '../../domain/cloud_status_service.dart';
 import '../../domain/cloud_sync_service.dart';
@@ -36,8 +36,7 @@ class CloudSettingsView extends StatelessWidget {
   }
 
   static CloudAccount _account() => CloudAccount(FirebaseCloudAuth(), CloudConnection.trialRequests(),
-      pcId: SignedLicense.deviceId,
-      branchId: Get.find<SettingsController>().settings.value?.mainBranchUid ?? '');
+      pcId: SignedLicense.deviceId, branchId: Get.find<SettingsController>().settings.value?.mainBranchUid ?? '');
 
   static CloudStatusService _status() => Get.isRegistered<CloudStatusService>()
       ? Get.find<CloudStatusService>()
@@ -61,6 +60,7 @@ class CloudSettingsView extends StatelessWidget {
         CloudPane.goOnline();
       },
       turnOff: () async {
+        await UpgradeCloudController.rememberPlan(status.subscription.value);
         await _account().signOut();
         await status.forget();
         if (Get.isRegistered<CloudSyncService>()) await Get.find<CloudSyncService>().syncNow();
@@ -77,6 +77,9 @@ class CloudSettingsView extends StatelessWidget {
       },
       onPairPhone: CloudPane.pair,
       phoneLimit: PairPhoneBinding.phoneLimit,
+      loadOffer: () => CloudOffer.load(FirestorePlanSource()),
+      isLifetime: () => SignedLicense.current.value?.data?.plan == LicensePlan.offline,
+      onUpgrade: CloudPane.pay,
     ));
   }
 
@@ -86,7 +89,9 @@ class CloudSettingsView extends StatelessWidget {
     final upgrade = _upgrade();
     final status = _status()..refresh();
     _subscription(status, upgrade);
-    Get.find<CloudSubscriptionController>().loadPhones();
+    Get.find<CloudSubscriptionController>()
+      ..loadPhones()
+      ..loadPlans();
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: CloudPaneHost(

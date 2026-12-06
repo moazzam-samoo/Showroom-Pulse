@@ -7,6 +7,7 @@ import 'package:tahir_showroom/app/features/cloud/domain/cloud_offer.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_upload.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/payment_proof.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/controllers/go_online_controller.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/controllers/upgrade_cloud_controller.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/controllers/pay_controller.dart';
 import 'package:tahir_showroom/app/features/sync/domain/publisher.dart';
 
@@ -24,15 +25,20 @@ void main() {
   late GoOnlineController c;
 
   const owner = OwnerDetails(showroom: 'Ali Motors', owner: 'Ali', phone: '0300-1234567', email: 'ali@x.pk');
-  const matching = [TotalsRow('Bikes in stock', 3, 3, money: false), TotalsRow('Cash: Personal', 500000, 500000, money: true)];
+  const matching = [
+    TotalsRow('Bikes in stock', 3, 3, money: false),
+    TotalsRow('Cash: Personal', 500000, 500000, money: true)
+  ];
   const synced = PublishRun(published: 12, deleted: 0, status: PublishStatus.synced);
 
   const offer = CloudOffer(plans: [
-    OfferPlan(id: 'm1', name: 'Monthly', days: 30, pricePkr: 3400),
-    OfferPlan(id: 'y1', name: 'Yearly', days: 365, pricePkr: 18000, phones: 3),
+    OfferPlan(id: 'm1', name: 'Monthly', prices: {BillingPeriod.monthly: 3400}),
+    OfferPlan(id: 'y1', name: 'Yearly', prices: {BillingPeriod.monthly: 18000}, phones: 3),
   ], trialDays: 15);
 
-  GoOnlineController make({OwnerDetails? fallback, Future<int?> Function()? trialDays, Future<CloudOffer> Function()? loadOffer}) => GoOnlineController(
+  GoOnlineController make(
+          {OwnerDetails? fallback, Future<int?> Function()? trialDays, Future<CloudOffer> Function()? loadOffer}) =>
+      GoOnlineController(
         account: account,
         upload: (onStage) async {
           onStage(UploadStage.uploading);
@@ -368,7 +374,7 @@ void main() {
         account: account,
         upload: (_) async => uploads.removeAt(0) as CloudUploadResult,
         loadOffer: () async => offer,
-        makePay: (store, planId) => PayController(
+        makePay: (store, planId, period) => PayController(
           loadOffer: () async => offer,
           store: store,
           workspace: () async => 'request',
@@ -376,6 +382,7 @@ void main() {
           pickImage: () async => null,
           shrink: (b) async => null,
           initialPlanId: planId,
+          initialPeriod: period,
         ),
         pollEvery: null,
       );
@@ -422,6 +429,42 @@ void main() {
       expect(requests.docs['u1']!['tid'], 'EP-9');
       expect(requests.docs['u1']!['planId'], 'y1');
       expect((w.step.value, w.paying.value, w.paidPlan.value), (GoOnlineStep.waitingApproval, false, 'Yearly'));
+    });
+
+    test('the period chosen on the plan step is paid for and sent with the request', () async {
+      const cats = CloudOffer(plans: [
+        OfferPlan(id: 'pro', name: 'Pro', rank: 2, prices: {BillingPeriod.monthly: 3000, BillingPeriod.yearly: 28000}),
+      ]);
+      w = GoOnlineController(
+        account: account,
+        upload: (_) async => uploads.removeAt(0) as CloudUploadResult,
+        loadOffer: () async => cats,
+        makePay: (store, planId, period) => PayController(
+          loadOffer: () async => cats,
+          store: store,
+          workspace: () async => 'request',
+          isLifetime: () => false,
+          pickImage: () async => null,
+          shrink: (b) async => null,
+          initialPlanId: planId,
+          initialPeriod: period,
+        ),
+        pollEvery: null,
+      );
+      await toPlanStep();
+      await w.choosePeriod(BillingPeriod.yearly);
+      w.choose('pro');
+      await w.requestTrial();
+      final pay = Get.find<PayController>();
+      await pay.load();
+      expect((pay.period.value, pay.amount), (BillingPeriod.yearly, 28000));
+      pay
+        ..chooseMethod(PayMethod.bank)
+        ..tid.value = 'B-1';
+      await pay.submit();
+      expect((requests.docs['u1']!['period'], requests.docs['u1']!['amountPkr']), ('yearly', 28000));
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(UpgradeCloudController.chosenPeriodKey), 'yearly');
     });
 
     test('back from the payment: the plan step again, nothing sent', () async {

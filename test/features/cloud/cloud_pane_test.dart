@@ -24,7 +24,7 @@ void main() {
     shown = 0;
     readied = [];
     Get.put(CloudPane(
-      enter: (page, planId) {
+      enter: (page, planId, period) {
         made.add(page.name);
         if (page == CloudPage.pay) payPlans.add(planId);
       },

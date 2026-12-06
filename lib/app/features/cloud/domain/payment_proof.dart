@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
+import 'package:showroom_domain/showroom_domain.dart' show BillingPeriod, PaymentKind;
 
 /// How the owner paid (Screen 3, plan §4.6). The names are stored.
 enum PayMethod {
@@ -72,7 +73,18 @@ class PaymentProof {
     required this.method,
     required this.tid,
     this.image,
+    this.period,
+    this.kind,
+    this.creditPkr = 0,
   });
+
+  /// The period paid for, and what the app worked out (the License Manager
+  /// works it out again on Accept).
+  final BillingPeriod? period;
+  final PaymentKind? kind;
+
+  /// The upgrade credit taken off [amountPkr].
+  final int creditPkr;
 
   final String planId;
   final String planName;
@@ -89,6 +101,9 @@ class PaymentProof {
   Map<String, Object?> toFields() => {
         'planId': planId,
         'planName': planName,
+        if (period != null) 'period': period!.name,
+        if (kind != null) 'kind': kind!.name,
+        if (kind == PaymentKind.upgrade) 'creditPkr': creditPkr,
         'amountPkr': amountPkr,
         'method': method.name,
         'tid': tid.trim(),

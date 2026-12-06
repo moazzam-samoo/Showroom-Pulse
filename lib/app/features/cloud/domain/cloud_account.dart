@@ -174,6 +174,7 @@ class CloudAccount {
 
   static const workspaceKey = 'cloud_workspace';
   static const detailsKey = 'cloud_owner_details';
+
   /// The workspace whose first upload the owner approved. A workspace id,
   /// not a yes/no: a new workspace (paid again after a delete) is checked again.
   static const uploadApprovedKey = 'cloud_upload_approved_ws';
@@ -198,8 +199,7 @@ class CloudAccount {
   static const linkWait = Duration(seconds: 60);
 
   /// The workspace this PC publishes to, once approved.
-  static Future<String?> savedWorkspace() async =>
-      (await SharedPreferences.getInstance()).getString(workspaceKey);
+  static Future<String?> savedWorkspace() async => (await SharedPreferences.getInstance()).getString(workspaceKey);
 
   /// The claims inside a Firebase ID token. On Windows
   /// `IdTokenResult.claims` is always null (spike S3, Q7), so the token is
@@ -311,6 +311,7 @@ class CloudAccount {
           if (payment != null) ...{
             'planId': payment.planId,
             'planName': payment.planName,
+            if (payment.period != null) 'period': payment.period!.name,
             'amountPkr': payment.amountPkr,
             'method': payment.method.name,
             'tid': payment.tid.trim(),
@@ -333,7 +334,8 @@ class CloudAccount {
       final s = await _status(prefs);
       await prefs.setString(lastStepKey, s.step.name);
       await prefs.setString(paidPlanKey, s.paidPlan);
-      final decided = s.step == GoOnlineStep.upload || s.step == GoOnlineStep.connected || s.step == GoOnlineStep.rejected;
+      final decided =
+          s.step == GoOnlineStep.upload || s.step == GoOnlineStep.connected || s.step == GoOnlineStep.rejected;
       if (before == GoOnlineStep.waitingApproval.name && decided) onDecision?.call(s.step, s.reason);
       return s;
     } on CloudAuthError catch (e) {
@@ -356,8 +358,8 @@ class CloudAccount {
     final user = await auth.reload() ?? auth.currentUser;
     if (user == null) return const GoOnlineStatus(GoOnlineStep.account);
     Map<String, dynamic>? req;
-    GoOnlineStatus at(GoOnlineStep s, {String reason = '', String? ws}) => GoOnlineStatus(s,
-        email: user.email, reason: reason, workspace: ws, paidPlan: '${req?['planName'] ?? ''}');
+    GoOnlineStatus at(GoOnlineStep s, {String reason = '', String? ws}) =>
+        GoOnlineStatus(s, email: user.email, reason: reason, workspace: ws, paidPlan: '${req?['planName'] ?? ''}');
 
     if (!user.emailVerified) return at(GoOnlineStep.verifyEmail);
     req = await requests.read(user.uid);

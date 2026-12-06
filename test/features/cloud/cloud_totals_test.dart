@@ -63,7 +63,10 @@ void main() {
       await env.isar.taxRemittances.put(TaxRemittance()..amountPaisa = 500000);
     });
     await invest.recordWithdrawal(
-        amount: 1000, date: DateTime(2026, 3, 1), category: InvestmentCategoryEnum.personalCapital, deductPersonal: 1000);
+        amount: 1000,
+        date: DateTime(2026, 3, 1),
+        category: InvestmentCategoryEnum.personalCapital,
+        deductPersonal: 1000);
   }
 
   test('what is in the cloud gives the same figures as the PC', () async {
@@ -112,16 +115,13 @@ void main() {
   });
 
   test('money must match to the paisa: one paisa off is a difference', () {
-    const a = CloudTotals(
-        bikesInStock: 0, openContracts: 0, outstandingPaisa: 1000, poolsPaisa: {}, taxDuePaisa: 0);
-    const b = CloudTotals(
-        bikesInStock: 0, openContracts: 0, outstandingPaisa: 1001, poolsPaisa: {}, taxDuePaisa: 0);
+    const a = CloudTotals(bikesInStock: 0, openContracts: 0, outstandingPaisa: 1000, poolsPaisa: {}, taxDuePaisa: 0);
+    const b = CloudTotals(bikesInStock: 0, openContracts: 0, outstandingPaisa: 1001, poolsPaisa: {}, taxDuePaisa: 0);
     expect(CloudTotals.compare(a, a).every((r) => r.matches), isTrue);
     expect(CloudTotals.compare(a, b).where((r) => !r.matches).single.label, 'Outstanding installments');
   });
 
-  test('fractions of a paisa on many rows: the PC rounds each row as the cloud does, so they match exactly',
-      () async {
+  test('fractions of a paisa on many rows: the PC rounds each row as the cloud does, so they match exactly', () async {
     for (var i = 0; i < 3; i++) {
       await invest.addCapitalInvestment(amount: 1000.004, date: DateTime(2026, 1, 1));
     }
@@ -140,8 +140,7 @@ void main() {
   });
 
   test('an empty showroom matches an empty cloud', () async {
-    final rows = CloudTotals.compare(
-        await CloudTotals.ofPc(env.isar, invest), CloudTotals.fromRecords(const []));
+    final rows = CloudTotals.compare(await CloudTotals.ofPc(env.isar, invest), CloudTotals.fromRecords(const []));
     expect(rows.every((r) => r.matches), isTrue);
   });
 }

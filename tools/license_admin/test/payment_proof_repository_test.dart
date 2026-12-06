@@ -21,7 +21,7 @@ void main() {
     plans = PlanRepository(store, clock: () => today);
     subs = SubscriptionRepository(store, plans, clock: () => today);
     proofs = PaymentProofRepository(store, subs, clock: () => today);
-    monthly = (await plans.add(const PlanInput(name: 'Monthly', days: 30, pricePkr: 3000))).id;
+    monthly = (await plans.add(const PlanInput(name: 'Monthly', prices: {BillingPeriod.monthly: 3000}))).id;
     ws = (await subs.startTrial(
             showroom: 'Ali Motors', email: 'ali@x.pk', pcId: 'PC-1', startedOn: DateTime.utc(2026, 12, 5)))
         .id;

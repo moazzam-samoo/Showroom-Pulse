@@ -179,7 +179,7 @@ void main() {
     (tester) async {
       await tester.runAsync(() async {
         await plans.add(
-          const PlanInput(name: 'Monthly', days: 30, pricePkr: 3000),
+          const PlanInput(name: 'Monthly', prices: {BillingPeriod.monthly: 3000}),
         );
         await subs.startTrial(
           showroom: 'Ali Motors',
@@ -208,6 +208,55 @@ void main() {
       expect((await tester.runAsync(subs.list))!.single.pricePaidPkr, 2400);
     },
   );
+
+  testWidgets('mark paid: choose the category and the period; the period price is filled in', (tester) async {
+    await tester.runAsync(() async {
+      await plans.add(const PlanInput(
+          name: 'Pro', prices: {BillingPeriod.monthly: 3000, BillingPeriod.yearly: 28000}, phones: 3));
+      await subs.startTrial(showroom: 'Ali Motors', email: 'a@x.pk', pcId: 'P1');
+    });
+    await pumpOnline(tester);
+    await tester.tap(inRow('Ali Motors', find.byKey(const Key('markPaid'))));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('paid-period-sixMonths')), findsNothing, reason: 'Pro is not sold for 6 months');
+    await tapAndWait(tester, find.byKey(const Key('paid-period-yearly')));
+    expect(tester.widget<TextField>(find.byKey(const Key('paid-amount'))).controller!.text, '28000');
+    await tapAndWait(tester, find.byKey(const Key('paid-save')));
+    final s = (await tester.runAsync(subs.list))!.single;
+    expect((s.planName, s.period, s.paidUntil, s.phones), ('Pro', 'yearly', DateTime.utc(2027, 12, 5), 3));
+  });
+
+  testWidgets('mark paid: a higher category mid-plan shows the upgrade credit and fills what is due', (tester) async {
+    late String pro;
+    await tester.runAsync(() async {
+      final basic = (await plans.add(const PlanInput(name: 'Basic', prices: {BillingPeriod.monthly: 1500}))).id;
+      pro = (await plans.add(const PlanInput(name: 'Pro', prices: {BillingPeriod.monthly: 3000}))).id;
+      final s = await subs.startTrial(showroom: 'Ali Motors', email: 'a@x.pk', pcId: 'P1');
+      // Paid 15 days before today, for 30 days: half is left.
+      store.docs['subscriptions/${s.id}']!.addAll({
+        'paidUntil': '2026-12-20',
+        'paidFrom': '2026-11-20',
+        'planId': basic,
+        'planName': 'Basic',
+        'period': 'monthly',
+        'pricePaidPkr': 1500,
+      });
+    });
+    await pumpOnline(tester);
+    await tester.tap(inRow('Ali Motors', find.byKey(const Key('markPaid'))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('paid-plan')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pro').last);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('paid-quote')), findsOneWidget);
+    expect(find.textContaining('Upgrade from Basic: credit Rs 750, due Rs 2,250'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byKey(const Key('paid-amount'))).controller!.text, '2250');
+    await tapAndWait(tester, find.byKey(const Key('paid-save')));
+    final s = (await tester.runAsync(subs.list))!.single;
+    expect((s.planId, s.paidUntil, s.pricePaidPkr), (pro, DateTime.utc(2027, 1, 4), 3000));
+  });
 
   testWidgets(
     'receipt received protects an unpaid trial; delete now asks first',
@@ -325,7 +374,7 @@ void main() {
 
   testWidgets('a paid plan paid with the request: plan, amount, way and TID; receipt; approve = paid at once',
       (tester) async {
-    final plan = (await PlanRepository(store).add(const PlanInput(name: '6 Months', days: 180, pricePkr: 8000))).id;
+    final plan = (await PlanRepository(store).add(const PlanInput(name: '6 Months', prices: {BillingPeriod.sixMonths: 8000}))).id;
     ask('u1', 'Ali Motors');
     store.docs['trial_requests/u1']!.addAll({
       'planId': plan,
@@ -377,7 +426,7 @@ void main() {
 
     Future<void> setUpProof(WidgetTester tester, {String? image = png1x1}) async {
       await tester.runAsync(() async {
-        planId = (await plans.add(const PlanInput(name: 'Monthly', days: 30, pricePkr: 3000))).id;
+        planId = (await plans.add(const PlanInput(name: 'Monthly', prices: {BillingPeriod.monthly: 3000}))).id;
         ws = (await subs.startTrial(showroom: 'Ali Motors', email: 'ali@x.pk', pcId: 'PC-1')).id;
       });
       store.docs['payment_proofs/$ws'] = {
@@ -402,6 +451,14 @@ void main() {
       expect(find.byKey(const Key('receiptImage')), findsOneWidget);
       expect(find.textContaining('EasyPaisa'), findsWidgets);
       expect(find.textContaining('Rs 3,000'), findsWidgets);
+    });
+
+    testWidgets('the card says the period, and an upgrade with its credit', (tester) async {
+      await setUpProof(tester);
+      store.docs['payment_proofs/$ws']!.addAll({'period': 'yearly', 'kind': 'upgrade', 'creditPkr': 750});
+      await pumpOnline(tester);
+      expect(find.textContaining('Monthly Yearly'), findsNothing);
+      expect(find.textContaining('Yearly · Upgrade, credit Rs 750'), findsOneWidget);
     });
 
     testWidgets('no picture: the receipt says so', (tester) async {

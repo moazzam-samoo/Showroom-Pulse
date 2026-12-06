@@ -25,8 +25,7 @@ void main() {
   test('nobody signed in: null after the wait', () async {
     final changes = StreamController<String?>();
     expect(
-        await CloudConnection.signedInUser(() => null, changes.stream, wait: const Duration(milliseconds: 20)),
-        isNull);
+        await CloudConnection.signedInUser(() => null, changes.stream, wait: const Duration(milliseconds: 20)), isNull);
     await changes.close();
   });
 }

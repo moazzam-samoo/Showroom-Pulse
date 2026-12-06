@@ -61,13 +61,14 @@ class GoOnlineBinding {
       loadTrialDays: cloudTrialDays,
       loadOffer: () => CloudOffer.load(FirestorePlanSource()),
       isLifetime: () => SignedLicense.current.value?.data?.plan == LicensePlan.offline,
-      makePay: (store, planId) => PayController(
+      makePay: (store, planId, period) => PayController(
         loadOffer: () => CloudOffer.load(FirestorePlanSource()),
         store: store,
         workspace: () async => 'request', // no workspace before approval
         isLifetime: () => SignedLicense.current.value?.data?.plan == LicensePlan.offline,
         pickImage: PayBinding.pickReceipt,
         initialPlanId: planId,
+        initialPeriod: period,
       ),
     );
   }

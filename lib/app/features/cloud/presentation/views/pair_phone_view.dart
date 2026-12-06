@@ -111,8 +111,8 @@ class _Waiting extends StatelessWidget {
           style: AppTypography.h1().copyWith(letterSpacing: 4),
         ),
         // Its own Obx: the panel's Obx does not see what this widget reads.
-        Obx(() => Text('Valid for ${c.countdown}',
-            key: const Key('pair.countdown'), style: AppTypography.bodyMedium())),
+        Obx(() =>
+            Text('Valid for ${c.countdown}', key: const Key('pair.countdown'), style: AppTypography.bodyMedium())),
         const SizedBox(height: AppSpacing.sm),
         Text(
           'You will be asked to allow the phone here before it can see anything.',

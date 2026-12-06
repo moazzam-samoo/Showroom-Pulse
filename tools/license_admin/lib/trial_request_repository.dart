@@ -3,6 +3,7 @@ import 'package:showroom_license/showroom_license.dart';
 import 'auth_admin.dart';
 import 'firestore_rest.dart';
 import 'payment_proof_repository.dart';
+import 'plan_repository.dart';
 import 'subscription_repository.dart';
 
 /// A trial asked for by a showroom's Windows app, in `trial_requests/<Auth uid>`.
@@ -25,7 +26,11 @@ class TrialRequest {
     this.method = '',
     this.tid = '',
     this.image = '',
+    this.period,
   });
+
+  /// The period of the paid plan (null: its first one).
+  final BillingPeriod? period;
 
   /// The owner's Firebase Auth uid (the app can write only its own request).
   final String id;
@@ -59,6 +64,7 @@ class TrialRequest {
   PaymentProof get payment => PaymentProof.fromDoc('', {
         'planId': planId,
         'planName': planName,
+        if (period != null) 'period': period!.name,
         'amountPkr': amountPkr,
         'method': method,
         'tid': tid,
@@ -84,6 +90,7 @@ class TrialRequest {
         method: d['method'] as String? ?? '',
         tid: d['tid'] as String? ?? '',
         image: d['image'] as String? ?? '',
+        period: BillingPeriod.parse(d['period']),
       );
 }
 
@@ -141,7 +148,7 @@ class TrialRequestRepository {
     if (started != null) {
       // A paid plan is credited once, also when Approve is pressed again.
       s = r.paid && started.paidUntil == null
-          ? await _subs.markPaid(started.id, r.planId,
+          ? await _subs.markPaid(started.id, r.planId, period: r.period,
               amountPkr: r.amountPkr, paidAt: r.createdAt, paymentId: 'request_${id}_${r.createdAt.millisecondsSinceEpoch}')
           : started;
     } else if (r.paid) {
@@ -150,6 +157,7 @@ class TrialRequestRepository {
         email: r.email,
         pcId: r.pcId,
         planId: r.planId,
+        period: r.period,
         amountPkr: r.amountPkr,
         lifetime: await _hasLifetime(r.pcId),
         ownerUid: id,

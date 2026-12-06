@@ -92,7 +92,7 @@ void main() {
     test('the list puts the most urgent first', () async {
       final a = await trial(name: 'A', pc: 'P1', email: 'a@x.pk');
       await trial(name: 'B', pc: 'P2', email: 'b@x.pk', on: DateTime.utc(2026, 11, 1));
-      await repo.markPaid(a.id, (await plans.add(const PlanInput(name: 'M', days: 30, pricePkr: 3000))).id);
+      await repo.markPaid(a.id, (await plans.add(const PlanInput(name: 'M', prices: {BillingPeriod.monthly: 3000}))).id);
       await trial(name: 'C', pc: 'P3', email: 'c@x.pk', on: DateTime.utc(2026, 11, 25));
       expect((await repo.list()).map((s) => s.showroom), ['B', 'C', 'A']);
     });
@@ -100,7 +100,7 @@ void main() {
 
   group('mark paid', () {
     test('sets paid-until from today, copies plan name and the price (Lifetime discount)', () async {
-      final plan = await plans.add(const PlanInput(name: 'Monthly', days: 30, pricePkr: 3000));
+      final plan = await plans.add(const PlanInput(name: 'Monthly', prices: {BillingPeriod.monthly: 3000}));
       final s = await repo.setPaymentPending((await trial(lifetime: true)).id, true);
       today = DateTime.utc(2026, 12, 22);
       final p = await repo.markPaid(s.id, plan.id);
@@ -109,17 +109,17 @@ void main() {
       expect((p.planName, p.pricePaidPkr, p.paymentPending), ('Monthly', 2400, false));
       expect((repo.stateOf(p), repo.daysText(p)), (SubscriptionState.active, 'Paid until 21 Jan 2027'));
 
-      await plans.update(plan.id, const PlanInput(name: 'Monthly', days: 30, pricePkr: 9999));
+      await plans.update(plan.id, const PlanInput(name: 'Monthly', prices: {BillingPeriod.monthly: 9999}));
       expect((await repo.list()).single.pricePaidPkr, 2400, reason: 'a later price change does not alter a paid period');
     });
 
     test('paying early adds to the paid period; a typed amount wins', () async {
-      final plan = await plans.add(const PlanInput(name: 'Monthly', days: 30, pricePkr: 3000));
+      final plan = await plans.add(const PlanInput(name: 'Monthly', prices: {BillingPeriod.monthly: 3000}));
       final s = await trial();
       await repo.markPaid(s.id, plan.id);
       final p = await repo.markPaid(s.id, plan.id, amountPkr: 2800);
       expect(p.paidUntil, DateTime.utc(2027, 2, 3));
-      expect(p.pricePaidPkr, 2800);
+      expect(p.pricePaidPkr, 5800, reason: 'Rs 2,800 received + the Rs 3,000 period it runs on from (the credit of a later upgrade)');
       today = DateTime.utc(2027, 2, 4);
       expect((repo.stateOf(p), repo.daysText(p)), (SubscriptionState.grace, 'Grace: 14 days left to renew'));
       today = DateTime.utc(2027, 2, 18);
@@ -127,7 +127,7 @@ void main() {
     });
 
     test('paying after the delete is refused here: the owner goes online again (a new workspace)', () async {
-      final plan = await plans.add(const PlanInput(name: 'Monthly', days: 30, pricePkr: 3000));
+      final plan = await plans.add(const PlanInput(name: 'Monthly', prices: {BillingPeriod.monthly: 3000}));
       final s = await trial();
       seed(s.id);
       today = DateTime.utc(2026, 12, 26);
@@ -137,7 +137,7 @@ void main() {
     });
 
     test('every payment is logged', () async {
-      final plan = await plans.add(const PlanInput(name: 'Monthly', days: 30, pricePkr: 3000));
+      final plan = await plans.add(const PlanInput(name: 'Monthly', prices: {BillingPeriod.monthly: 3000}));
       final s = await trial();
       await repo.markPaid(s.id, plan.id);
       final log = (await store.list('billing_log')).where((d) => d.data['target'] == s.id).map((d) => d.data['action']);
@@ -177,7 +177,7 @@ void main() {
     });
 
     test('delete now: allowed for an unpaid trial, refused for a trial, a paid one or a waiting payment', () async {
-      final plan = await plans.add(const PlanInput(name: 'M', days: 30, pricePkr: 3000));
+      final plan = await plans.add(const PlanInput(name: 'M', prices: {BillingPeriod.monthly: 3000}));
       final unpaid = await trial(name: 'U', pc: 'P1', email: 'u@x.pk', on: DateTime.utc(2026, 11, 18));
       final onTrial = await trial(name: 'T', pc: 'P2', email: 't@x.pk');
       final paid = await trial(name: 'P', pc: 'P3', email: 'p@x.pk');
@@ -272,7 +272,7 @@ void main() {
     });
 
     test('works for a paid or an already deleted entry too', () async {
-      final plan = await plans.add(const PlanInput(name: 'M', days: 30, pricePkr: 3000));
+      final plan = await plans.add(const PlanInput(name: 'M', prices: {BillingPeriod.monthly: 3000}));
       final paid = await trial();
       await repo.markPaid(paid.id, plan.id);
       final gone = await trial(name: 'Gone', pc: 'P2', email: 'g@x.pk', on: DateTime.utc(2026, 11, 1));

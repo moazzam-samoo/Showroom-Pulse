@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tahir_showroom/app/core/widgets/app_button.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_offer.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_status_service.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_subscription.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/phone_pairing.dart';
@@ -18,6 +19,27 @@ void main() {
   late int exports, turnOffs, turnedOff, pays, pairs, againOnline;
   late List<PairedPhone> phones;
   late List<String> revoked;
+  late List<(String, BillingPeriod)> upgrades;
+  final offer = CloudOffer.from({
+    'basic': {
+      'name': 'Basic',
+      'order': 1,
+      'prices': {'monthly': 1500, 'yearly': 14000},
+      'active': true
+    },
+    'pro': {
+      'name': 'Pro',
+      'order': 2,
+      'prices': {'monthly': 3000, 'yearly': 28000},
+      'active': true
+    },
+    'max': {
+      'name': 'Max',
+      'order': 3,
+      'prices': {'monthly': 5000, 'yearly': 48000},
+      'active': true
+    },
+  }, null);
 
   CloudSubscription sub({String paidUntil = '', bool lifetime = false, String trialEnds = '2026-12-21'}) =>
       CloudSubscription.fromDoc({
@@ -36,6 +58,7 @@ void main() {
     phones = [];
     revoked = [];
     limit = 1;
+    upgrades = [];
   });
   tearDown(Get.reset);
 
@@ -53,7 +76,27 @@ void main() {
         revokePhone: (uid) async => revoked.add(uid),
         onPairPhone: () => pairs++,
         phoneLimit: () async => limit,
+        loadOffer: () async => offer,
+        isLifetime: () => false,
+        onUpgrade: (id, period) => upgrades.add((id, period)),
+        clock: () => DateTime(2026, 12, 20),
       ));
+
+  CloudSubscription paidOn(String planId, String name, {String period = 'yearly', int price = 28000}) =>
+      CloudSubscription.fromDoc({
+        'trialEndsAt': '2026-11-20',
+        'deleteAt': '2026-11-25',
+        'paidFrom': '2026-12-05',
+        'paidUntil': '2027-12-05',
+        'planId': planId,
+        'planName': name,
+        'period': period,
+        'pricePaidPkr': price,
+        'phones': 3,
+        'branches': 2,
+        'staff': 5,
+        'support': 'normal',
+      });
 
   testWidgets('trial: title, until, days left, the banner and the Lifetime note', (tester) async {
     status.subscription.value = sub(lifetime: true);
@@ -89,8 +132,8 @@ void main() {
   });
 
   testWidgets('the online copy was deleted: Go Online again', (tester) async {
-    status.subscription.value = CloudSubscription.fromDoc(
-        {'trialEndsAt': '2026-11-16', 'deleteAt': '2026-11-21', 'deletedAt': '2026-11-21'});
+    status.subscription.value =
+        CloudSubscription.fromDoc({'trialEndsAt': '2026-11-16', 'deleteAt': '2026-11-21', 'deletedAt': '2026-11-21'});
     controller();
     await pumpWidgetInApp(tester, const CloudSubscriptionPanel());
     expect(find.textContaining('deleted'), findsWidgets);
@@ -183,6 +226,55 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(revoked, ['p1']);
     expect(find.text('Pixel 7'), findsNothing);
+  });
+
+  group('Your plan', () {
+    testWidgets('the category, period, paid until with days left, and what it includes', (tester) async {
+      status.subscription.value = paidOn('pro', 'Pro');
+      final c = controller(payable: true);
+      await tester.runAsync(c.loadPlans);
+      await pumpWidgetInApp(tester, const CloudSubscriptionPanel());
+      expect(find.byKey(const Key('cloud.planBadge')), findsOneWidget);
+      expect(find.text('Pro · Yearly'), findsOneWidget);
+      expect(find.textContaining('Paid until 5 Dec 2027'), findsWidgets);
+      expect(find.text('3 owner phones'), findsOneWidget);
+      expect(find.textContaining('2 branches'), findsOneWidget);
+      expect(find.textContaining('5 staff logins'), findsOneWidget);
+      expect(find.text('Renew'), findsOneWidget);
+    });
+
+    testWidgets('only higher categories are offered, with what is due today and the credit', (tester) async {
+      status.subscription.value = paidOn('pro', 'Pro');
+      final c = controller(payable: true);
+      await tester.runAsync(c.loadPlans);
+      await pumpWidgetInApp(tester, const CloudSubscriptionPanel());
+      expect(find.byKey(const Key('cloud.upgrade.basic')), findsNothing);
+      expect(find.byKey(const Key('cloud.upgrade.pro')), findsNothing);
+      // 350 of 365 days left of Rs 28,000: Rs 26,849 credit.
+      expect(
+          find.descendant(
+              of: find.byKey(const Key('cloud.upgrade.max')), matching: find.textContaining('Rs. 21,151 today')),
+          findsOneWidget);
+      await tester.tap(find.byKey(const Key('cloud.upgrade.max')));
+      expect(upgrades, [('max', BillingPeriod.yearly)]);
+    });
+
+    testWidgets('on the top plan: no upgrades, it says so', (tester) async {
+      status.subscription.value = paidOn('max', 'Max', price: 48000);
+      final c = controller(payable: true);
+      await tester.runAsync(c.loadPlans);
+      await pumpWidgetInApp(tester, const CloudSubscriptionPanel());
+      expect(find.textContaining("You're on the top plan"), findsOneWidget);
+      expect(find.byKey(const Key('cloud.upgrade.max')), findsNothing);
+    });
+
+    testWidgets('on the free trial: no upgrade list (Pay / Renew chooses the plan)', (tester) async {
+      status.subscription.value = sub();
+      final c = controller(payable: true);
+      await tester.runAsync(c.loadPlans);
+      await pumpWidgetInApp(tester, const CloudSubscriptionPanel());
+      expect(find.byKey(const Key('cloud.upgrades')), findsNothing);
+    });
   });
 
   group('banner', () {

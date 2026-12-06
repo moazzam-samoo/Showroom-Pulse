@@ -25,8 +25,8 @@ void main() {
 
   const owner = OwnerDetails(showroom: 'Ali Motors', owner: 'Ali', phone: '0300-1234567', email: 'ali@x.pk');
   const offer = CloudOffer(plans: [
-    OfferPlan(id: 'm1', name: 'Monthly', days: 30, pricePkr: 3400),
-    OfferPlan(id: 'y1', name: 'Yearly', days: 365, pricePkr: 18000, phones: 3),
+    OfferPlan(id: 'm1', name: 'Monthly', prices: {BillingPeriod.monthly: 3400}),
+    OfferPlan(id: 'y1', name: 'Yearly', prices: {BillingPeriod.monthly: 18000}, phones: 3),
   ], trialDays: 15);
   const synced = PublishRun(published: 5, deleted: 0, status: PublishStatus.synced);
 
@@ -42,20 +42,18 @@ void main() {
       fallbackDetails: const OwnerDetails(showroom: 'Ali Motors', owner: 'Ali', phone: '0300', email: ''),
       pollEvery: null,
       loadOffer: () async => offer,
-      makePay: (store, planId) => PayController(
-        loadOffer: () async => const CloudOffer(
-            plans: [
-              OfferPlan(id: 'm1', name: 'Monthly', days: 30, pricePkr: 3400),
-              OfferPlan(id: 'y1', name: 'Yearly', days: 365, pricePkr: 18000, phones: 3),
-            ],
-            trialDays: 15,
-            accounts: PaymentAccounts(jazzCash: '0300-1112223')),
+      makePay: (store, planId, period) => PayController(
+        loadOffer: () async => const CloudOffer(plans: [
+          OfferPlan(id: 'm1', name: 'Monthly', prices: {BillingPeriod.monthly: 3400}),
+          OfferPlan(id: 'y1', name: 'Yearly', prices: {BillingPeriod.monthly: 18000}, phones: 3),
+        ], trialDays: 15, accounts: PaymentAccounts(jazzCash: '0300-1112223')),
         store: store,
         workspace: () async => 'request',
         isLifetime: () => false,
         pickImage: () async => null,
         shrink: (b) async => null,
         initialPlanId: planId,
+        initialPeriod: period,
       ),
     ));
   });
@@ -92,8 +90,11 @@ void main() {
     await pump(tester);
     expect(find.byKey(const Key('goOnline.showroom')), findsOneWidget);
     expect(
-        tester.widget<TextField>(find.descendant(
-            of: find.byKey(const Key('goOnline.showroom')), matching: find.byType(TextField))).controller!.text,
+        tester
+            .widget<TextField>(
+                find.descendant(of: find.byKey(const Key('goOnline.showroom')), matching: find.byType(TextField)))
+            .controller!
+            .text,
         'Ali Motors',
         reason: 'filled from the settings');
     await tester.enterText(find.byKey(const Key('goOnline.email')), 'ali@x.pk');
@@ -311,8 +312,8 @@ void main() {
     expect(find.text('Bikes in stock'), findsOneWidget);
     expect(find.text('Rs. 5,000'), findsNWidgets(2));
     expect(find.textContaining('do not match'), findsOneWidget);
-    final approve = tester.widget<ElevatedButton>(find.descendant(
-        of: find.byKey(const Key('goOnline.approve')), matching: find.byType(ElevatedButton)));
+    final approve = tester.widget<ElevatedButton>(
+        find.descendant(of: find.byKey(const Key('goOnline.approve')), matching: find.byType(ElevatedButton)));
     expect(approve.onPressed, isNull);
     expect(find.byKey(const Key('goOnline.retry')), findsOneWidget);
   });

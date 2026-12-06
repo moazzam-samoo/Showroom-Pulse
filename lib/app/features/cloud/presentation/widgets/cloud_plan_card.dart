@@ -16,7 +16,11 @@ class CloudPlanCard extends StatelessWidget {
     required this.onTap,
     this.oldPrice,
     this.badge,
+    this.note,
   });
+
+  /// A line under the price, such as "Rs 27,250 today, Rs 750 credit".
+  final String? note;
   final bool selected;
   final String title, subtitle, price;
   final String? oldPrice, badge;
@@ -37,8 +41,8 @@ class CloudPlanCard extends StatelessWidget {
           padding: const EdgeInsets.all(AppSpacing.base),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(
-                color: selected ? scheme.primary : Theme.of(context).dividerColor, width: selected ? 2 : 1),
+            border:
+                Border.all(color: selected ? scheme.primary : Theme.of(context).dividerColor, width: selected ? 2 : 1),
             color: selected ? scheme.primary.withValues(alpha: 0.07) : scheme.surface,
             boxShadow: selected
                 ? [BoxShadow(color: scheme.primary.withValues(alpha: 0.18), blurRadius: 12, offset: const Offset(0, 4))]
@@ -60,6 +64,7 @@ class CloudPlanCard extends StatelessWidget {
               if (oldPrice != null)
                 Text(oldPrice!, style: AppTypography.caption().copyWith(decoration: TextDecoration.lineThrough)),
               Text(price, style: AppTypography.h3().copyWith(fontWeight: FontWeight.w700)),
+              if (note != null) Text(note!, style: AppTypography.caption(color: scheme.primary)),
               const SizedBox(height: AppSpacing.sm),
               for (final l in lines)
                 Padding(

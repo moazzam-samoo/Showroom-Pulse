@@ -78,7 +78,7 @@ void main() {
     late String sixMonths;
     setUp(() async {
       sixMonths = (await PlanRepository(store, clock: () => today)
-              .add(const PlanInput(name: '6 Months', days: 180, pricePkr: 8000)))
+              .add(const PlanInput(name: '6 Months', prices: {BillingPeriod.sixMonths: 8000})))
           .id;
     });
 
@@ -124,7 +124,7 @@ void main() {
       subs = SubscriptionRepository(cut, PlanRepository(cut, clock: () => today), clock: () => today, auth: auth);
       requests = TrialRequestRepository(cut, subs, auth, clock: () => today);
       final plan = (await PlanRepository(cut, clock: () => today)
-              .add(const PlanInput(name: '6 Months', days: 180, pricePkr: 8000)))
+              .add(const PlanInput(name: '6 Months', prices: {BillingPeriod.sixMonths: 8000})))
           .id;
       auth.add('u1', 'ali@x.pk');
       cut.docs['trial_requests/u1'] = {
@@ -151,7 +151,7 @@ void main() {
       subs = SubscriptionRepository(rec, PlanRepository(rec, clock: () => today), clock: () => today, auth: auth);
       requests = TrialRequestRepository(rec, subs, auth, clock: () => today);
       final plan = (await PlanRepository(rec, clock: () => today)
-              .add(const PlanInput(name: '6 Months', days: 180, pricePkr: 8000)))
+              .add(const PlanInput(name: '6 Months', prices: {BillingPeriod.sixMonths: 8000})))
           .id;
       auth.add('u1', 'ali@x.pk');
       rec.docs['trial_requests/u1'] = {
@@ -280,7 +280,7 @@ void main() {
     test('deleting the online copy takes the workspace away; Mark paid does not bring it back', () async {
       ask('u1');
       final s = await requests.approve('u1');
-      final plan = await PlanRepository(store).add(const PlanInput(name: 'M', days: 30, pricePkr: 3000));
+      final plan = await PlanRepository(store).add(const PlanInput(name: 'M', prices: {BillingPeriod.monthly: 3000}));
 
       today = DateTime.utc(2026, 12, 21); // trial over, not paid
       await subs.deleteNow(s.id);
@@ -301,7 +301,7 @@ void main() {
       ask('u1');
       final s = await requests.approve('u1');
       expect(store.docs['subscriptions/${s.id}']!['syncUntil'], DateTime.utc(2026, 12, 19, 19));
-      final plan = await PlanRepository(store).add(const PlanInput(name: 'M', days: 30, pricePkr: 3000));
+      final plan = await PlanRepository(store).add(const PlanInput(name: 'M', prices: {BillingPeriod.monthly: 3000}));
       await subs.markPaid(s.id, plan.id);
       expect(store.docs['subscriptions/${s.id}']!['syncUntil'], DateTime.utc(2027, 1, 18, 19),
           reason: 'the last paid day is 4 Jan, then 14 days of grace');

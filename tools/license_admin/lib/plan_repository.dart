@@ -1,63 +1,142 @@
+import 'package:showroom_domain/showroom_domain.dart';
+
 import 'firestore_rest.dart';
 
-/// What the owner types for a Cloud plan.
-class PlanInput {
-  const PlanInput({required this.name, required this.days, required this.pricePkr, this.phones = 1});
-  final String name;
+export 'package:showroom_domain/showroom_domain.dart' show BillingPeriod, CloudBilling;
 
-  /// How long one payment lasts (30, 180, 365, or any number).
-  final int days;
-  final int pricePkr;
+/// What the owner types for a Cloud plan category (Basic, Pro, Max): a
+/// price per period (0 = that period is not sold) and what it includes.
+class PlanInput {
+  const PlanInput({
+    required this.name,
+    required this.prices,
+    this.phones = 1,
+    this.branches = 1,
+    this.staff = 2,
+    this.prioritySupport = false,
+  });
+  final String name;
+  final Map<BillingPeriod, int> prices;
 
   /// Owner phones included.
   final int phones;
+
+  /// Branches included (at most 3, owner decision; used from R2).
+  final int branches;
+
+  /// Staff logins included (used from R2).
+  final int staff;
+  final bool prioritySupport;
 }
 
-/// A Cloud plan as stored in Firestore `plans/<id>` (plan §4.6). The
-/// Windows app's Go Online wizard reads the active ones, sorted by [order].
+/// What a category gives for its prices; the current terms, or earlier
+/// ones kept in the plan's history.
+class PlanTerms {
+  const PlanTerms({
+    required this.prices,
+    required this.phones,
+    this.branches = 1,
+    this.staff = 2,
+    this.prioritySupport = false,
+    this.until,
+  });
+  final Map<BillingPeriod, int> prices;
+  final int phones;
+  final int branches;
+  final int staff;
+  final bool prioritySupport;
+
+  /// When these terms stopped (null: still in force).
+  final DateTime? until;
+
+  /// The price of [period]; 0 when it is not sold.
+  int priceFor(BillingPeriod period) => prices[period] ?? 0;
+
+  /// The periods sold, shortest first.
+  List<BillingPeriod> get periods => [for (final p in BillingPeriod.values) if (priceFor(p) > 0) p];
+
+  Map<String, Object?> toDoc() => {
+        'prices': {for (final p in BillingPeriod.values) p.name: priceFor(p)},
+        'phones': phones,
+        'branches': branches,
+        'staff': staff,
+        'support': prioritySupport ? 'priority' : 'normal',
+        if (until != null) 'until': until,
+      };
+
+  static PlanTerms fromDoc(Map<String, Object?> d) => PlanTerms(
+        prices: _prices(d),
+        phones: d['phones'] as int? ?? 1,
+        branches: d['branches'] as int? ?? 1,
+        staff: d['staff'] as int? ?? 2,
+        prioritySupport: d['support'] == 'priority',
+        until: d['until'] as DateTime?,
+      );
+
+  /// `prices`, or a plan saved before categories (`days` + `pricePkr`).
+  static Map<BillingPeriod, int> _prices(Map<String, Object?> d) {
+    final m = d['prices'];
+    if (m is Map) {
+      return {
+        for (final p in BillingPeriod.values)
+          if (m[p.name] is num) p: (m[p.name] as num).toInt(),
+      };
+    }
+    final period = switch (d['days']) { 30 => BillingPeriod.monthly, 180 => BillingPeriod.sixMonths, 365 => BillingPeriod.yearly, _ => null };
+    final price = d['pricePkr'];
+    return period == null || price is! int ? const {} : {period: price};
+  }
+}
+
+/// A Cloud plan category as stored in Firestore `plans/<id>` (plan §4.6).
+/// The Windows app reads the active ones, sorted by [order], which is also
+/// the rank: a category further down the list is a higher one.
 class CloudPlan {
   const CloudPlan({
     required this.id,
     required this.name,
-    required this.days,
-    required this.pricePkr,
-    required this.phones,
+    required this.terms,
     required this.active,
     required this.order,
     required this.updatedAt,
     this.history = const [],
   });
 
-  /// Earlier terms, oldest first: each held until its `until` (UTC).
-  final List<PlanTerms> history;
-
-  /// The days, price and phones in force at [t] (null: now). An owner who
-  /// paid before an edit gets what the plan said then.
-  PlanTerms termsAt(DateTime? t) {
-    if (t != null) {
-      for (final h in history) {
-        if (t.isBefore(h.until!)) return h;
-      }
-    }
-    return PlanTerms(days: days, pricePkr: pricePkr, phones: phones);
-  }
-
   final String id;
   final String name;
-  final int days;
-  final int pricePkr;
-  final int phones;
+
+  /// What it gives now.
+  final PlanTerms terms;
+
+  /// Earlier terms, oldest first: each held until its `until` (UTC).
+  final List<PlanTerms> history;
 
   /// A hidden plan (false) is not offered; it is never deleted.
   final bool active;
   final int order;
   final DateTime updatedAt;
 
+  int priceFor(BillingPeriod period) => terms.priceFor(period);
+  List<BillingPeriod> get periods => terms.periods;
+  int get phones => terms.phones;
+  int get branches => terms.branches;
+  int get staff => terms.staff;
+  bool get prioritySupport => terms.prioritySupport;
+
+  /// The terms in force at [t] (null: now). An owner who paid before an
+  /// edit gets what the plan said then.
+  PlanTerms termsAt(DateTime? t) {
+    if (t != null) {
+      for (final h in history) {
+        if (h.until != null && t.isBefore(h.until!)) return h;
+      }
+    }
+    return terms;
+  }
+
   Map<String, Object?> toDoc() => {
         'name': name,
-        'days': days,
-        'pricePkr': pricePkr,
-        'phones': phones,
+        ...terms.toDoc(),
         'active': active,
         'order': order,
         'updatedAt': updatedAt,
@@ -67,9 +146,7 @@ class CloudPlan {
   static CloudPlan fromDoc(String id, Map<String, Object?> d) => CloudPlan(
         id: id,
         name: d['name'] as String? ?? '',
-        days: d['days'] as int? ?? 0,
-        pricePkr: d['pricePkr'] as int? ?? 0,
-        phones: d['phones'] as int? ?? 1,
+        terms: PlanTerms.fromDoc(d),
         active: d['active'] as bool? ?? false,
         order: d['order'] as int? ?? 0,
         updatedAt: d['updatedAt'] as DateTime? ?? DateTime.utc(2000),
@@ -83,9 +160,7 @@ class CloudPlan {
       CloudPlan(
         id: id,
         name: input?.name.trim() ?? name,
-        days: input?.days ?? days,
-        pricePkr: input?.pricePkr ?? pricePkr,
-        phones: input?.phones ?? phones,
+        terms: input == null ? terms : _termsOf(input),
         active: active ?? this.active,
         order: order ?? this.order,
         updatedAt: updatedAt ?? this.updatedAt,
@@ -93,25 +168,13 @@ class CloudPlan {
       );
 }
 
-/// What a plan gave for its price at one time.
-class PlanTerms {
-  const PlanTerms({required this.days, required this.pricePkr, required this.phones, this.until});
-  final int days;
-  final int pricePkr;
-  final int phones;
-
-  /// When these terms stopped (null: still in force).
-  final DateTime? until;
-
-  Map<String, Object?> toDoc() => {'days': days, 'pricePkr': pricePkr, 'phones': phones, 'until': until};
-
-  static PlanTerms fromDoc(Map<String, Object?> d) => PlanTerms(
-        days: d['days'] as int? ?? 0,
-        pricePkr: d['pricePkr'] as int? ?? 0,
-        phones: d['phones'] as int? ?? 1,
-        until: d['until'] as DateTime? ?? DateTime.utc(2000),
-      );
-}
+PlanTerms _termsOf(PlanInput i) => PlanTerms(
+      prices: {for (final p in BillingPeriod.values) p: i.prices[p] ?? 0},
+      phones: i.phones,
+      branches: i.branches,
+      staff: i.staff,
+      prioritySupport: i.prioritySupport,
+    );
 
 /// Trial and billing settings in `billing/config` (plan §4.6).
 class BillingConfig {
@@ -151,7 +214,7 @@ class BillingConfig {
 
   /// The price a customer pays for a plan priced [pricePkr].
   int priceFor(int pricePkr, {required bool lifetime}) =>
-      lifetime ? (pricePkr * (100 - lifetimeDiscountPercent) / 100).round() : pricePkr;
+      lifetime ? CloudBilling.withDiscount(pricePkr, percent: lifetimeDiscountPercent) : pricePkr;
 
   static BillingConfig fromDoc(Map<String, Object?> d) => BillingConfig(
         trialDays: d['trialDays'] as int? ?? 15,
@@ -195,9 +258,7 @@ class PlanRepository {
     final doc = CloudPlan(
       id: '',
       name: input.name.trim(),
-      days: input.days,
-      pricePkr: input.pricePkr,
-      phones: input.phones,
+      terms: _termsOf(input),
       active: true,
       order: order,
       updatedAt: _now,
@@ -211,13 +272,28 @@ class PlanRepository {
     final all = await list();
     final old = _find(all, id);
     _validate(input, all, selfId: id);
-    final changed = old.days != input.days || old.pricePkr != input.pricePkr || old.phones != input.phones;
+    final t = _termsOf(input);
+    final o = old.terms;
+    final changed = o.phones != t.phones ||
+        o.branches != t.branches ||
+        o.staff != t.staff ||
+        o.prioritySupport != t.prioritySupport ||
+        BillingPeriod.values.any((p) => o.priceFor(p) != t.priceFor(p));
     final p = old.copyWith(
       input: input,
       updatedAt: _now,
       // Kept so a payment sent before the edit gets the old terms.
       history: changed
-          ? [...old.history, PlanTerms(days: old.days, pricePkr: old.pricePkr, phones: old.phones, until: _now)]
+          ? [
+              ...old.history,
+              PlanTerms(
+                  prices: o.prices,
+                  phones: o.phones,
+                  branches: o.branches,
+                  staff: o.staff,
+                  prioritySupport: o.prioritySupport,
+                  until: _now),
+            ]
           : null,
     );
     await _store.set('plans/$id', p.toDoc());
@@ -283,14 +359,20 @@ class PlanRepository {
   void _validate(PlanInput p, List<CloudPlan> all, {String? selfId}) {
     final name = p.name.trim();
     if (name.isEmpty) throw ArgumentError('Enter the plan name.');
-    if (p.days < 1 || p.days > 3650) throw ArgumentError('Duration must be 1 to 3650 days.');
-    if (p.pricePkr < 1) throw ArgumentError('Enter a price above 0.');
+    if (p.prices.values.any((v) => v < 0)) throw ArgumentError('A price cannot be below 0.');
+    if (!p.prices.values.any((v) => v > 0)) {
+      throw ArgumentError('Enter a price above 0 for at least one period (Monthly, 6 Months or Yearly).');
+    }
     if (p.phones < 1 || p.phones > 50) throw ArgumentError('Number of phones must be 1 to 50.');
+    if (p.branches < 1 || p.branches > 3) throw ArgumentError('Number of branches must be 1 to 3.');
+    if (p.staff < 0 || p.staff > 50) throw ArgumentError('Number of staff logins must be 0 to 50.');
     final clash = all.where((o) => o.id != selfId && o.name.trim().toLowerCase() == name.toLowerCase());
     if (clash.isNotEmpty) throw ArgumentError('A plan named "${clash.first.name}" already exists.');
   }
 
-  static String _describe(PlanInput p) => '${p.name.trim()}: ${p.days} days, Rs ${p.pricePkr}, ${p.phones} phones';
+  static String _describe(PlanInput p) => '${p.name.trim()}: '
+      '${[for (final e in BillingPeriod.values) if ((p.prices[e] ?? 0) > 0) '${e.label} Rs ${p.prices[e]}'].join(', ')}; '
+      '${p.phones} phones, ${p.branches} branches, ${p.staff} staff, ${p.prioritySupport ? 'priority' : 'normal'} support';
 
   Future<void> _log(String action, String target, String detail) =>
       _store.add('billing_log', {'at': _now, 'action': action, 'target': target, 'detail': detail});

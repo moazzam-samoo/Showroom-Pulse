@@ -13,13 +13,16 @@ import '../controllers/pay_controller.dart';
 
 /// Pay / Renew (screen 3) with the real Firebase pieces.
 class PayBinding {
-  static PayController build([String? planId]) => PayController(
+  static PayController build([String? planId, BillingPeriod? period]) => PayController(
         loadOffer: () => CloudOffer.load(FirestorePlanSource()),
         store: CloudConnection.paymentProofs(),
         workspace: CloudAccount.savedWorkspace,
         isLifetime: () => SignedLicense.current.value?.data?.plan == LicensePlan.offline,
         pickImage: pickReceipt,
         initialPlanId: planId,
+        initialPeriod: period,
+        subscription: () =>
+            Get.isRegistered<CloudStatusService>() ? Get.find<CloudStatusService>().subscription.value : null,
         onSent: () {
           if (Get.isRegistered<CloudStatusService>()) Get.find<CloudStatusService>().refresh();
         },

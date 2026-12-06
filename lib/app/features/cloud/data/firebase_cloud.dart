@@ -46,12 +46,12 @@ class FirebaseCloudAuth implements CloudAuth {
   CloudUser? get currentUser => _user(_auth.currentUser);
 
   @override
-  Future<CloudUser> signUp(String email, String password) => _run(() async =>
-      _user((await _auth.createUserWithEmailAndPassword(email: email, password: password)).user)!);
+  Future<CloudUser> signUp(String email, String password) =>
+      _run(() async => _user((await _auth.createUserWithEmailAndPassword(email: email, password: password)).user)!);
 
   @override
-  Future<CloudUser> signIn(String email, String password) => _run(() async =>
-      _user((await _auth.signInWithEmailAndPassword(email: email, password: password)).user)!);
+  Future<CloudUser> signIn(String email, String password) =>
+      _run(() async => _user((await _auth.signInWithEmailAndPassword(email: email, password: password)).user)!);
 
   @override
   Future<void> sendVerificationLink() => _run(() async => _auth.currentUser?.sendEmailVerification());
@@ -114,6 +114,7 @@ class FirestoreTrialRequests implements TrialRequestStore {
   Future<void> write(String uid, Map<String, dynamic> data) =>
       _run(() => _doc(uid).set({...data, 'createdAt': FieldValue.serverTimestamp()}));
 }
+
 /// The free trial length the developer set (`billing/config.trialDays`,
 /// readable by any signed-in login). Null when it is not set.
 Future<int?> cloudTrialDays([FirebaseFirestore? db]) async {
@@ -121,6 +122,7 @@ Future<int?> cloudTrialDays([FirebaseFirestore? db]) async {
   final v = d.data()?['trialDays'];
   return v is int ? v : null;
 }
+
 /// `plans/*` and `billing/config` for the Upgrade card. Readable without
 /// signing in (firebase/firestore.rules): the card shows before Go Online.
 class FirestorePlanSource implements PlanSource {

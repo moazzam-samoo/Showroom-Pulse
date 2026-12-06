@@ -13,7 +13,8 @@ import 'payment_proof.dart';
 /// and the banner. Read at start, every [every] and when Settings → Cloud
 /// opens; the last one read is kept, so offline still shows it.
 class CloudStatusService extends GetxService {
-  CloudStatusService({required this.read, this.readProof, this.every = const Duration(hours: 6), DateTime Function()? clock})
+  CloudStatusService(
+      {required this.read, this.readProof, this.every = const Duration(hours: 6), DateTime Function()? clock})
       : clock = clock ?? DateTime.now;
 
   /// `subscriptions/<ws>`, or null.
@@ -57,8 +58,7 @@ class CloudStatusService extends GetxService {
     final prefs = await SharedPreferences.getInstance();
     final ws = await CloudSyncService.connectedWorkspace();
     // Still the same online workspace, and not turned off meanwhile.
-    Future<bool> stale() async =>
-        generation != _generation || await CloudSyncService.connectedWorkspace() != ws;
+    Future<bool> stale() async => generation != _generation || await CloudSyncService.connectedWorkspace() != ws;
     if (ws == null) {
       subscription.value = null;
       offline.value = false;

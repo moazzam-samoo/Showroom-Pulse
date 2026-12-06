@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import 'package:showroom_domain/showroom_domain.dart' show BillingPeriod;
 
 import 'payment_proof.dart';
 
@@ -60,7 +61,29 @@ class CloudSubscription {
     this.lifetime = false,
     this.proof,
     this.phones,
+    this.planId = '',
+    this.period,
+    this.paidFrom,
+    this.pricePaidPkr = 0,
+    this.branches,
+    this.staff,
+    this.prioritySupport = false,
   });
+
+  /// The category paid for (`plans/<id>`), its period, the day the paid
+  /// period started and what it is worth (for the upgrade credit).
+  final String planId;
+  final BillingPeriod? period;
+  final DateTime? paidFrom;
+  final int pricePaidPkr;
+
+  /// Branches and staff logins of the category (null before categories).
+  final int? branches;
+  final int? staff;
+  final bool prioritySupport;
+
+  /// "Pro · Yearly" (or just the plan name before categories).
+  String get planLabel => period == null ? planName : '$planName · ${period!.label}';
 
   /// Owner phones the plan paid for includes (written by the License
   /// Manager at payment); null on subscriptions written before.
@@ -90,10 +113,16 @@ class CloudSubscription {
         lifetime: lifetime,
         proof: p,
         phones: phones,
+        planId: planId,
+        period: period,
+        paidFrom: paidFrom,
+        pricePaidPkr: pricePaidPkr,
+        branches: branches,
+        staff: staff,
+        prioritySupport: prioritySupport,
       );
 
-  static DateTime? _date(Object? v) =>
-      v is String && v.isNotEmpty ? DateTime.tryParse('${v}T00:00:00Z') : null;
+  static DateTime? _date(Object? v) => v is String && v.isNotEmpty ? DateTime.tryParse('${v}T00:00:00Z') : null;
 
   static String _iso(DateTime? d) => d == null ? '' : DateFormat('yyyy-MM-dd').format(d);
 
@@ -107,6 +136,13 @@ class CloudSubscription {
         lifetime: d['lifetime'] == true,
         proof: d['proof'] is Map ? ProofState.fromDoc((d['proof'] as Map).cast<String, Object?>()) : null,
         phones: d['phones'] is int ? d['phones'] as int : null,
+        planId: d['planId'] is String ? d['planId'] as String : '',
+        period: BillingPeriod.parse(d['period']),
+        paidFrom: _date(d['paidFrom']),
+        pricePaidPkr: d['pricePaidPkr'] is int ? d['pricePaidPkr'] as int : 0,
+        branches: d['branches'] is int ? d['branches'] as int : null,
+        staff: d['staff'] is int ? d['staff'] as int : null,
+        prioritySupport: d['support'] == 'priority',
       );
 
   /// For the prefs cache (offline shows the last one read).
@@ -120,6 +156,13 @@ class CloudSubscription {
         'lifetime': lifetime,
         if (proof != null) 'proof': proof!.toJson(),
         if (phones != null) 'phones': phones,
+        'planId': planId,
+        if (period != null) 'period': period!.name,
+        'paidFrom': _iso(paidFrom),
+        'pricePaidPkr': pricePaidPkr,
+        if (branches != null) 'branches': branches,
+        if (staff != null) 'staff': staff,
+        'support': prioritySupport ? 'priority' : 'normal',
       };
 
   static CloudSubscription fromJson(Map<String, Object?> m) => fromDoc(m);

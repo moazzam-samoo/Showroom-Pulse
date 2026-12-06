@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:showroom_firestore/showroom_firestore.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_offer.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_subscription.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/payment_proof.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/controllers/pay_controller.dart';
 
@@ -28,11 +29,26 @@ class MemoryProofs implements PaymentProofStore {
 }
 
 CloudOffer testOffer({bool accounts = true}) => CloudOffer.from({
-      'm': {'name': 'Monthly', 'days': 30, 'pricePkr': 3000, 'active': true, 'order': 0},
-      'y': {'name': 'Yearly', 'days': 365, 'pricePkr': 30000, 'active': true, 'order': 1},
+      'm': {
+        'name': 'Monthly',
+        'prices': {'monthly': 3000},
+        'active': true,
+        'order': 0
+      },
+      'y': {
+        'name': 'Yearly',
+        'prices': {'monthly': 30000},
+        'active': true,
+        'order': 1
+      },
     }, {
       'lifetimeDiscountPercent': 20,
-      if (accounts) ...{'jazzCash': '0300-1234567', 'easyPaisa': '0345-7654321', 'accountNumber': 'PK00MEZN0000', 'bankName': 'Meezan Bank'},
+      if (accounts) ...{
+        'jazzCash': '0300-1234567',
+        'easyPaisa': '0345-7654321',
+        'accountNumber': 'PK00MEZN0000',
+        'bankName': 'Meezan Bank'
+      },
     });
 
 /// Screen 3, Pay / Renew (plan §4.6, W2b).
@@ -102,6 +118,8 @@ void main() {
     expect(proofs.docs['ws-1'], {
       'planId': 'y',
       'planName': 'Yearly',
+      'period': 'monthly',
+      'kind': 'firstPlan',
       'amountPkr': 30000,
       'method': 'bank',
       'tid': 'TX-998877',
@@ -181,6 +199,93 @@ void main() {
     await c.submit();
     expect(c.error.value, contains('how you paid'));
     expect(proofs.docs, isEmpty);
+  });
+
+  group('categories and periods', () {
+    final cats = CloudOffer.from({
+      'basic': {
+        'name': 'Basic',
+        'order': 1,
+        'prices': {'monthly': 1500, 'yearly': 14000},
+        'active': true
+      },
+      'pro': {
+        'name': 'Pro',
+        'order': 2,
+        'prices': {'monthly': 3000, 'yearly': 28000},
+        'active': true
+      },
+      'max': {
+        'name': 'Max',
+        'order': 3,
+        'prices': {'monthly': 5000, 'yearly': 48000},
+        'active': true
+      },
+    }, {
+      'jazzCash': '0300-1234567'
+    });
+    CloudSubscription? sub;
+
+    PayController makeCats({String? planId, BillingPeriod? period}) => PayController(
+          loadOffer: () async => cats,
+          store: proofs,
+          workspace: () async => 'ws-1',
+          isLifetime: () => false,
+          pickImage: () async => null,
+          subscription: () => sub,
+          clock: () => DateTime(2026, 12, 20),
+          initialPlanId: planId,
+          initialPeriod: period,
+        );
+
+    setUp(() => sub = null);
+
+    test('the period switch: the price of the chosen period, sent with the proof', () async {
+      final c = makeCats(planId: 'pro');
+      await c.load();
+      expect(c.amount, 3000);
+      c.choosePeriod(BillingPeriod.yearly);
+      expect(c.amount, 28000);
+      c
+        ..chooseMethod(PayMethod.jazzCash)
+        ..tid.value = 'T1';
+      await c.submit();
+      expect((proofs.docs['ws-1']!['period'], proofs.docs['ws-1']!['kind'], proofs.docs['ws-1']!['amountPkr']),
+          ('yearly', 'firstPlan', 28000));
+    });
+
+    test('opened on a plan and period (Upgrade on Your plan): both are chosen', () async {
+      final c = makeCats(planId: 'max', period: BillingPeriod.yearly);
+      await c.load();
+      expect((c.plan.value!.id, c.period.value, c.amount), ('max', BillingPeriod.yearly, 48000));
+    });
+
+    test('mid-plan: the own category renews, higher ones upgrade with the credit, lower ones are not offered',
+        () async {
+      sub = CloudSubscription.fromDoc({
+        'trialEndsAt': '2026-11-20',
+        'deleteAt': '2026-11-25',
+        'paidFrom': '2026-12-05',
+        'paidUntil': '2027-01-04',
+        'planId': 'pro',
+        'planName': 'Pro',
+        'period': 'monthly',
+        'pricePaidPkr': 3000,
+      });
+      final c = makeCats();
+      await c.load();
+      expect(c.plans.map((p) => p.id), ['pro', 'max']);
+      expect(c.plan.value!.id, 'pro', reason: 'Renew is the first choice');
+      expect((c.quote!.kind, c.amount), (PaymentKind.renew, 3000));
+      c.choosePlan(c.plans.last);
+      expect((c.quote!.kind, c.quote!.creditPkr, c.amount), (PaymentKind.upgrade, 1500, 3500));
+      c
+        ..chooseMethod(PayMethod.jazzCash)
+        ..tid.value = 'T2';
+      await c.submit();
+      expect((proofs.docs['ws-1']!['kind'], proofs.docs['ws-1']!['creditPkr'], proofs.docs['ws-1']!['amountPkr']),
+          ('upgrade', 1500, 3500));
+    });
   });
 }
 // Authored by: Moazzam Samoo

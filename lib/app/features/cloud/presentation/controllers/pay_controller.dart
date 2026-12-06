@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:showroom_firestore/showroom_firestore.dart';
+import 'package:tahir_showroom/app/core/utils/price_formatter.dart';
 
 import '../../domain/cloud_offer.dart';
+import '../../domain/cloud_subscription.dart';
 import '../../domain/payment_proof.dart';
 
 /// Screen 3, Pay / Renew (plan §4.6, W2b): choose a plan, pay by JazzCash,
@@ -20,7 +22,11 @@ class PayController extends GetxController {
     Future<Uint8List?> Function(List<int> bytes)? shrink,
     this.onSent,
     this.initialPlanId,
-  }) : shrink = shrink ?? ((b) => compute(ReceiptImage.shrink, b));
+    this.initialPeriod,
+    this.subscription,
+    DateTime Function()? clock,
+  })  : clock = clock ?? DateTime.now,
+        shrink = shrink ?? ((b) => compute(ReceiptImage.shrink, b));
 
   final Future<CloudOffer> Function() loadOffer;
   final PaymentProofStore store;
@@ -34,6 +40,14 @@ class PayController extends GetxController {
   /// The plan chosen in Go Online, chosen here first when it is offered.
   String? initialPlanId;
 
+  /// The period chosen in Go Online or on Your plan.
+  BillingPeriod? initialPeriod;
+
+  /// The running subscription (null before Go Online): the own category
+  /// renews, a higher one is an upgrade with the credit, a lower one waits.
+  final CloudSubscription? Function()? subscription;
+  final DateTime Function() clock;
+
   /// After a proof is sent (refreshes the banner).
   final void Function()? onSent;
 
@@ -41,6 +55,7 @@ class PayController extends GetxController {
   final loading = false.obs;
   final loadError = ''.obs;
   final plan = Rxn<OfferPlan>();
+  final period = BillingPeriod.monthly.obs;
   final method = Rxn<PayMethod>();
   final tid = ''.obs;
   final image = Rxn<Uint8List>();
@@ -52,9 +67,51 @@ class PayController extends GetxController {
   /// The proof in the cloud, if any.
   final proof = Rxn<ProofState>();
 
-  int? get amount {
+  /// The categories offered here: none lower than a plan still running.
+  List<OfferPlan> get plans {
+    final o = offer.value;
+    if (o == null) return const [];
+    final sub = subscription?.call();
+    return [
+      for (final p in o.plans)
+        if (sub == null ||
+            o.quote(sub, p, _periodFor(p), today: clock(), lifetime: false).kind != PaymentKind.lowerTooEarly)
+          p,
+    ];
+  }
+
+  BillingPeriod _periodFor(OfferPlan p) => p.periods.contains(period.value) ? period.value : p.periods.first;
+
+  /// Renew, upgrade (with the credit) or a first plan, for the choice.
+  PaymentQuote? get quote {
     final o = offer.value, p = plan.value;
-    return o == null || p == null ? null : o.priceFor(p, lifetime: isLifetime());
+    if (o == null || p == null || p.priceOf(period.value) <= 0) return null;
+    return o.quote(subscription?.call(), p, period.value, today: clock(), lifetime: isLifetime());
+  }
+
+  /// What to send: the price, less an upgrade's credit.
+  int? get amount => quote?.duePkr;
+
+  /// The note on a category's card: "Renew", or what an upgrade costs today.
+  String? noteFor(OfferPlan p, BillingPeriod per) {
+    final o = offer.value, sub = subscription?.call();
+    if (o == null || sub?.paidUntil == null) return null;
+    final q = o.quote(sub, p, per, today: clock(), lifetime: isLifetime());
+    return switch (q.kind) {
+      PaymentKind.renew when p.id == sub!.planId => 'Renew',
+      PaymentKind.upgrade => '${_rs(q.duePkr)} today, ${_rs(q.creditPkr)} credit',
+      _ => null,
+    };
+  }
+
+  static String _rs(int v) => PriceFormatter.formatPKR(v.toDouble());
+
+  void choosePeriod(BillingPeriod p) {
+    period.value = p;
+    final cur = plan.value;
+    if (cur != null && cur.priceOf(p) <= 0) {
+      plan.value = plans.where((x) => x.priceOf(p) > 0).firstOrNull ?? cur;
+    }
   }
 
   List<String> get details {
@@ -76,12 +133,25 @@ class PayController extends GetxController {
       final p = ws == null ? null : await store.read(ws);
       offer.value = o;
       proof.value = p;
-      final wanted = o.plans.where((x) => x.id == initialPlanId).firstOrNull;
+      final sub = subscription?.call();
+      final wantedPeriod = initialPeriod ?? sub?.period;
+      if (wantedPeriod != null && o.periods.contains(wantedPeriod)) {
+        period.value = wantedPeriod;
+      } else if (!o.periods.contains(period.value) && o.periods.isNotEmpty) {
+        period.value = o.periods.first;
+      }
+      final shown = plans;
+      final wanted = shown.where((x) => x.id == (initialPlanId ?? sub?.planId)).firstOrNull;
       initialPlanId = null;
+      initialPeriod = null;
       if (wanted != null) {
         plan.value = wanted;
-      } else if (plan.value == null || !o.plans.any((x) => x.id == plan.value!.id)) {
-        plan.value = o.plans.firstOrNull;
+      } else if (plan.value == null || !shown.any((x) => x.id == plan.value!.id)) {
+        plan.value = shown.where((x) => x.priceOf(period.value) > 0).firstOrNull ?? shown.firstOrNull;
+      }
+      final chosen = plan.value;
+      if (chosen != null && chosen.priceOf(period.value) <= 0 && chosen.periods.isNotEmpty) {
+        period.value = chosen.periods.first;
       }
       final ways = o.accounts.methods;
       if (!ways.contains(method.value)) method.value = ways.firstOrNull;
@@ -95,7 +165,11 @@ class PayController extends GetxController {
     }
   }
 
-  void choosePlan(OfferPlan p) => plan.value = p;
+  void choosePlan(OfferPlan p) {
+    plan.value = p;
+    if (p.priceOf(period.value) <= 0 && p.periods.isNotEmpty) period.value = p.periods.first;
+  }
+
   void chooseMethod(PayMethod m) => method.value = m;
 
   Future<void> pickReceipt() async {
@@ -124,7 +198,7 @@ class PayController extends GetxController {
   Future<void> submit() async {
     if (sending.value) return;
     error.value = '';
-    final p = plan.value, m = method.value, price = amount;
+    final p = plan.value, m = method.value, q = quote, price = amount;
     if (p == null || price == null) {
       error.value = 'Choose a plan.';
       return;
@@ -147,7 +221,16 @@ class PayController extends GetxController {
       await store.send(
           ws,
           PaymentProof(
-              planId: p.id, planName: p.name, amountPkr: price, method: m, tid: tid.value, image: image.value));
+            planId: p.id,
+            planName: p.name,
+            period: period.value,
+            kind: q?.kind,
+            creditPkr: q?.creditPkr ?? 0,
+            amountPkr: price,
+            method: m,
+            tid: tid.value,
+            image: image.value,
+          ));
       proof.value = ProofState(status: ProofStatus.sent, tid: tid.value.trim(), amountPkr: price);
       onSent?.call();
     } catch (e) {

@@ -247,7 +247,11 @@ class _RestPairings implements PairingStore {
 
   @override
   Future<void> deny(String code) => _call((c) async {
-        _ok(await _commit(c, [_set('pairings/$code', {'status': 'denied'}, mask: true)]), 'deny phone');
+        _ok(
+            await _commit(c, [
+              _set('pairings/$code', {'status': 'denied'}, mask: true)
+            ]),
+            'deny phone');
       });
 
   @override
@@ -270,7 +274,10 @@ class _RestPairings implements PairingStore {
 
   @override
   Future<void> revoke(String workspace, String phoneUid) => _call((c) async {
-        _ok(await _commit(c, [_set('workspaces/$workspace/members/$phoneUid', {'status': 'revoked'}, mask: true)]),
+        _ok(
+            await _commit(c, [
+              _set('workspaces/$workspace/members/$phoneUid', {'status': 'revoked'}, mask: true)
+            ]),
             'revoke phone');
       });
 }

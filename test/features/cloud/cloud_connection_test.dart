@@ -20,8 +20,8 @@ void main() {
     expect(await store.changeSeq('ws-abc123'), 7);
     final r = seen.single;
     expect(r.headers['authorization'], 'Bearer owner-token');
-    expect(r.url.path,
-        '/v1/projects/showroom-management-syst-6a941/databases/(default)/documents/workspaces/ws-abc123');
+    expect(
+        r.url.path, '/v1/projects/showroom-management-syst-6a941/databases/(default)/documents/workspaces/ws-abc123');
   });
   // The Firestore plugin on Windows keeps the token from before the
   // approval (no `ws` claim: 403, found live); workspace documents are read
@@ -47,9 +47,9 @@ void main() {
   });
 
   test('no subscription is null; refused is an error', () async {
-    Future<Map<String, Object?>?> Function(String) reader(int code) => CloudConnection.subscriptionReaderWith(
-        ({bool refresh = false}) async => 't',
-        client: MockClient((_) async => http.Response('{"error": {"code": $code}}', code)));
+    Future<Map<String, Object?>?> Function(String) reader(int code) =>
+        CloudConnection.subscriptionReaderWith(({bool refresh = false}) async => 't',
+            client: MockClient((_) async => http.Response('{"error": {"code": $code}}', code)));
     expect(await reader(404)('ws-1'), isNull);
     await expectLater(reader(403)('ws-1'), throwsA(isA<FirestoreException>()));
   });
@@ -75,7 +75,8 @@ void main() {
           client: MockClient((r) async {
         seen.add(r);
         return r.url.path.endsWith('/u1')
-            ? http.Response('{"fields": {"status": {"stringValue": "approved"}, "workspace": {"stringValue": "ws-1"}}}', 200)
+            ? http.Response(
+                '{"fields": {"status": {"stringValue": "approved"}, "workspace": {"stringValue": "ws-1"}}}', 200)
             : http.Response('{}', 404);
       }));
       expect(await store.read('u1'), {'status': 'approved', 'workspace': 'ws-1'});
@@ -86,8 +87,8 @@ void main() {
 
     test('write: one commit with the server time as createdAt', () async {
       late Map<String, dynamic> body;
-      final store = CloudConnection.trialRequestsWith(({bool refresh = false}) async => 't',
-          client: MockClient((r) async {
+      final store =
+          CloudConnection.trialRequestsWith(({bool refresh = false}) async => 't', client: MockClient((r) async {
         expect(r.url.path, endsWith('/documents:commit'));
         body = jsonDecode(r.body) as Map<String, dynamic>;
         return http.Response('{}', 200);

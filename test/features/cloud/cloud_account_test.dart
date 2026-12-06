@@ -331,27 +331,23 @@ void main() {
       auth.users['ali@x.pk'] = (uid: 'u7', password: 'secret123', verified: true);
       await expectLater(
           account.signUp(owner, 'secret123'),
-          throwsA(isA<CloudAccountException>()
-              .having((e) => e.message, 'message', contains('already has an account'))));
+          throwsA(
+              isA<CloudAccountException>().having((e) => e.message, 'message', contains('already has an account'))));
       await expectLater(
           account.signIn('ali@x.pk', 'wrong-pass'),
           throwsA(isA<CloudAccountException>()
               .having((e) => e.message, 'message', 'Sign-in failed. Check the email and password.')));
       auth.offline = true;
-      await expectLater(
-          account.signIn('ali@x.pk', 'secret123'),
-          throwsA(isA<CloudAccountException>()
-              .having((e) => e.message, 'message', contains('internet'))));
+      await expectLater(account.signIn('ali@x.pk', 'secret123'),
+          throwsA(isA<CloudAccountException>().having((e) => e.message, 'message', contains('internet'))));
     });
 
     test('the cloud refusing (rules) becomes a plain message, not a crash', () async {
       await account.signUp(owner, 'secret123');
       auth.verify();
       requests.refuse = true;
-      await expectLater(
-          account.status(),
-          throwsA(isA<CloudAccountException>()
-              .having((e) => e.message, 'message', contains('online service'))));
+      await expectLater(account.status(),
+          throwsA(isA<CloudAccountException>().having((e) => e.message, 'message', contains('online service'))));
     });
 
     test('status offline keeps the last known step', () async {

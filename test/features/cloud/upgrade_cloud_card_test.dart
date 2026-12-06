@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_account.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_offer.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_subscription.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/controllers/upgrade_cloud_controller.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/widgets/upgrade_cloud_card.dart';
 
@@ -36,8 +37,16 @@ void main() {
   late bool lifetime;
   late int opened;
 
-  Map<String, Object?> plan(String name, int days, int price, int order) =>
-      {'name': name, 'days': days, 'pricePkr': price, 'phones': 1, 'active': true, 'order': order};
+  Map<String, Object?> plan(String name, int monthly, int yearly, int order, {int phones = 1}) => {
+        'name': name,
+        'prices': {'monthly': monthly, 'sixMonths': monthly * 5, 'yearly': yearly},
+        'phones': phones,
+        'branches': 1,
+        'staff': 2,
+        'support': 'normal',
+        'active': true,
+        'order': order,
+      };
 
   UpgradeCloudController make() => UpgradeCloudController(
         source: source,
@@ -47,7 +56,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    source = _Plans({'m': plan('Monthly', 30, 3000, 0), 'y': plan('Yearly', 365, 30000, 1)},
+    source = _Plans({'b': plan('Basic', 1500, 14000, 0), 'p': plan('Pro', 3000, 28000, 1, phones: 3)},
         {'trialDays': 15, 'lifetimeDiscountPercent': 20});
     lifetime = false;
     opened = 0;
@@ -58,8 +67,29 @@ void main() {
     test('loads the plans; a new PC has not started', () async {
       final c = make();
       await c.load();
-      expect(c.offer.value!.plans.map((p) => p.name), ['Monthly', 'Yearly']);
+      expect(c.offer.value!.plans.map((p) => p.name), ['Basic', 'Pro']);
       expect((c.offline.value, c.stage.value), (false, CloudStage.notStarted));
+    });
+
+    test('Turn off Cloud remembers a paid plan (not a trial); going online again forgets it', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await UpgradeCloudController.rememberPlan(
+          CloudSubscription.fromDoc({'trialEndsAt': '2026-12-21', 'deleteAt': '2026-12-26'}));
+      expect(prefs.getString(UpgradeCloudController.rememberedPlanKey), isNull, reason: 'a trial is not kept');
+      await UpgradeCloudController.rememberPlan(CloudSubscription.fromDoc({
+        'trialEndsAt': '2026-11-20',
+        'deleteAt': '2026-11-25',
+        'paidUntil': '2027-12-05',
+        'planName': 'Pro',
+        'period': 'yearly',
+      }));
+      final c = make();
+      await c.load();
+      expect(c.remembered.value?.plan, 'Pro · Yearly');
+      await prefs.setString(CloudAccount.workspaceKey, 'ws-1');
+      await prefs.setString(CloudAccount.uploadApprovedKey, 'ws-1');
+      await c.load();
+      expect(prefs.getString(UpgradeCloudController.rememberedPlanKey), isNull);
     });
 
     test('no internet: offline, and Retry loads them later', () async {
@@ -158,15 +188,43 @@ void main() {
       return c;
     }
 
-    testWidgets('benefits, the free trial, plans with prices and Go Online', (tester) async {
+    testWidgets('benefits, the free trial, categories with their monthly prices and Go Online', (tester) async {
       await pump(tester);
       expect(find.textContaining('phone'), findsWidgets);
       expect(find.textContaining('keeps working'), findsOneWidget);
       expect(find.textContaining('15 days free'), findsWidgets);
-      expect(find.text('Monthly'), findsOneWidget);
+      expect(find.text('Basic'), findsOneWidget);
+      expect(find.text('Rs. 1,500'), findsOneWidget);
       expect(find.text('Rs. 3,000'), findsOneWidget);
-      expect(find.text('Rs. 30,000'), findsOneWidget);
-      expect(find.text('1 year'), findsOneWidget);
+      expect(find.text('3 owner phones'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('cloud.goOnline')));
+      expect(opened, 1);
+    });
+
+    testWidgets('the period switch shows the 6 Months and Yearly prices, kept for Go Online', (tester) async {
+      final c = await pump(tester);
+      expect(find.byKey(const Key('cloud.period.monthly')), findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const Key('cloud.period.yearly')));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(c.period.value, BillingPeriod.yearly);
+      expect(find.text('Rs. 28,000'), findsOneWidget);
+      expect(find.text('Rs. 3,000'), findsNothing);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('cloud_chosen_period'), 'yearly');
+    });
+
+    testWidgets('after Turn off Cloud with a paid plan: the plan is remembered, no trial is offered', (tester) async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+          UpgradeCloudController.rememberedPlanKey, '{"plan":"Pro · Yearly","paidUntil":"2027-12-05"}');
+      await pump(tester);
+      expect(find.textContaining('You have Pro · Yearly, paid until 5 Dec 2027'), findsOneWidget);
+      expect(find.textContaining('Sign in to turn Cloud on again'), findsOneWidget);
+      expect(find.byKey(const Key('cloud.plan.trial')), findsNothing);
+      expect(find.text('Turn Cloud on again'), findsOneWidget);
       await tester.tap(find.byKey(const Key('cloud.goOnline')));
       expect(opened, 1);
     });
@@ -178,14 +236,14 @@ void main() {
       expect(find.text('Start free trial'), findsOneWidget);
 
       await tester.runAsync(() async {
-        await tester.tap(find.byKey(const Key('cloud.plan.y')));
+        await tester.tap(find.byKey(const Key('cloud.plan.p')));
         await Future<void>.delayed(const Duration(milliseconds: 20));
       });
       await tester.pump(const Duration(milliseconds: 300));
-      expect(c.choice.value, 'y');
-      expect(find.text('Continue with Yearly'), findsOneWidget);
+      expect(c.choice.value, 'p');
+      expect(find.text('Continue with Pro · Monthly'), findsOneWidget);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('cloud_chosen_plan'), 'y', reason: 'Go Online opens with this plan chosen');
+      expect(prefs.getString('cloud_chosen_plan'), 'p', reason: 'Go Online opens with this plan chosen');
 
       await tester.runAsync(() async {
         await tester.tap(find.byKey(const Key('cloud.plan.trial')));
@@ -202,7 +260,7 @@ void main() {
       await pump(tester);
       expect(find.text('Go Online in progress'), findsOneWidget);
       expect(find.byKey(const Key('cloud.plan.trial')), findsOneWidget);
-      expect(find.byKey(const Key('cloud.plan.y')), findsOneWidget);
+      expect(find.byKey(const Key('cloud.plan.p')), findsOneWidget);
     });
 
     testWidgets('a Lifetime license sees both prices and the discount', (tester) async {
@@ -225,7 +283,7 @@ void main() {
       });
       await tester.pump();
       expect(c.offline.value, isFalse);
-      expect(find.text('Monthly'), findsOneWidget);
+      expect(find.text('Basic'), findsOneWidget);
     });
 
     testWidgets('no plans yet: a note instead of an empty row', (tester) async {
@@ -245,7 +303,7 @@ void main() {
       await prefs.setString(CloudAccount.lastStepKey, GoOnlineStep.upload.name);
       await tester.runAsync(c.load);
       await tester.pump();
-      expect(find.text('Monthly'), findsNothing, reason: 'approved: the plan is no longer changed here');
+      expect(find.text('Basic'), findsNothing, reason: 'approved: the plan is no longer changed here');
       await prefs.setString(CloudAccount.workspaceKey, 'ws-1');
       await prefs.setString(CloudAccount.uploadApprovedKey, 'ws-1');
       await tester.runAsync(c.load);
@@ -258,7 +316,7 @@ void main() {
       testWidgets('fits a narrow settings panel, ${dark ? 'dark' : 'light'}', (tester) async {
         lifetime = true;
         source.docs = {
-          for (var i = 0; i < 4; i++) 'p$i': plan('Plan number $i', 30 * (i + 1), 3000 * (i + 1), i),
+          for (var i = 0; i < 4; i++) 'p$i': plan('Plan number $i', 3000 * (i + 1), 30000 * (i + 1), i),
         };
         await pump(tester, dark: dark, size: const Size(560, 900));
         expect(tester.takeException(), isNull);

@@ -5,6 +5,7 @@
 /// same way. No Flutter, GetX or Isar imports (see test/purity_test.dart).
 library showroom_domain;
 
+export 'src/billing/cloud_billing.dart';
 export 'src/capital/capital_pools.dart';
 export 'src/installments/contract_enums.dart';
 export 'src/installments/contract_terms.dart';

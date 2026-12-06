@@ -129,8 +129,8 @@ void main() {
         seen.add(r);
         return http.Response('{}', 200);
       }));
-      await store.send(
-          'ws-1', PaymentProof(planId: 'p1', planName: 'Monthly', amountPkr: 3000, method: PayMethod.jazzCash, tid: 'T1'));
+      await store.send('ws-1',
+          PaymentProof(planId: 'p1', planName: 'Monthly', amountPkr: 3000, method: PayMethod.jazzCash, tid: 'T1'));
       final r = seen.single;
       expect(r.headers['authorization'], 'Bearer owner-token');
       expect(r.url.path, endsWith('/documents:commit'));
@@ -143,17 +143,17 @@ void main() {
     });
 
     test('read: the proof, or null; refused is an error', () async {
-      PaymentProofStore store(int code, String body) => CloudConnection.paymentProofsWith(
-          ({bool refresh = false}) async => 't',
-          client: MockClient((_) async => http.Response(body, code)));
+      PaymentProofStore store(int code, String body) =>
+          CloudConnection.paymentProofsWith(({bool refresh = false}) async => 't',
+              client: MockClient((_) async => http.Response(body, code)));
       final s = await store(200, '{"fields": {"status": {"stringValue": "sent"}, "tid": {"stringValue": "T1"}}}')
           .read('ws-1');
       expect((s!.status, s.tid), (ProofStatus.sent, 'T1'));
       expect(await store(404, '{}').read('ws-1'), isNull);
       await expectLater(store(403, '{}').read('ws-1'), throwsA(isA<FirestoreException>()));
       await expectLater(
-          store(403, '{}').send('ws-1',
-              PaymentProof(planId: 'p', planName: 'M', amountPkr: 1, method: PayMethod.bank, tid: 'T')),
+          store(403, '{}')
+              .send('ws-1', PaymentProof(planId: 'p', planName: 'M', amountPkr: 1, method: PayMethod.bank, tid: 'T')),
           throwsA(isA<FirestoreException>()));
     });
   });

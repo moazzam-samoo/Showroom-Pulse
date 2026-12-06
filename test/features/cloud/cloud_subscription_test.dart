@@ -52,8 +52,7 @@ void main() {
   test('unpaid after the trial: sync stopped, delete in N days, the PC data is safe', () {
     final s = on(doc(), DateTime(2026, 12, 23));
     expect((s.kind, s.syncing, s.daysLeft), (CloudPlanKind.unpaid, false, 3));
-    expect(s.banner,
-        'Sync stopped. Pay within 3 days or the online copy is deleted. Your data on this PC is safe.');
+    expect(s.banner, 'Sync stopped. Pay within 3 days or the online copy is deleted. Your data on this PC is safe.');
     expect(s.severity, BannerSeverity.error);
   });
 

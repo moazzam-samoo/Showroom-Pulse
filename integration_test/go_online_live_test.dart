@@ -341,7 +341,7 @@ void main() {
       account: account,
       upload: (_) async => throw StateError('no upload in this phase'),
       loadOffer: () async => offer,
-      makePay: (store, id) => PayController(
+      makePay: (store, id, period) => PayController(
         loadOffer: () async => offer,
         store: store,
         workspace: () async => 'request',
@@ -349,6 +349,7 @@ void main() {
         pickImage: () async => null,
         shrink: (b) async => null,
         initialPlanId: id,
+        initialPeriod: period,
       ),
       pollEvery: null,
     );
@@ -512,7 +513,8 @@ void main() {
     final offer = await CloudOffer.load(source);
     for (final p in offer.plans) {
       // ignore: avoid_print
-      print('SIM_PLAN ${p.name}: ${p.days} days, Rs ${p.pricePkr} (Lifetime Rs ${offer.priceFor(p, lifetime: true)})');
+      print('SIM_PLAN ${p.name}: ${[for (final per in p.periods) '${per.label} Rs ${p.priceOf(per)} '
+          '(Lifetime Rs ${offer.priceFor(p, per, lifetime: true)})'].join(', ')}; ${p.features.join(', ')}');
     }
     // ignore: avoid_print
     print('SIM_TRIAL_DAYS=${offer.trialDays} SIM_LIFETIME_OFF=${offer.lifetimeDiscountPercent}%');

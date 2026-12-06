@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
+import '../../domain/cloud_offer.dart';
 import '../../domain/cloud_status_service.dart';
 import '../../domain/phone_pairing.dart';
 
@@ -18,7 +19,56 @@ class CloudSubscriptionController extends GetxController {
     this.revokePhone,
     this.onPairPhone,
     this.phoneLimit,
-  });
+    this.loadOffer,
+    this.isLifetime,
+    this.onUpgrade,
+    DateTime Function()? clock,
+  }) : clock = clock ?? DateTime.now;
+
+  /// The categories and prices (`plans/*`) for the upgrades on Your plan.
+  final Future<CloudOffer> Function()? loadOffer;
+  final bool Function()? isLifetime;
+
+  /// Opens Pay / Renew on a higher category and period.
+  final void Function(String planId, BillingPeriod period)? onUpgrade;
+  final DateTime Function() clock;
+  final offer = Rxn<CloudOffer>();
+
+  /// The categories above the one paid for, each with its period (the
+  /// plan's own when sold) and what an upgrade costs today.
+  List<({OfferPlan plan, BillingPeriod period, PaymentQuote quote})> get upgrades {
+    final o = offer.value, sub = status.subscription.value;
+    if (o == null || sub == null || sub.paidUntil == null || sub.planId.isEmpty) return const [];
+    final own = sub.period ?? BillingPeriod.monthly;
+    return [
+      for (final p in o.higherThan(sub.planId))
+        if (p.periods.isNotEmpty)
+          () {
+            final per = p.periods.contains(own) ? own : p.periods.first;
+            return (
+              plan: p,
+              period: per,
+              quote: o.quote(sub, p, per, today: clock(), lifetime: isLifetime?.call() ?? false),
+            );
+          }(),
+    ];
+  }
+
+  /// The paid category is the highest one offered.
+  bool get onTopPlan {
+    final o = offer.value, sub = status.subscription.value;
+    return o != null && sub?.paidUntil != null && o.isTop(sub!.planId);
+  }
+
+  Future<void> loadPlans() async {
+    final load = loadOffer;
+    if (load == null) return;
+    try {
+      offer.value = await load();
+    } catch (e) {
+      debugPrint('Cloud plans not read for Your plan: $e');
+    }
+  }
 
   final CloudStatusService status;
 

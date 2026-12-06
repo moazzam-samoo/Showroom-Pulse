@@ -14,35 +14,63 @@ void main() {
     repo = PlanRepository(store, clock: () => now);
   });
 
-  PlanInput plan(String name, {int days = 30, int price = 3000, int phones = 1}) =>
-      PlanInput(name: name, days: days, pricePkr: price, phones: phones);
+  PlanInput plan(String name,
+          {int monthly = 3000, int six = 0, int yearly = 0, int phones = 1, int branches = 1, int staff = 2, bool priority = false}) =>
+      PlanInput(
+        name: name,
+        prices: {BillingPeriod.monthly: monthly, BillingPeriod.sixMonths: six, BillingPeriod.yearly: yearly},
+        phones: phones,
+        branches: branches,
+        staff: staff,
+        prioritySupport: priority,
+      );
 
-  group('plans', () {
-    test('a new plan is stored in plans/, active, after the others', () async {
-      final a = await repo.add(plan('Monthly'));
-      final b = await repo.add(plan('Yearly', days: 365, price: 30000, phones: 3));
+  group('plans (categories: Basic, Pro, Max; each sold Monthly, 6 Months, Yearly)', () {
+    test('a new category is stored in plans/ with its three prices and features, after the others', () async {
+      final a = await repo.add(plan('Basic'));
+      final b = await repo.add(plan('Pro', monthly: 3000, six: 15000, yearly: 28000, phones: 3, branches: 2, staff: 5));
 
       expect(store.docs['plans/${b.id}'], {
-        'name': 'Yearly',
-        'days': 365,
-        'pricePkr': 30000,
+        'name': 'Pro',
+        'prices': {'monthly': 3000, 'sixMonths': 15000, 'yearly': 28000},
         'phones': 3,
+        'branches': 2,
+        'staff': 5,
+        'support': 'normal',
         'active': true,
         'order': a.order + 1,
         'updatedAt': now,
       });
-      expect((await repo.list()).map((p) => p.name), ['Monthly', 'Yearly']);
+      expect((await repo.list()).map((p) => p.name), ['Basic', 'Pro']);
+      final pro = (await repo.list()).last;
+      expect((pro.priceFor(BillingPeriod.sixMonths), pro.priceFor(BillingPeriod.yearly)), (15000, 28000));
+      expect(pro.periods, BillingPeriod.values);
     });
 
-    test('names, days, price and phones are checked', () async {
+    test('a period with no price is not sold', () async {
+      final a = await repo.add(plan('Basic', monthly: 1500, yearly: 14000));
+      expect(a.periods, [BillingPeriod.monthly, BillingPeriod.yearly]);
+      expect(a.priceFor(BillingPeriod.sixMonths), 0);
+    });
+
+    test('priority support is stored as support: priority', () async {
+      final m = await repo.add(plan('Max', priority: true));
+      expect(store.docs['plans/${m.id}']!['support'], 'priority');
+      expect((await repo.list()).single.prioritySupport, isTrue);
+    });
+
+    test('names, prices, phones, branches and staff are checked', () async {
       Future<void> bad(PlanInput p, String message) => expectLater(
           repo.add(p), throwsA(isA<ArgumentError>().having((e) => e.message, 'message', contains(message))));
       await bad(plan('  '), 'name');
-      await bad(plan('X', days: 0), 'days');
-      await bad(plan('X', days: 3651), 'days');
-      await bad(plan('X', price: 0), 'price');
+      await bad(plan('X', monthly: 0), 'price');
+      await bad(plan('X', monthly: -1), 'price');
       await bad(plan('X', phones: 0), 'phones');
       await bad(plan('X', phones: 51), 'phones');
+      await bad(plan('X', branches: 0), 'branches');
+      await bad(plan('X', branches: 4), 'branches');
+      await bad(plan('X', staff: -1), 'staff');
+      await bad(plan('X', staff: 51), 'staff');
       expect(store.docs, isEmpty);
     });
 
@@ -51,25 +79,37 @@ void main() {
       await expectLater(repo.add(plan(' monthly ')), throwsA(isA<ArgumentError>()));
     });
 
-    test('edit changes name, days, price and phones; keeps order and active', () async {
-      final a = await repo.add(plan('Monthly'));
+    test('edit changes name, prices and features; keeps order and active', () async {
+      final a = await repo.add(plan('Basic'));
       await repo.setActive(a.id, false);
-      final e = await repo.update(a.id, plan('Month', days: 31, price: 3500, phones: 2));
+      final e = await repo.update(a.id, plan('Basic+', monthly: 3500, yearly: 30000, phones: 2, branches: 2, staff: 4));
 
-      expect((e.name, e.days, e.pricePkr, e.phones, e.active, e.order), ('Month', 31, 3500, 2, false, a.order));
-      expect((await repo.list()).single.pricePkr, 3500);
+      expect((e.name, e.priceFor(BillingPeriod.monthly), e.priceFor(BillingPeriod.yearly), e.phones, e.branches, e.staff),
+          ('Basic+', 3500, 30000, 2, 2, 4));
+      expect((e.active, e.order), (false, a.order));
+      expect((await repo.list()).single.priceFor(BillingPeriod.monthly), 3500);
+    });
+
+    test('an edit keeps the old terms, so a payment sent before it gets what it paid for', () async {
+      final a = await repo.add(plan('Pro', monthly: 3000, yearly: 28000, phones: 3));
+      final paidAt = now.subtract(const Duration(minutes: 1));
+      final later = PlanRepository(store, clock: () => now.add(const Duration(hours: 1)));
+      await later.update(a.id, plan('Pro', monthly: 3500, yearly: 30000, phones: 2));
+      final p = (await repo.list()).single;
+      expect((p.termsAt(paidAt).priceFor(BillingPeriod.yearly), p.termsAt(paidAt).phones), (28000, 3));
+      expect((p.termsAt(null).priceFor(BillingPeriod.yearly), p.termsAt(null).phones), (30000, 2));
     });
 
     test('edit may keep its own name, but not take another plan\'s', () async {
       final a = await repo.add(plan('Monthly'));
-      await repo.add(plan('Yearly', days: 365));
-      await repo.update(a.id, plan('Monthly', price: 4000));
+      await repo.add(plan('Yearly'));
+      await repo.update(a.id, plan('Monthly', monthly: 4000));
       await expectLater(repo.update(a.id, plan('YEARLY')), throwsA(isA<ArgumentError>()));
     });
 
     test('hide and show: nothing is deleted; the app reads only active plans', () async {
       final a = await repo.add(plan('Monthly'));
-      await repo.add(plan('Yearly', days: 365));
+      await repo.add(plan('Yearly'));
       await repo.setActive(a.id, false);
 
       expect((await repo.list()).length, 2);
@@ -99,7 +139,7 @@ void main() {
 
     test('every change is written to billing_log', () async {
       final a = await repo.add(plan('Monthly'));
-      await repo.update(a.id, plan('Monthly', price: 3500));
+      await repo.update(a.id, plan('Monthly', monthly: 3500));
       await repo.setActive(a.id, false);
       final log = (await store.list('billing_log')).map((d) => d.data['action']).toList();
       expect(log, unorderedEquals(['plan added', 'plan edited', 'plan hidden']));

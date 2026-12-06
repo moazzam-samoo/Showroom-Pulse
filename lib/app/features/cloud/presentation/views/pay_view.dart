@@ -10,6 +10,7 @@ import 'package:tahir_showroom/app/core/widgets/app_text_field.dart';
 import '../../domain/cloud_offer.dart';
 import '../../domain/payment_proof.dart';
 import '../controllers/pay_controller.dart';
+import '../widgets/cloud_plan_picker.dart';
 
 /// Screen 3, Pay / Renew (plan §4.6, W2b), as a page.
 class PayPanel extends StatelessWidget {
@@ -24,31 +25,31 @@ class PayPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Get.find<PayController>();
     final body = Obx(() {
-            final offer = c.offer.value;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (!embedded) ...[
-                  Text('Pay / Renew', style: AppTypography.h3()),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    'Pay from your phone or bank, then send the transaction ID here. '
-                    'Sync carries on as soon as the payment is confirmed.',
-                    style: AppTypography.bodyMedium(),
-                  ),
-                  const SizedBox(height: AppSpacing.base),
-                ],
-                if (c.loading.value && offer == null)
-                  const Center(child: CircularProgressIndicator())
-                else if (offer == null)
-                  _LoadError(c)
-                else if (c.waiting)
-                  _Waiting(c)
-                else
-                  _Form(c, offer),
-              ],
-            );
-          });
+      final offer = c.offer.value;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!embedded) ...[
+            Text('Pay / Renew', style: AppTypography.h3()),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Pay from your phone or bank, then send the transaction ID here. '
+              'Sync carries on as soon as the payment is confirmed.',
+              style: AppTypography.bodyMedium(),
+            ),
+            const SizedBox(height: AppSpacing.base),
+          ],
+          if (c.loading.value && offer == null)
+            const Center(child: CircularProgressIndicator())
+          else if (offer == null)
+            _LoadError(c)
+          else if (c.waiting)
+            _Waiting(c)
+          else
+            _Form(c, offer),
+        ],
+      );
+    });
     if (embedded) return body;
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 720),
@@ -141,14 +142,35 @@ class _Form extends StatelessWidget {
         ],
         Text('1. Choose a plan', style: AppTypography.bodyBold()),
         const SizedBox(height: AppSpacing.sm),
-        if (offer.plans.isEmpty)
+        if (c.plans.isEmpty)
           const _Note('No plans are on sale right now.', error: true)
-        else
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: [for (final p in offer.plans) _PlanTile(c, offer, p, lifetime: lifetime)],
+        else ...[
+          CloudPlanPicker(
+            offer: offer,
+            plans: c.plans,
+            period: c.period.value,
+            onPeriod: c.choosePeriod,
+            selected: c.plan.value?.id,
+            onSelect: (id) => c.choosePlan(c.plans.firstWhere((p) => p.id == id)),
+            lifetime: lifetime,
+            keyPrefix: 'pay',
+            noteFor: c.noteFor,
           ),
+          if (lifetime) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text('Lifetime discount ${offer.lifetimeDiscountPercent}% included.',
+                style: AppTypography.caption(color: Colors.green.shade700)),
+          ],
+          if (c.quote?.kind == PaymentKind.upgrade) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Upgrade: the unused part of your plan (${PayPanel.rs(c.quote!.creditPkr)}) is taken off. '
+              'The new plan starts when the payment is confirmed.',
+              key: const Key('pay.upgradeNote'),
+              style: AppTypography.caption(),
+            ),
+          ],
+        ],
         const SizedBox(height: AppSpacing.lg),
         Text('2. Pay', style: AppTypography.bodyBold()),
         const SizedBox(height: AppSpacing.sm),
@@ -179,8 +201,7 @@ class _Form extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (c.amount != null)
-                  Text('Send ${PayPanel.rs(c.amount!)} to:', style: AppTypography.bodyMedium()),
+                if (c.amount != null) Text('Send ${PayPanel.rs(c.amount!)} to:', style: AppTypography.bodyMedium()),
                 const SizedBox(height: AppSpacing.xs),
                 for (final line in c.details) SelectableText(line, style: AppTypography.body()),
               ],
@@ -212,51 +233,6 @@ class _Form extends StatelessWidget {
           onPressed: ways.isEmpty ? null : c.submit,
         ),
       ],
-    );
-  }
-}
-
-class _PlanTile extends StatelessWidget {
-  const _PlanTile(this.c, this.offer, this.plan, {required this.lifetime});
-  final PayController c;
-  final CloudOffer offer;
-  final OfferPlan plan;
-  final bool lifetime;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final selected = c.plan.value?.id == plan.id;
-    final price = offer.priceFor(plan, lifetime: lifetime);
-    return InkWell(
-      key: Key('pay.plan.${plan.id}'),
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      onTap: () => c.choosePlan(plan),
-      child: Container(
-        width: 200,
-        padding: const EdgeInsets.all(AppSpacing.base),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: selected ? scheme.primary : Theme.of(context).dividerColor, width: selected ? 2 : 1),
-          color: selected ? scheme.primary.withValues(alpha: 0.06) : null,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(plan.name, style: AppTypography.bodyBold()),
-            Text(CloudOffer.lengthLabel(plan.days), style: AppTypography.caption()),
-            const SizedBox(height: AppSpacing.xs),
-            if (lifetime && price != plan.pricePkr)
-              Text(
-                PayPanel.rs(plan.pricePkr),
-                style: AppTypography.caption().copyWith(decoration: TextDecoration.lineThrough),
-              ),
-            Text(PayPanel.rs(price), style: AppTypography.body().copyWith(fontWeight: FontWeight.w700)),
-            if (lifetime && price != plan.pricePkr)
-              Text('Lifetime discount ${offer.lifetimeDiscountPercent}%', style: AppTypography.caption()),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -321,6 +297,7 @@ class _Note extends StatelessWidget {
     );
   }
 }
+
 /// A way to pay with its own icon and colour; a tap chooses it.
 class PayMethodTile extends StatelessWidget {
   const PayMethodTile({super.key, required this.method, required this.selected, required this.onTap});

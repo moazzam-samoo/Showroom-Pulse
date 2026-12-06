@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'firestore_rest.dart';
+import 'plan_repository.dart';
 import 'subscription_repository.dart';
 
 /// A payment proof the owner sent from the Windows app (Pay / Renew),
@@ -18,7 +19,19 @@ class PaymentProof {
     this.image = '',
     this.sentAt,
     this.reason = '',
+    this.period,
+    this.creditPkr = 0,
+    this.kind = '',
   });
+
+  /// What the app said the payment is: `renew`, `upgrade` or `firstPlan`.
+  final String kind;
+
+  /// The period paid for (null: a proof sent before categories).
+  final BillingPeriod? period;
+
+  /// The credit the app took off for an upgrade (shown; Accept works it out again).
+  final int creditPkr;
 
   final String workspace;
   final String showroom;
@@ -47,6 +60,17 @@ class PaymentProof {
         _ => method,
       };
 
+  /// "Yearly · Upgrade, credit Rs 750" (empty for a proof from before categories).
+  String get termsText {
+    final parts = [
+      if (period != null) period!.label,
+      if (kind == 'upgrade') 'Upgrade, credit Rs ${_rs(creditPkr)}' else if (kind == 'renew') 'Renew',
+    ];
+    return parts.join(' · ');
+  }
+
+  static String _rs(int v) => v.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+
   List<int>? get imageBytes => image.isEmpty ? null : base64Decode(image);
 
   static PaymentProof fromDoc(String ws, Map<String, Object?> d, {String showroom = ''}) => PaymentProof(
@@ -61,6 +85,9 @@ class PaymentProof {
         image: d['image'] as String? ?? '',
         sentAt: d['sentAt'] as DateTime?,
         reason: d['reason'] as String? ?? '',
+        period: BillingPeriod.parse(d['period']),
+        creditPkr: (d['creditPkr'] as num?)?.toInt() ?? 0,
+        kind: d['kind'] as String? ?? '',
       );
 }
 
@@ -111,7 +138,7 @@ class PaymentProofRepository {
       if (d == null || d.data['status'] != 'sent') throw ArgumentError('No payment is waiting for this showroom.');
       final p = PaymentProof.fromDoc(ws, d.data);
       try {
-        final s = await _subs.markPaid(ws, p.planId, amountPkr: p.amountPkr, attempts: 1, paidAt: p.sentAt, alsoWrite: [
+        final s = await _subs.markPaid(ws, p.planId, period: p.period, amountPkr: p.amountPkr, attempts: 1, paidAt: p.sentAt, alsoWrite: [
           DocWrite.set('payment_proofs/$ws', {...d.data, 'status': 'paid', 'decidedAt': _now}, ifVersion: d.version),
         ]);
         await _logQuietly('payment accepted', ws, '${p.methodLabel} ${p.tid}, Rs ${p.amountPkr}, ${p.planName}');

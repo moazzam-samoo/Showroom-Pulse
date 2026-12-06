@@ -89,8 +89,7 @@ class SyncStatusChip extends StatelessWidget {
       final busy = state == SyncIndicatorState.syncing;
       final text = busy || last == null ? s.label : '${s.label} · ${when(last, DateTime.now())}';
       return Tooltip(
-        message: [if (s.message.value.isNotEmpty) s.message.value, 'Online copy of this PC']
-            .join('\n'),
+        message: [if (s.message.value.isNotEmpty) s.message.value, 'Online copy of this PC'].join('\n'),
         child: Container(
           padding: const EdgeInsets.only(left: 12, right: 2),
           decoration: BoxDecoration(
@@ -109,10 +108,7 @@ class SyncStatusChip extends StatelessWidget {
               iconSize: 16,
               color: color,
               icon: busy
-                  ? SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: color))
+                  ? SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: color))
                   : const Icon(Icons.sync),
               onPressed: busy ? null : (s.held.value != null ? ReleaseRestoreDialog.show : s.syncNow),
             ),

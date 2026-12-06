@@ -22,7 +22,7 @@ CloudPane ensureCloudPane() {
   if (Get.isRegistered<CloudPane>()) return Get.find<CloudPane>();
   return Get.put(
     CloudPane(
-      enter: (page, planId) {
+      enter: (page, planId, period) {
         switch (page) {
           case CloudPage.goOnline:
             if (!Get.isRegistered<GoOnlineController>()) Get.put(GoOnlineBinding.build());
@@ -30,9 +30,10 @@ CloudPane ensureCloudPane() {
             if (Get.isRegistered<PayController>()) {
               Get.find<PayController>()
                 ..initialPlanId = planId
+                ..initialPeriod = period
                 ..load();
             } else {
-              Get.put(PayBinding.build(planId)..load());
+              Get.put(PayBinding.build(planId, period)..load());
             }
           case CloudPage.pair:
             if (!Get.isRegistered<PairPhoneController>()) Get.put(PairPhoneBinding.build()..start());

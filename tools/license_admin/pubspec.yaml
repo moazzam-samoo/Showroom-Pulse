@@ -12,6 +12,8 @@ dependencies:
   http: ^1.2.0
   showroom_license:
     path: ../../packages/showroom_license
+  showroom_domain:
+    path: ../../packages/showroom_domain
   showroom_firestore:
     path: ../../packages/showroom_firestore
 

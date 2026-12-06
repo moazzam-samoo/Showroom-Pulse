@@ -8,6 +8,7 @@ import 'package:tahir_showroom/app/features/sync/domain/publisher.dart';
 
 import '../../domain/cloud_account.dart';
 import '../../domain/cloud_offer.dart';
+import '../widgets/cloud_plan_picker.dart';
 import '../../domain/payment_proof.dart';
 import 'pay_controller.dart';
 import 'upgrade_cloud_controller.dart';
@@ -36,8 +37,8 @@ class GoOnlineController extends GetxController {
   });
 
   /// The Pay form for a paid plan, paid first inside the wizard: it sends
-  /// through [store] (the request), opening on [planId].
-  final PayController Function(PaymentProofStore store, String? planId)? makePay;
+  /// through [store] (the request), opening on [planId] and [period].
+  final PayController Function(PaymentProofStore store, String? planId, BillingPeriod period)? makePay;
 
   /// The plans and the trial length for the plan step (`plans/*`,
   /// `billing/config`); without it only the free trial is offered.
@@ -92,6 +93,9 @@ class GoOnlineController extends GetxController {
   /// The free trial ([trialChoice]) or a plan id.
   final choice = trialChoice.obs;
 
+  /// The period of the Monthly | 6 Months | Yearly switch.
+  final period = BillingPeriod.monthly.obs;
+
   /// Check now is running (the only spinner while waiting).
   final checking = false.obs;
 
@@ -115,15 +119,30 @@ class GoOnlineController extends GetxController {
       choice.value == trialChoice ? null : offer.value?.plans.where((p) => p.id == choice.value).firstOrNull;
 
   /// Connected with a paid plan chosen on the plan step: Pay for it next.
-  OfferPlan? get planToPay =>
-      step.value == GoOnlineStep.connected && paidPlan.value.isEmpty ? chosenPlan : null;
+  OfferPlan? get planToPay => step.value == GoOnlineStep.connected && paidPlan.value.isEmpty ? chosenPlan : null;
 
   bool get lifetime => isLifetime?.call() ?? false;
 
-  /// The plan's price for this PC (the Lifetime discount included).
-  int priceOf(OfferPlan p) => offer.value?.priceFor(p, lifetime: lifetime) ?? p.pricePkr;
-
   void choose(String id) => choice.value = id;
+
+  /// [p]'s price for the period shown, for this PC (Lifetime discount included).
+  int priceOf(OfferPlan p) {
+    final o = offer.value;
+    final per = p.periods.contains(shownPeriod) ? shownPeriod : p.periods.first;
+    return o == null ? p.priceOf(per) : o.priceFor(p, per, lifetime: lifetime);
+  }
+
+  /// The period shown: the one chosen, if some category sells it.
+  BillingPeriod get shownPeriod {
+    final o = offer.value;
+    return o == null ? period.value : CloudPlanPicker.shown(o, period.value);
+  }
+
+  Future<void> choosePeriod(BillingPeriod p) async {
+    period.value = p;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(UpgradeCloudController.chosenPeriodKey, p.name);
+  }
 
   /// The online copy was deleted on this day (yyyy-MM-dd): no free trial
   /// again, a paid plan makes a new online showroom. Empty otherwise.
@@ -255,6 +274,7 @@ class GoOnlineController extends GetxController {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(chosenPlanKey);
     if (saved != null && saved.isNotEmpty) choice.value = saved;
+    period.value = BillingPeriod.parse(prefs.getString(UpgradeCloudController.chosenPeriodKey)) ?? period.value;
     paidPlan.value = prefs.getString(CloudAccount.paidPlanKey) ?? '';
     final last = GoOnlineStep.values.asNameMap()[prefs.getString(CloudAccount.lastStepKey)];
     if (last != null && step.value == GoOnlineStep.account) step.value = last;
@@ -352,7 +372,8 @@ class GoOnlineController extends GetxController {
     final make = makePay;
     if (make == null) return;
     if (Get.isRegistered<PayController>()) Get.delete<PayController>();
-    Get.put<PayController>(make(_RequestPayment(this), choice.value == trialChoice ? null : choice.value)).load();
+    Get.put<PayController>(make(_RequestPayment(this), choice.value == trialChoice ? null : choice.value, shownPeriod))
+        .load();
     error.value = '';
     paying.value = true;
   }
@@ -373,6 +394,7 @@ class GoOnlineController extends GetxController {
   /// The Pay form's Send: the request goes with the payment.
   Future<void> _sendPayment(PaymentProof proof) async {
     choice.value = proof.planId;
+    if (proof.period != null) await choosePeriod(proof.period!);
     await _saveChoice();
     await account.requestTrial(details: await _detailsIfNoneSaved(), payment: proof);
     _apply(await account.status());
@@ -441,6 +463,7 @@ class GoOnlineController extends GetxController {
         _apply(await account.status());
       });
 }
+
 /// The Pay form inside the wizard sends the payment with the request
 /// (`trial_requests/<uid>`), not to `payment_proofs/` (no workspace yet).
 class _RequestPayment implements PaymentProofStore {
