@@ -120,7 +120,10 @@ Future<void> main(List<String> args) async {
           print('workspace doc: ${await store.get('workspaces/$ws')}');
         }
       case 'cleanup':
-        final ws = (await store.get('trial_requests/$uid'))?['workspace'] as String?;
+        // The workspace from the request, or (an Approve cut off before the
+        // request was marked) the subscription this login owns.
+        final ws = (await store.get('trial_requests/$uid'))?['workspace'] as String? ??
+            (await subs.list()).where((s) => s.ownerUid == uid).firstOrNull?.id;
         if (ws != null) {
           // Phones the sim paired: anonymous logins only (never one with an email).
           for (final m in await store.list('workspaces/$ws/members')) {

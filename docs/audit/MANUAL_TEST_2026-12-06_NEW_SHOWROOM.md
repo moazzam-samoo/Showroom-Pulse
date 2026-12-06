@@ -1,0 +1,105 @@
+# Manual test run, 2026-12-06 (brand new showroom, offline and Cloud)
+
+The whole Windows app and the License Manager are tested by hand, as a brand new showroom, from empty data to Go Online, paying, a restore and pairing.
+Bugs are only written down during the run. They are all fixed together at the end, test-first.
+
+**Starting point:**
+- **This PC:** no data and no settings. The old data is in `Documents\ShowroomPulse_backup_2026-12-06`, and only the PC's license was kept.
+- **Cloud:** no online showrooms, trial requests, payments or logins. The License Manager has one plan (Monthly) and no trial or payment settings yet.
+
+The phone app does not exist yet. Step 21 checks the PC side of pairing only.
+
+## Steps
+
+| # | Area | Status |
+|---|---|---|
+| 0 | Clean data, settings and cloud | done |
+| **A** | **Windows app, offline** | |
+| 1 | Launch: license, splash, walkthrough, first login (admin / admin123) | pending |
+| 2 | Settings: profile, showroom info and logo, financial defaults, inventory lists, change password | pending |
+| 3 | Investment: capital injection (each pool), withdrawal, history and filters | pending |
+| 4 | Procurement: supplier (photos, CNIC), purchase batch, cash guard, edit batch, remove a bike from a batch, bill image | pending |
+| 5 | Inventory: set sale prices, add single bike (new and used), edit, filters, details, delete | pending |
+| 6 | Sales: cash sale, installment sale, witnesses, papers, invoice PDF, sale details, delete sale | pending |
+| 7 | Installments: payment, partial and late payment, discount, admin complete, statements PDF | pending |
+| 8 | Customers: history, edit, PDF/ZIP export, delete | pending |
+| 9 | Sales tax: enable, taxed cash and installment sales, receipt, cancel, remittance, CSV | pending |
+| 10 | Reports: profit, charts, expenses (cash guard), PDF | pending |
+| 11 | Dashboard: KPIs, quick actions, stock card link, upcoming installments, alerts | pending |
+| 12 | Database: backup export, checkpoints, restart, logout, tray, exit | pending |
+| **B** | **License Manager** | |
+| 13 | Plans tab: plans (price, days, phones), trial settings, where owners pay | pending |
+| **C** | **Cloud on the Windows app** | |
+| 14 | Settings → Cloud: Upgrade card, plans, Lifetime price | pending |
+| 15 | Go Online: account, email link, trial request | pending |
+| 16 | License Manager → Online: Approve; the wizard uploads, compares totals, Approve, Connected | pending |
+| 17 | Sync: indicator, a change goes online by itself, offline and back | pending |
+| 18 | Cloud & Subscription: plan, trial banner, Export data | pending |
+| 19 | Pay / Renew: TID and picture, Reject with a reason, send again, Accept | pending |
+| 20 | Restore a backup: the release dialog, Not now, Send | pending |
+| 21 | Pair a phone: QR and code, countdown, New code, phone limit text | pending |
+| 22 | Turn off Cloud (last, optional) | pending |
+
+## What to do in each step
+
+Steps 1–12 are the same as in [MANUAL_TEST_2026-12-03.md](MANUAL_TEST_2026-12-03.md); this time step 4 includes removing a bike from a batch. Note the totals you see in step 11 (stock, outstanding installments, cash); step 16 compares them with the cloud.
+
+**13. Plans tab** (License Manager):
+- Check the Monthly plan: price, days and **Owner phones included**.
+- Under **Trial settings**, set the trial days, the delete days and the Lifetime discount.
+- Under **Where owners pay**, fill in at least one way to pay (JazzCash, EasyPaisa or bank), then **Save**.
+
+**14. Settings → Cloud:**
+- The Upgrade card lists the plans, the trial length and the Lifetime discount. This PC has a Lifetime license, so it should show both prices.
+- Turn off the internet, then press **Try again**: there should be a plain message.
+
+**15. Go Online:**
+- Create the account with your own email.
+- Open the link in the mail. The wizard should move on by itself, without a button.
+- Press **Request free trial**. The wizard then shows "Waiting for approval".
+
+**16. Approval:**
+- In the License Manager → **Online**, open the trial request and press **Approve**.
+- On the PC, the wizard moves on, uploads, and shows PC and cloud totals side by side. They must match the figures noted in step 11.
+- Press **Approve**, then **Connected**.
+- (Optional) Reject once first, check that the reason shows on the PC, then **Send again**.
+
+**17. Sync:**
+- The sidebar icon shows **Synced**.
+- Make a sale or edit a bike price. A few seconds later the icon is Synced again, without pressing anything.
+- Turn off the internet and make a change: the icon shows **Offline**.
+- Turn the internet back on: within about a minute it shows Synced again.
+
+**18. Cloud & Subscription** (Settings → Cloud):
+- It shows the trial, the days left, and the banner (also on the Dashboard).
+- Press **Export data**. A JSON file appears in the PDF folder.
+
+**19. Pay / Renew:**
+1. Choose a plan and a way to pay. The account details you saved in step 13 are shown.
+2. Type any TID, attach a picture, and press **Send**. The screen shows "Your payment is being checked".
+3. In the License Manager → **Online** → **Payments to check**, press **View receipt**, then **Reject** with a reason.
+4. Back on the PC, press refresh in Settings → Cloud. The banner shows the reason.
+5. Send again with another TID, then press **Accept** in the License Manager.
+6. Settings → Cloud shows the plan with **Paid until**.
+
+**20. Restore:**
+1. Settings → Database: import the backup from step 12. The app restarts.
+2. On the Dashboard, "Send this restored data online?" opens. Press **Not now**. The sync icon shows **Needs attention**.
+3. Click the icon. The dialog opens again. Press **Send restored data online**. The icon shows Synced.
+
+**21. Pair a phone:**
+- Settings → Cloud → **Pair a phone**. The QR and the 6-digit code appear together, with the countdown.
+- Press **New code**: the code changes.
+- Go back. The code is removed from the cloud.
+- The phone app is not built yet, so the pairing itself waits for it.
+
+**22. Turn off Cloud:**
+- Read the confirmation, then confirm.
+- The sync icon disappears, the Upgrade card is back, and every record on the PC is still there.
+
+## Bugs found
+
+| ID | Step | Screen | What happened | Expected | Severity | Status |
+|---|---|---|---|---|---|---|
+
+Severity: **High** = wrong money or lost data, **Medium** = a feature does not work, **Low** = looks wrong or confusing text.
