@@ -241,8 +241,9 @@ void main() {
         await pay.submit();
       });
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('Yearly plan requested'), findsOneWidget);
-      expect(find.textContaining('Payment sent'), findsOneWidget);
+      expect(find.byKey(const Key('cloud.doneTick')), findsOneWidget);
+      expect(find.text('Payment request sent'), findsOneWidget);
+      expect(find.textContaining('When we approve it, your Yearly plan starts'), findsOneWidget);
       expect(find.byKey(const Key('goOnline.payNow')), findsNothing);
     });
 

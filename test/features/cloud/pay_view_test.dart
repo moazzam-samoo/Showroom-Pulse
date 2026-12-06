@@ -171,7 +171,10 @@ void main() {
     await tester.pump();
     expect(proofs.docs['ws-1']!['planId'], 'y');
     expect(find.byKey(const Key('pay.waiting')), findsOneWidget);
-    expect(find.textContaining('being checked'), findsOneWidget);
+    expect(find.byKey(const Key('cloud.doneTick')), findsOneWidget);
+    expect(find.text('Payment request sent'), findsOneWidget);
+    expect(find.textContaining('When we approve it'), findsOneWidget);
+    expect(find.textContaining('TX-1'), findsOneWidget);
     expect(find.byKey(const Key('pay.send')), findsNothing);
   });
 

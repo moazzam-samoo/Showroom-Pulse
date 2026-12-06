@@ -13,6 +13,7 @@ import 'package:tahir_showroom/app/core/widgets/app_text_field.dart';
 import '../../domain/cloud_offer.dart';
 import '../../domain/payment_proof.dart';
 import '../controllers/pay_controller.dart';
+import '../widgets/cloud_done_card.dart';
 import '../widgets/cloud_plan_picker.dart';
 
 /// Screen 3, Pay / Renew (plan §4.6, W2b), as a page.
@@ -83,38 +84,16 @@ class _Waiting extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = c.proof.value!;
-    return Container(
+    return CloudDoneCard(
       key: const Key('pay.waiting'),
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.base),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            Icon(Icons.hourglass_top, color: Theme.of(context).colorScheme.primary),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(child: Text('Your payment is being checked', style: AppTypography.bodyBold())),
-          ]),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            [
-              if (p.tid.isNotEmpty) 'TID ${p.tid}',
-              if (p.amountPkr > 0) PayPanel.rs(p.amountPkr),
-            ].join(' · '),
-            style: AppTypography.bodyMedium(),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'This is usually done within one working day. Sync starts again once it is confirmed. '
-            'Your data on this PC is safe.',
-            style: AppTypography.bodyMedium(),
-          ),
-        ],
-      ),
+      title: 'Payment request sent',
+      message: 'Your request has been sent. When we approve it, your plan is upgraded '
+          'and sync carries on. Your data on this PC is safe.',
+      details: [
+        if (p.tid.isNotEmpty) 'TID ${p.tid}',
+        if (p.amountPkr > 0) PayPanel.rs(p.amountPkr),
+      ].join(' · '),
+      note: 'We check every payment by hand, usually within one working day.',
     );
   }
 }

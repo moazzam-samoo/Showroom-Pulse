@@ -14,6 +14,7 @@ import '../../domain/cloud_totals.dart';
 import '../../domain/cloud_upload.dart';
 import '../controllers/go_online_controller.dart';
 import '../widgets/cloud_pane.dart';
+import '../widgets/cloud_done_card.dart';
 import '../widgets/cloud_plan_picker.dart';
 import 'pay_view.dart';
 
@@ -531,6 +532,16 @@ class _WaitingStep extends StatelessWidget {
       final paid = c.paidPlan.value;
       final plan = c.chosenPlan;
       final unpaid = paid.isEmpty && plan != null && c.makePay != null;
+      if (paid.isNotEmpty) {
+        return CloudDoneCard(
+          title: 'Payment request sent',
+          message: 'Your request has been sent. When we approve it, your $paid plan starts '
+              'and your showroom goes online.',
+          note: 'We check every payment by hand, usually within a day. This page checks by itself; '
+              'you can also close it and the app, and come back to Go Online later.',
+          actions: [_checkNow(c, 'Check now'), _anotherAccount(c)],
+        );
+      }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
