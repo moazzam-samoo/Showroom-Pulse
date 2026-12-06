@@ -8,6 +8,7 @@ import 'package:tahir_showroom/app/core/widgets/app_button.dart';
 
 import '../../domain/cloud_offer.dart';
 import '../controllers/upgrade_cloud_controller.dart';
+import 'cloud_plan_card.dart';
 import 'sync_indicator.dart';
 
 /// Screen 1 (plan §4.6, W1): what Cloud gives, the plans and prices from
@@ -64,16 +65,44 @@ class UpgradeCloudCard extends StatelessWidget {
             else if (c.offline.value)
               _Offline(onRetry: c.load)
             else if (offer != null) ...[
-              Text('Start with ${offer.trialDays} days free. Then choose a plan:', style: AppTypography.bodyBold()),
+              Text('Choose your plan. Every plan starts with ${offer.trialDays} days free.',
+                  style: AppTypography.bodyBold()),
               const SizedBox(height: AppSpacing.md),
-              if (offer.plans.isEmpty)
-                Text('Prices will be shown here soon.', style: AppTypography.body())
-              else
-                Wrap(
-                  spacing: AppSpacing.md,
-                  runSpacing: AppSpacing.md,
-                  children: [for (final p in offer.plans) _PlanTile(offer, p, lifetime: c.lifetime)],
-                ),
+              Wrap(
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.md,
+                children: [
+                  CloudPlanCard(
+                    key: const Key('cloud.plan.trial'),
+                    selected: c.choice.value == UpgradeCloudController.trialChoice,
+                    title: 'Free trial',
+                    subtitle: '${offer.trialDays} days free',
+                    price: 'Rs. 0',
+                    lines: const ['Online copy of your showroom', '1 owner phone', 'No payment now'],
+                    badge: 'Start here',
+                    onTap: () => c.choose(UpgradeCloudController.trialChoice),
+                  ),
+                  for (final p in offer.plans)
+                    CloudPlanCard(
+                      key: Key('cloud.plan.${p.id}'),
+                      selected: c.choice.value == p.id,
+                      title: p.name,
+                      subtitle: CloudOffer.lengthLabel(p.days),
+                      price: PriceFormatter.formatPKR(c.priceOf(p).toDouble()),
+                      oldPrice:
+                          c.priceOf(p) != p.pricePkr ? PriceFormatter.formatPKR(p.pricePkr.toDouble()) : null,
+                      lines: [
+                        '${offer.trialDays} days free first',
+                        '${p.phones} owner phone${p.phones == 1 ? '' : 's'}',
+                      ],
+                      onTap: () => c.choose(p.id),
+                    ),
+                ],
+              ),
+              if (offer.plans.isEmpty) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text('Prices will be shown here soon.', style: AppTypography.body()),
+              ],
               if (c.lifetime && offer.plans.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.sm),
                 Text('Lifetime license: ${offer.lifetimeDiscountPercent}% off every plan.',
@@ -83,7 +112,7 @@ class UpgradeCloudCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.lg),
             AppButton(
               key: const Key('cloud.goOnline'),
-              text: c.stage.value == CloudStage.inProgress ? 'Continue Go Online' : 'Go Online',
+              text: c.chosenPlan == null ? 'Start free trial' : 'Continue with ${c.chosenPlan!.name}',
               icon: Icons.cloud_upload_outlined,
               onPressed: c.onGoOnline,
             ),
@@ -91,43 +120,6 @@ class UpgradeCloudCard extends StatelessWidget {
         ),
       );
     });
-  }
-}
-
-class _PlanTile extends StatelessWidget {
-  const _PlanTile(this.offer, this.plan, {required this.lifetime});
-  final CloudOffer offer;
-  final OfferPlan plan;
-  final bool lifetime;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final price = offer.priceFor(plan, lifetime: lifetime);
-    final discounted = price != plan.pricePkr;
-    return Container(
-      width: 160,
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(plan.name, style: AppTypography.bodyBold(), maxLines: 2, overflow: TextOverflow.ellipsis),
-          Text(CloudOffer.lengthLabel(plan.days),
-              style: AppTypography.caption(color: scheme.onSurface.withValues(alpha: 0.7))),
-          const SizedBox(height: AppSpacing.sm),
-          if (discounted)
-            Text(PriceFormatter.formatPKR(plan.pricePkr.toDouble()),
-                style: AppTypography.caption(color: scheme.onSurface.withValues(alpha: 0.6))
-                    .copyWith(decoration: TextDecoration.lineThrough)),
-          Text(PriceFormatter.formatPKR(price.toDouble()), style: AppTypography.h3(color: scheme.primary)),
-        ],
-      ),
-    );
   }
 }
 

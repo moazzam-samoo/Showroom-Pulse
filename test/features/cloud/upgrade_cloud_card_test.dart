@@ -96,13 +96,38 @@ void main() {
       await pump(tester);
       expect(find.textContaining('phone'), findsWidgets);
       expect(find.textContaining('keeps working'), findsOneWidget);
-      expect(find.textContaining('15 days free'), findsOneWidget);
+      expect(find.textContaining('15 days free'), findsWidgets);
       expect(find.text('Monthly'), findsOneWidget);
       expect(find.text('Rs. 3,000'), findsOneWidget);
       expect(find.text('Rs. 30,000'), findsOneWidget);
       expect(find.text('1 year'), findsOneWidget);
       await tester.tap(find.byKey(const Key('cloud.goOnline')));
       expect(opened, 1);
+    });
+
+    testWidgets('choose a plan here: the free trial first and chosen; a tap picks a plan, kept for Go Online',
+        (tester) async {
+      final c = await pump(tester);
+      expect(find.byKey(const Key('cloud.plan.trial')), findsOneWidget);
+      expect(find.text('Start free trial'), findsOneWidget);
+
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const Key('cloud.plan.y')));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(c.choice.value, 'y');
+      expect(find.text('Continue with Yearly'), findsOneWidget);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('cloud_chosen_plan'), 'y', reason: 'Go Online opens with this plan chosen');
+
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const Key('cloud.plan.trial')));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(prefs.getString('cloud_chosen_plan'), isNull);
+      expect(find.text('Start free trial'), findsOneWidget);
     });
 
     testWidgets('a Lifetime license sees both prices and the discount', (tester) async {

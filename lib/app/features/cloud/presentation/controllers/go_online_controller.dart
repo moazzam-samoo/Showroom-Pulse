@@ -8,6 +8,7 @@ import 'package:tahir_showroom/app/features/sync/domain/publisher.dart';
 
 import '../../domain/cloud_account.dart';
 import '../../domain/cloud_offer.dart';
+import 'upgrade_cloud_controller.dart';
 import '../../domain/cloud_upload.dart';
 
 /// Runs the first upload and the totals check (`CloudUpload.run`).
@@ -42,7 +43,7 @@ class GoOnlineController extends GetxController {
   static const trialChoice = 'trial';
 
   /// The plan chosen on the plan step, kept until it is paid.
-  static const chosenPlanKey = 'cloud_chosen_plan';
+  static const chosenPlanKey = UpgradeCloudController.chosenPlanKey;
 
   final CloudAccount account;
   final UploadRunner upload;

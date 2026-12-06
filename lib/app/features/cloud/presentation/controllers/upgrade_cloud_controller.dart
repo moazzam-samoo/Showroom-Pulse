@@ -26,6 +26,27 @@ class UpgradeCloudController extends GetxController {
   final offer = Rxn<CloudOffer>();
   final stage = CloudStage.notStarted.obs;
 
+  /// The plan chosen on the card: the free trial ([trialChoice]) or a plan
+  /// id. Kept in prefs so Go Online opens with it chosen.
+  final choice = trialChoice.obs;
+  static const trialChoice = 'trial';
+  static const chosenPlanKey = 'cloud_chosen_plan';
+
+  OfferPlan? get chosenPlan =>
+      choice.value == trialChoice ? null : offer.value?.plans.where((p) => p.id == choice.value).firstOrNull;
+
+  int priceOf(OfferPlan p) => offer.value?.priceFor(p, lifetime: lifetime) ?? p.pricePkr;
+
+  Future<void> choose(String id) async {
+    choice.value = id;
+    final prefs = await SharedPreferences.getInstance();
+    if (id == trialChoice) {
+      await prefs.remove(chosenPlanKey);
+    } else {
+      await prefs.setString(chosenPlanKey, id);
+    }
+  }
+
   /// Where Go Online stopped on this PC (while [stage] is in progress).
   final lastStep = Rxn<GoOnlineStep>();
 
@@ -52,6 +73,7 @@ class UpgradeCloudController extends GetxController {
     loading.value = true;
     final prefs = await SharedPreferences.getInstance();
     lastStep.value = GoOnlineStep.values.asNameMap()[prefs.getString(CloudAccount.lastStepKey)];
+    choice.value = prefs.getString(chosenPlanKey) ?? trialChoice;
     stage.value = await CloudSyncService.connectedWorkspace() != null
         ? CloudStage.connected
         : (prefs.getString(CloudAccount.lastStepKey) != null || prefs.getString(CloudAccount.workspaceKey) != null)
@@ -60,6 +82,7 @@ class UpgradeCloudController extends GetxController {
     try {
       offer.value = await CloudOffer.load(source).timeout(const Duration(seconds: 15));
       offline.value = false;
+      if (chosenPlan == null) choice.value = trialChoice;
     } catch (e) {
       debugPrint('Cloud plans not read: $e');
       offline.value = true;
