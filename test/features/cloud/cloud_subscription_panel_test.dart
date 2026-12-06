@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tahir_showroom/app/core/widgets/app_button.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_status_service.dart';
@@ -27,12 +28,14 @@ void main() {
         'lifetime': lifetime,
       });
 
+  var limit = 1;
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     status = Get.put(CloudStatusService(read: (_) async => null, every: null, clock: () => DateTime(2026, 12, 6)));
     exports = turnOffs = turnedOff = pays = pairs = 0;
     phones = [];
     revoked = [];
+    limit = 1;
   });
   tearDown(Get.reset);
 
@@ -48,6 +51,7 @@ void main() {
         listPhones: () async => phones,
         revokePhone: (uid) async => revoked.add(uid),
         onPairPhone: () => pairs++,
+        phoneLimit: () async => limit,
       ));
 
   testWidgets('trial: title, until, days left, the banner and the Lifetime note', (tester) async {
@@ -105,6 +109,28 @@ void main() {
     controller();
     await pumpWidgetInApp(tester, const CloudSubscriptionPanel());
     expect(find.textContaining('offline'), findsWidgets);
+  });
+
+  testWidgets('Phones: used of the plan limit; full, Pair a phone is off with a plain reason', (tester) async {
+    status.subscription.value = sub();
+    final c = controller();
+    await tester.runAsync(c.loadPhones);
+    await pumpWidgetInApp(tester, const CloudSubscriptionPanel());
+    expect(find.text('0 / 1'), findsOneWidget);
+    expect(tester.widget<AppButton>(find.byKey(const Key('cloud.pairPhone'))).onPressed, isNotNull);
+
+    phones = [PairedPhone(uid: 'p1', name: 'Pixel 7', active: true, pairedAt: DateTime(2026, 12, 6))];
+    await tester.runAsync(c.loadPhones);
+    await tester.pump();
+    expect(find.text('1 / 1'), findsOneWidget);
+    expect(tester.widget<AppButton>(find.byKey(const Key('cloud.pairPhone'))).onPressed, isNull);
+    expect(find.textContaining('Your plan includes 1 phone'), findsOneWidget);
+
+    limit = 2;
+    await tester.runAsync(c.loadPhones);
+    await tester.pump();
+    expect(find.text('1 / 2'), findsOneWidget);
+    expect(tester.widget<AppButton>(find.byKey(const Key('cloud.pairPhone'))).onPressed, isNotNull);
   });
 
   testWidgets('Phones: none yet, Pair a phone opens the pairing screen', (tester) async {

@@ -16,6 +16,7 @@ class CloudSubscriptionController extends GetxController {
     this.listPhones,
     this.revokePhone,
     this.onPairPhone,
+    this.phoneLimit,
   });
 
   final CloudStatusService status;
@@ -34,6 +35,13 @@ class CloudSubscriptionController extends GetxController {
   final Future<List<PairedPhone>> Function()? listPhones;
   final Future<void> Function(String uid)? revokePhone;
   final void Function()? onPairPhone;
+
+  /// How many phones the plan includes (`plans/<id>.phones`; 1 on the trial).
+  final Future<int> Function()? phoneLimit;
+  final limit = RxnInt();
+
+  /// The plan's phones are all in use: Pair a phone is off.
+  bool get phonesFull => limit.value != null && phones.length >= limit.value!;
 
   /// Paired phones that still have access.
   final phones = <PairedPhone>[].obs;
@@ -62,6 +70,14 @@ class CloudSubscriptionController extends GetxController {
   Future<void> loadPhones() async {
     final list = listPhones;
     if (list == null) return;
+    final l = phoneLimit;
+    if (l != null) {
+      try {
+        limit.value = await l();
+      } catch (e) {
+        debugPrint('Phone limit not read: $e');
+      }
+    }
     try {
       phones.assignAll((await list()).where((p) => p.active));
     } catch (e) {

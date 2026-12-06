@@ -8,6 +8,7 @@ import 'package:tahir_showroom/app/core/license/signed_license.dart';
 import 'package:tahir_showroom/app/core/services/pdf_output.dart';
 import 'package:tahir_showroom/app/features/settings/presentation/controllers/settings_controller.dart';
 
+import '../bindings/pair_phone_binding.dart';
 import '../../data/cloud_connection.dart';
 import '../../data/firebase_cloud.dart';
 import '../../domain/cloud_account.dart';
@@ -77,6 +78,7 @@ class CloudSettingsView extends StatelessWidget {
         if (ws != null) await CloudConnection.pairings().revoke(ws, uid);
       },
       onPairPhone: CloudPane.pair,
+      phoneLimit: PairPhoneBinding.phoneLimit,
     ));
   }
 

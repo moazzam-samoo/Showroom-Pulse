@@ -22,10 +22,13 @@ class CloudSubscriptionPanel extends StatelessWidget {
     final c = Get.find<CloudSubscriptionController>();
     final scheme = Theme.of(context).colorScheme;
     final muted = scheme.onSurface.withValues(alpha: 0.7);
-    Widget section(String title, List<Widget> children) => Padding(
+    Widget section(String title, List<Widget> children, {Widget? trailing}) => Padding(
           padding: const EdgeInsets.only(top: AppSpacing.lg),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: AppTypography.bodyBold(color: muted)),
+            Row(children: [
+              Text(title, style: AppTypography.bodyBold(color: muted)),
+              if (trailing != null) ...[const SizedBox(width: AppSpacing.sm), trailing],
+            ]),
             const SizedBox(height: AppSpacing.sm),
             ...children,
           ]),
@@ -85,7 +88,7 @@ class CloudSubscriptionPanel extends StatelessWidget {
                 ),
             ],
             section('Sync', const [SyncIndicator(expanded: true)]),
-            section('Phones', [
+            section('Phones', trailing: c.limit.value == null ? null : _PhoneCount(c.phones.length, c.limit.value!), [
               if (c.phones.isEmpty)
                 Text('No phones paired yet.', style: AppTypography.body())
               else
@@ -115,8 +118,16 @@ class CloudSubscriptionPanel extends StatelessWidget {
                     text: 'Pair a phone',
                     icon: Icons.qr_code_2,
                     variant: AppButtonVariant.secondary,
-                    onPressed: c.onPairPhone,
+                    onPressed: c.phonesFull ? null : c.onPairPhone,
                   ),
+                ),
+              if (c.phonesFull)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.xs),
+                  child: Text(
+                      'Your plan includes ${c.limit.value} phone${c.limit.value == 1 ? '' : 's'}. '
+                      'Revoke one to pair another, or choose a plan with more phones.',
+                      style: AppTypography.caption(color: muted)),
                 ),
             ]),
             section('Your data', [
@@ -195,6 +206,27 @@ class CloudSubscriptionPanel extends StatelessWidget {
       ),
     );
     if (ok == true) await c.confirmTurnOff();
+  }
+}
+/// "1 / 2": phones in use of the plan's phones; red when full.
+class _PhoneCount extends StatelessWidget {
+  const _PhoneCount(this.used, this.limit);
+  final int used;
+  final int limit;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = used >= limit ? scheme.error : scheme.primary;
+    return Container(
+      key: const Key('cloud.phoneCount'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text('$used / $limit', style: AppTypography.caption(color: color)),
+    );
   }
 }
 // Authored by: Moazzam Samoo
