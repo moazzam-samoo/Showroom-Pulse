@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Version | 3.0 (2026-12-04). Replaces plan v2 (Roman Urdu draft) |
-| Status | Approved direction, not started. Owner decisions in §16 are due before the phase that needs them |
+| Status | R1 Windows side and License Manager done (2026-12-06); manual test of the Windows app in progress; mobile app (step 9) next. Owner decisions in §16 are due before the phase that needs them |
 | User journey | [multi-branch-user-journey.md](multi-branch-user-journey.md) (Roman Urdu, owner's point of view) |
 | Screen design | [mobile-figma-ui-ux-prompt.md](../design/mobile-figma-ui-ux-prompt.md) (mobile 01–46, Windows W1–W6), [DESIGN_SYSTEM.md](../design/DESIGN_SYSTEM.md) |
 | Related | [sales-tax.md](sales-tax.md), [TESTING_GUIDE.md](../testing/TESTING_GUIDE.md), [AGENTS.md](../../AGENTS.md) |
@@ -428,7 +428,7 @@ Each phase lists its scope, tasks, tests and exit criteria. Work inside a phase 
 
 ### First public release = R1 only (owner decision, 2026-12-04)
 
-**Progress (2026-12-04):** ✅ done · 🟡 started · ⬜ to do
+**Progress (2026-12-06):** ✅ done · 🟡 started · ⬜ to do
 
 | # | Step | Status |
 |---|---|---|
@@ -438,12 +438,12 @@ Each phase lists its scope, tasks, tests and exit criteria. Work inside a phase 
 | 4 | Owner decisions: plans and prices in Firebase, edited in the admin panel; 15-day trial, delete 5 days after an unpaid trial (§4.6) ✅. Lifetime customers get a discount (default 20%, set in the panel) ✅ | ✅ |
 | 4b | License Manager "Plans" and "Online" tabs: plans, trial settings, online showrooms, Mark paid, cleanup of unpaid trials (§4.6) | ✅ 2026-12-05 |
 | 4c | Trial approval, option A: trial requests, Approve (trial + claims + Lifetime check) / Reject in the License Manager (§4.6) | ✅ 2026-12-05 |
-| 5 | Firestore adapter in the app (Firebase Auth sign-in, publish on change and reconnect), sync status | 🟡 2026-12-06: services done (`CloudAccount`, `CloudUpload` + `CloudTotals`, `CloudConnection`, `packages/showroom_firestore`); 2026-12-06: screen 2 (Go Online wizard, `/go-online`) built and checked live (`go_online_sim.sh wizard`); store publishes without read-write transactions (owner logins get 403). Screen 1 (Settings → Cloud, plans from the cloud with the Lifetime price) and the sync indicator (`CloudSyncService`: start, every 5 min, after Approve, on tap) built; `plans` and `billing` made readable without sign-in. Screen 5 (Cloud & Subscription: plan, banner, Export data, Turn off Cloud) built and checked live, including the trial ending unpaid (rules stop the sync) and Mark paid (sync again). Screen 3 (Pay / Renew: plan, JazzCash/EasyPaisa/bank from `billing/config`, TID + optional receipt picture to `payment_proofs/<ws>`, checked in the License Manager's Online tab) built and checked live (`go_online_sim.sh payment`). Release dialog after a restore or reset (Dashboard once, sync icon; Not now / Send) built and checked live (`go_online_sim.sh restore`). Publish on each change (`CloudRecords.changes`, 3 s quiet / 30 s max, retry after 1 min offline) built and checked live (`go_online_sim.sh change`). Screen 4 (Pair a phone: QR + code, Allow/Deny on the PC, `members/`, Revoke, phone limit; phones read only in the rules) built on the PC and checked live with a simulated phone (`go_online_sim.sh pair`); the phone app is next |
+| 5 | Firestore adapter in the app (Firebase Auth sign-in, publish on change and reconnect), sync status | ✅ 2026-12-06 (PC side; the phone app is step 9): services done (`CloudAccount`, `CloudUpload` + `CloudTotals`, `CloudConnection`, `packages/showroom_firestore`); 2026-12-06: screen 2 (Go Online wizard, `/go-online`) built and checked live (`go_online_sim.sh wizard`); store publishes without read-write transactions (owner logins get 403). Screen 1 (Settings → Cloud, plans from the cloud with the Lifetime price) and the sync indicator (`CloudSyncService`: start, every 5 min, after Approve, on tap) built; `plans` and `billing` made readable without sign-in. Screen 5 (Cloud & Subscription: plan, banner, Export data, Turn off Cloud) built and checked live, including the trial ending unpaid (rules stop the sync) and Mark paid (sync again). Screen 3 (Pay / Renew: plan, JazzCash/EasyPaisa/bank from `billing/config`, TID + optional receipt picture to `payment_proofs/<ws>`, checked in the License Manager's Online tab) built and checked live (`go_online_sim.sh payment`). Release dialog after a restore or reset (Dashboard once, sync icon; Not now / Send) built and checked live (`go_online_sim.sh restore`). Publish on each change (`CloudRecords.changes`, 3 s quiet / 30 s max, retry after 1 min offline) built and checked live (`go_online_sim.sh change`). Screen 4 (Pair a phone: QR + code, Allow/Deny on the PC, `members/`, Revoke, phone limit; phones read only in the rules) built on the PC and checked live with a simulated phone (`go_online_sim.sh pair`); the phone app is next |
 | 6 | License Manager: workspace, owner login and claims after payment | ✅ 2026-12-06: option A (Approve starts the trial and sets the claims; Mark paid / payment proofs extend it) |
 | 7 | Go Online wizard (account, plan, payment, first upload with totals check) | ✅ 2026-12-06: screens 1–5, banner, sync indicator, release dialog (see step 5) |
 | 8 | Security rules tested on a test workspace, then published by the owner | ✅ 2026-12-06: `firebase/firestore.rules` published by the owner, checked live (`go_online_sim.sh open`) |
 | 9 | Mobile app (sign-in, app lock, Demo, Home, Alerts, Reports, 4 read-only lists, Settings, Privacy, local EMI reminders) | ⬜ |
-| 10 | Full manual test of both apps | ⬜ (owner postponed it to the end) |
+| 10 | Full manual test of both apps | 🟡 Windows app and License Manager started 2026-12-06 ([MANUAL_TEST_2026-12-06_NEW_SHOWROOM.md](../audit/MANUAL_TEST_2026-12-06_NEW_SHOWROOM.md)); phone app after step 9 |
 | 11 | Play Store: privacy policy, deletion page, Data safety, declarations, closed test 12 × 14 days, production | ⬜ |
 
 
@@ -498,16 +498,16 @@ Tests:
 
 | # | Task |
 |---|---|
-| R1.1 | Backend on Firestore (D1, [spike-s3-sync.md](spike-s3-sync.md)): workspace layout (commands, records, `changeSeq`), security rules, Firebase Auth email/password with workspace/branch/role claims set by the License Manager, entitlements — **🟡 started:** layout and publish proven on real Firestore, Auth tested, rules drafted (not published) |
+| R1.1 | Backend on Firestore (D1, [spike-s3-sync.md](spike-s3-sync.md)): workspace layout (commands, records, `changeSeq`), security rules, Firebase Auth email/password with workspace/branch/role claims set by the License Manager, entitlements — **✅ 2026-12-06:** layout and publish on real Firestore, Auth with `ws` claims set by the License Manager, rules published by the owner and checked live |
 | R1.2 | Branch-authority command handlers from `showroom_domain`, run on the branch PC inside an Isar transaction; invariant checks I1–I7; idempotency by command uid (`packages/showroom_sync`) — ⏭ later (R1 phone is read-only, the PC publishes directly) |
-| R1.3 | Sync client: push worker with backoff, pull with paging, rebase, Needs Attention list, Sync Center (Windows) — **🟡 PC side core done:** `CloudRecords` + `Publisher`; Firestore adapter, trigger and UI still to do. Pull and Needs Attention later |
+| R1.3 | Sync client: push worker with backoff, pull with paging, rebase, Needs Attention list, Sync Center (Windows) — **✅ PC side 2026-12-06:** `CloudRecords` + `Publisher`, Firestore adapter, publish on start, every 5 min, on each change and on reconnect, sync indicator. Pull, Needs Attention and Sync Center later (R2) |
 | R1.4 | Attachments queue and signed URLs — ⏭ later (no photos in the cloud in the first release) |
-| R1.5 | Go Online wizard (W1–W4): account (email and password, email verification), plan, manual payment verification through an **admin console** (internal web tool for the company), backup, upload, before/after reconciliation, approve, connected — ⬜ next, after the owner decides plans and the Lifetime upgrade path |
-| R1.6 | Owner phone joins by signing in (email/password) or a typed 6-digit pairing code (10 min); staff PIN on the PC (single owner in R1) — ⬜ to do |
+| R1.5 | Go Online wizard (W1–W4): account (email and password, email verification), plan, manual payment verification through an **admin console** (internal web tool for the company), backup, upload, before/after reconciliation, approve, connected — **✅ 2026-12-06:** screens 1–3 and 5, payment proofs checked in the License Manager (no web console in R1) |
+| R1.6 | Owner phone joins by signing in (email/password) or a typed 6-digit pairing code (10 min); staff PIN on the PC (single owner in R1) — **🟡 PC side ✅ 2026-12-06** (screen 4: QR + 6-digit code, Allow/Deny, Revoke, phone limit per plan); the phone side comes with R1.7. Staff PIN in R2 |
 | R1.7 | Mobile app R1: screens 01–16, owner Home, Reports, Alerts, **read-only Stock, Installments, Customers and Investment** (screens 19–20, 27–28, 30–31, 44 without actions), Demo mode, app lock, push notifications for due EMIs and alerts — ⬜ to do |
-| R1.8 | Subscription states (active, grace, expired), banners, local-only posting after expiry, export — ⬜ to do |
-| R1.9 | Turn off Cloud: download everything, convert to a local workspace, schedule cloud deletion — ⏭ later (export only in the first release) |
-| R1.10 | Monitoring, nightly invariant job, daily database snapshots, cost alerts — ⬜ to do (cost alerts at least) |
+| R1.8 | Subscription states (active, grace, expired), banners, local-only posting after expiry, export — **✅ 2026-12-06** (trial, trial ending, unpaid, payment pending, active, expired, deleted; banner; Export data) |
+| R1.9 | Turn off Cloud: download everything, convert to a local workspace, schedule cloud deletion — ⏭ later. First release: Export data + Turn off Cloud (sign out, PC data untouched) ✅ |
+| R1.10 | Monitoring, nightly invariant job, daily database snapshots, cost alerts — 🟡 nightly cleanup of unpaid trials, old pairing codes and receipt pictures runs in GitHub Actions; cost alerts ⬜ (set a budget alert in the Firebase console) |
 | R1.11 | Play Store internal testing → closed testing (12+ testers for 14 days if the account is personal) → production — ⬜ to do |
 
 Tests:
@@ -525,7 +525,7 @@ Tests:
 
 | # | Task |
 |---|---|
-| R2.1 | Branches, members and roles, discount limits, PIN switch (W6), device approval, primary PC per branch |
+| R2.1 | Branches, members and roles, discount limits, PIN switch (W6), device approval, primary PC per branch. **At most 3 branches per showroom** (owner, 2026-12-06): plans get a "Branches included" field (1–3) and the License Manager's showroom form is capped at 3 |
 | R2.2 | Branch scope in every query, list and report; All-branches read-only mode |
 | R2.3 | Per-branch pools, capital per branch, cash transfers |
 | R2.4 | Stock transfers with dispatch, receive by identifier match, cancel and return; inter-branch dues; settlement |
