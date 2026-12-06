@@ -28,7 +28,24 @@ abstract final class CloudConnection {
 
   static IdTokenSource _owner([FirebaseAuth? auth]) {
     final a = auth ?? FirebaseAuth.instance;
-    return ({bool refresh = false}) async => a.currentUser?.getIdToken(refresh);
+    return ({bool refresh = false}) async =>
+        (await signedInUser(() => a.currentUser, a.authStateChanges()))?.getIdToken(refresh);
+  }
+
+  /// The signed-in user. At start Firebase on Windows brings the saved
+  /// login back a moment after the app asks, so a missing one is waited
+  /// for (at most [wait]) before the call counts as not signed in.
+  static Future<T?> signedInUser<T>(T? Function() current, Stream<T?> changes,
+      {Duration wait = const Duration(seconds: 10)}) async {
+    final now = current();
+    if (now != null) return now;
+    try {
+      return await changes.firstWhere((u) => u != null).timeout(wait);
+    } on TimeoutException {
+      return current();
+    } on StateError {
+      return current(); // the stream ended
+    }
   }
 
   /// `subscriptions/<ws>` for the signed-in owner. Over REST, not the
