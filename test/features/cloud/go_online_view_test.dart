@@ -243,6 +243,19 @@ void main() {
     expect(find.byKey(const Key('goOnline.offline')), findsOneWidget);
   });
 
+  testWidgets('fits the Cloud area of Settings in the smallest window (about 420 wide): the plans and the step bar',
+      (tester) async {
+    await tester.runAsync(() async {
+      await account.signUp(owner, 'secret123');
+      auth.verify();
+      await c.refreshStatus();
+    });
+    await pump(tester, size: const Size(420, 900));
+    expect(tester.takeException(), isNull);
+    expect(find.text('Step 3 of 5 · Plan'), findsOneWidget);
+    expect(find.byKey(const Key('goOnline.plan.y1')), findsOneWidget);
+  });
+
   for (final dark in [false, true]) {
     testWidgets('fits the smallest window (800 wide), ${dark ? 'dark' : 'light'}', (tester) async {
       await pump(tester, dark: dark, size: const Size(800, 600));

@@ -7,30 +7,7 @@ import 'package:tahir_showroom/app/core/constants/app_typography.dart';
 import 'package:tahir_showroom/app/core/widgets/app_button.dart';
 
 import '../controllers/pair_phone_controller.dart';
-
-/// Screen 4, Pair a phone (plan §4.6, W3), as a page.
-class PairPhoneView extends StatelessWidget {
-  const PairPhoneView({super.key});
-
-  static const route = '/cloud/pair';
-
-  static void open() => Get.toNamed(route);
-
-  @override
-  Widget build(BuildContext context) {
-    void back() => Navigator.of(context).canPop() ? Get.back() : Get.offNamed('/settings');
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Pair a phone'),
-        leading: IconButton(tooltip: 'Back', icon: const Icon(Icons.arrow_back), onPressed: back),
-      ),
-      body: const SingleChildScrollView(
-        padding: EdgeInsets.all(AppSpacing.lg),
-        child: Align(alignment: Alignment.topLeft, child: PairPhonePanel()),
-      ),
-    );
-  }
-}
+import '../widgets/cloud_pane.dart';
 
 class PairPhonePanel extends StatelessWidget {
   const PairPhonePanel({super.key});
@@ -63,7 +40,7 @@ class PairPhonePanel extends StatelessWidget {
                         color: Colors.green,
                         title: '${c.phoneName.value} is paired',
                         text: 'It can now see this showroom. You can remove it any time in Settings → Cloud.',
-                        action: AppButton(key: const Key('pair.done'), text: 'Done', onPressed: () => Get.back()),
+                        action: AppButton(key: const Key('pair.done'), text: 'Done', onPressed: CloudPane.home),
                       ),
                     PairStage.denied => _Result(
                         icon: Icons.block,
@@ -88,7 +65,7 @@ class PairPhonePanel extends StatelessWidget {
                             key: const Key('pair.back'),
                             text: 'Back',
                             variant: AppButtonVariant.secondary,
-                            onPressed: () => Get.back()),
+                            onPressed: CloudPane.home),
                       ),
                     PairStage.error => _Result(
                         icon: Icons.error_outline,

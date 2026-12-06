@@ -8,7 +8,8 @@ import 'package:tahir_showroom/app/core/widgets/app_button.dart';
 import '../../domain/cloud_status_service.dart';
 import '../../domain/cloud_subscription.dart';
 import '../controllers/cloud_subscription_controller.dart';
-import '../views/pay_view.dart';
+import '../bindings/cloud_pane_binding.dart';
+import 'cloud_pane.dart';
 
 /// "Trial: N days left", "Sync stopped. Pay within N days…" (plan §4.6).
 /// Shows nothing when the PC is not online or there is nothing to say.
@@ -32,7 +33,7 @@ class CloudBanner extends StatelessWidget {
       };
       final pay = Get.isRegistered<CloudSubscriptionController>()
           ? Get.find<CloudSubscriptionController>().onPay
-          : PayView.open;
+          : () => ensureCloudPane().show(CloudPage.pay);
       return Container(
         width: double.infinity,
         margin: const EdgeInsets.only(bottom: AppSpacing.base),

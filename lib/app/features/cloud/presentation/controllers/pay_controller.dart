@@ -32,7 +32,7 @@ class PayController extends GetxController {
   final Future<Uint8List?> Function(List<int> bytes) shrink;
 
   /// The plan chosen in Go Online, chosen here first when it is offered.
-  final String? initialPlanId;
+  String? initialPlanId;
 
   /// After a proof is sent (refreshes the banner).
   final void Function()? onSent;
@@ -76,8 +76,12 @@ class PayController extends GetxController {
       final p = ws == null ? null : await store.read(ws);
       offer.value = o;
       proof.value = p;
-      if (plan.value == null || !o.plans.any((x) => x.id == plan.value!.id)) {
-        plan.value = o.plans.where((x) => x.id == initialPlanId).firstOrNull ?? o.plans.firstOrNull;
+      final wanted = o.plans.where((x) => x.id == initialPlanId).firstOrNull;
+      initialPlanId = null;
+      if (wanted != null) {
+        plan.value = wanted;
+      } else if (plan.value == null || !o.plans.any((x) => x.id == plan.value!.id)) {
+        plan.value = o.plans.firstOrNull;
       }
       final ways = o.accounts.methods;
       if (!ways.contains(method.value)) method.value = ways.firstOrNull;

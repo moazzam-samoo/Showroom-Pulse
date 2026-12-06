@@ -10,10 +10,7 @@ import '../controllers/cloud_subscription_controller.dart';
 import '../controllers/pair_phone_controller.dart';
 
 /// Pair a phone (screen 4) with the real Firebase pieces.
-class PairPhoneBinding extends Bindings {
-  @override
-  void dependencies() => Get.put<PairPhoneController>(build()..start());
-
+class PairPhoneBinding {
   static PairPhoneController build() => PairPhoneController(
         store: CloudConnection.pairings(),
         workspace: CloudSyncService.connectedWorkspace,

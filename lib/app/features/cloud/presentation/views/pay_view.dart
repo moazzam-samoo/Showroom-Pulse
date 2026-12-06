@@ -11,34 +11,6 @@ import '../../domain/cloud_offer.dart';
 import '../controllers/pay_controller.dart';
 
 /// Screen 3, Pay / Renew (plan §4.6, W2b), as a page.
-class PayView extends StatelessWidget {
-  const PayView({super.key});
-
-  static const route = '/cloud/pay';
-
-  /// Opens the page (from Settings → Cloud, the banner, or Go Online with
-  /// the plan the owner chose there).
-  static void open([String? planId]) => Get.toNamed(route, arguments: planId);
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Pay / Renew'),
-        leading: IconButton(
-          tooltip: 'Back',
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).canPop() ? Get.back() : Get.offNamed('/settings'),
-        ),
-      ),
-      body: const SingleChildScrollView(
-        padding: EdgeInsets.all(AppSpacing.lg),
-        child: Align(alignment: Alignment.topLeft, child: PayPanel()),
-      ),
-    );
-  }
-}
-
 class PayPanel extends StatelessWidget {
   const PayPanel({super.key});
 

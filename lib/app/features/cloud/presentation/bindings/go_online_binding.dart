@@ -19,10 +19,7 @@ import '../../domain/cloud_upload.dart';
 import '../controllers/go_online_controller.dart';
 
 /// The Go Online wizard with the real Firebase pieces.
-class GoOnlineBinding extends Bindings {
-  @override
-  void dependencies() => Get.lazyPut<GoOnlineController>(build);
-
+class GoOnlineBinding {
   /// Plan §12: a full backup before the first upload, in
   /// `ShowroomPulse/Backups/` (null when it could not be saved).
   static Future<String?> backupBeforeUpload() {

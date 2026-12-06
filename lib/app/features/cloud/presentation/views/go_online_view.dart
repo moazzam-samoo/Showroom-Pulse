@@ -12,33 +12,10 @@ import '../../domain/cloud_offer.dart';
 import '../../domain/cloud_totals.dart';
 import '../../domain/cloud_upload.dart';
 import '../controllers/go_online_controller.dart';
-import 'pair_phone_view.dart';
-import 'pay_view.dart';
+import '../widgets/cloud_pane.dart';
 
-/// Screen 2, the Go Online wizard (plan §4.6, W2), as a page.
-class GoOnlineView extends StatelessWidget {
-  const GoOnlineView({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Go Online'),
-        leading: IconButton(
-          tooltip: 'Close',
-          icon: const Icon(Icons.close),
-          onPressed: () => Get.offNamed('/settings'),
-        ),
-      ),
-      body: const SingleChildScrollView(
-        padding: EdgeInsets.all(AppSpacing.lg),
-        child: GoOnlinePanel(),
-      ),
-    );
-  }
-}
-
-/// The stepper on the left and the current step on the right.
+/// Go Online as an onboarding: the step bar on top, the current step below
+/// it, sliding from one step to the next. Fits the Cloud area of Settings.
 class GoOnlinePanel extends StatelessWidget {
   const GoOnlinePanel({super.key});
 
@@ -47,100 +24,137 @@ class GoOnlinePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Get.find<GoOnlineController>();
-    return Obx(() {
-      final current = c.stepperIndex;
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 200,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [for (var i = 0; i < steps.length; i++) _StepperItem(i, steps[i], current)],
-            ),
-          ),
-          const SizedBox(width: AppSpacing.lg),
-          Expanded(
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 640),
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (c.offline.value) const _Banner(key: Key('goOnline.offline')),
-                        AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 220),
-                          switchInCurve: Curves.easeOut,
-                          switchOutCurve: Curves.easeIn,
-                          layoutBuilder: (current, previous) =>
-                              Stack(alignment: Alignment.topLeft, children: [...previous, if (current != null) current]),
-                          transitionBuilder: (child, a) => FadeTransition(
-                            opacity: a,
-                            child: SlideTransition(
-                              position: Tween(begin: const Offset(0.03, 0), end: Offset.zero).animate(a),
-                              child: child,
-                            ),
-                          ),
-                          child: KeyedSubtree(key: ValueKey(c.step.value), child: _StepBody(c.step.value)),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 860),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Obx(() => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _StepBar(c.stepperIndex),
+                  const SizedBox(height: AppSpacing.lg),
+                  if (c.offline.value) const _Banner(key: Key('goOnline.offline')),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOut,
+                    alignment: Alignment.topLeft,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 260),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      layoutBuilder: (current, previous) => Stack(
+                          alignment: Alignment.topLeft, children: [...previous, if (current != null) current]),
+                      transitionBuilder: (child, a) => FadeTransition(
+                        opacity: a,
+                        child: SlideTransition(
+                          position: Tween(begin: const Offset(0.04, 0), end: Offset.zero).animate(a),
+                          child: child,
                         ),
-                        if (c.error.value.isNotEmpty) ...[
-                          const SizedBox(height: AppSpacing.base),
-                          _Note(c.error.value, error: true),
-                        ],
-                        if (c.info.value.isNotEmpty) ...[
-                          const SizedBox(height: AppSpacing.base),
-                          _Note(c.info.value),
-                        ],
-                      ],
+                      ),
+                      child: KeyedSubtree(key: ValueKey(c.step.value), child: _StepBody(c.step.value)),
                     ),
                   ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
-    });
+                  if (c.error.value.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.base),
+                    _Note(c.error.value, error: true),
+                  ],
+                  if (c.info.value.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.base),
+                    _Note(c.info.value),
+                  ],
+                ],
+              )),
+        ),
+      ),
+    );
   }
 }
 
-class _StepperItem extends StatelessWidget {
-  const _StepperItem(this.index, this.label, this.current);
-  final int index;
-  final String label;
+/// Numbered dots joined by lines that fill in as the owner moves on. When
+/// narrow only the current step is named, with "Step n of 5".
+class _StepBar extends StatelessWidget {
+  const _StepBar(this.current);
   final int current;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final done = index < current;
-    final active = index == current;
-    final color = active || done ? scheme.primary : scheme.onSurface.withValues(alpha: 0.4);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 13,
-            backgroundColor: active || done ? scheme.primary : Colors.transparent,
-            foregroundColor: scheme.onPrimary,
-            child: done
-                ? const Icon(Icons.check, size: 15)
-                : Text('${index + 1}',
-                    style: AppTypography.caption(color: active ? scheme.onPrimary : color)),
+    const steps = GoOnlinePanel.steps;
+    const d = Duration(milliseconds: 300);
+    return LayoutBuilder(builder: (context, box) {
+      final wide = box.maxWidth >= 560;
+      final dots = <Widget>[];
+      for (var i = 0; i < steps.length; i++) {
+        final done = i < current, active = i == current;
+        dots.add(AnimatedContainer(
+          duration: d,
+          curve: Curves.easeOut,
+          width: active ? 30 : 26,
+          height: active ? 30 : 26,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: done || active ? scheme.primary : Colors.transparent,
+            border: Border.all(color: done || active ? scheme.primary : scheme.outline, width: 1.5),
+            boxShadow: active
+                ? [BoxShadow(color: scheme.primary.withValues(alpha: 0.35), blurRadius: 10)]
+                : const [],
           ),
-          const SizedBox(width: AppSpacing.sm),
-          Flexible(
-            child: Text(label,
-                style: active ? AppTypography.bodyBold(color: color) : AppTypography.body(color: color)),
-          ),
-        ],
-      ),
-    );
+          child: done
+              ? Icon(Icons.check, size: 15, color: scheme.onPrimary)
+              : Text('${i + 1}',
+                  style: AppTypography.caption(color: active ? scheme.onPrimary : scheme.onSurface.withValues(alpha: 0.6))),
+        ));
+        if (i < steps.length - 1) {
+          dots.add(Expanded(
+            child: Container(
+              height: 3,
+              margin: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: BoxDecoration(color: scheme.outline.withValues(alpha: 0.3), borderRadius: BorderRadius.circular(2)),
+              alignment: Alignment.centerLeft,
+              child: AnimatedFractionallySizedBox(
+                duration: d,
+                curve: Curves.easeOut,
+                widthFactor: i < current ? 1 : 0,
+                child: Container(
+                    decoration:
+                        BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(2))),
+              ),
+            ),
+          ));
+        }
+      }
+      Widget label(int i) {
+        final active = i == current;
+        final color = i <= current ? scheme.primary : scheme.onSurface.withValues(alpha: 0.5);
+        return Text(steps[i],
+            textAlign: TextAlign.center,
+            style: active ? AppTypography.bodyBold(color: color) : AppTypography.caption(color: color));
+      }
+
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: dots),
+        const SizedBox(height: AppSpacing.sm),
+        if (wide)
+          Row(children: [
+            for (var i = 0; i < steps.length; i++)
+              Expanded(
+                child: Align(
+                  alignment: i == 0
+                      ? Alignment.centerLeft
+                      : i == steps.length - 1
+                          ? Alignment.centerRight
+                          : Alignment.center,
+                  child: label(i),
+                ),
+              ),
+          ])
+        else
+          Text('Step ${current + 1} of ${steps.length} · ${steps[current]}',
+              style: AppTypography.bodyBold(color: scheme.primary)),
+      ]);
+    });
   }
 }
 
@@ -707,20 +721,20 @@ class _ConnectedStep extends StatelessWidget {
               key: const Key('goOnline.payNow'),
               text: 'Pay for ${pay.name}',
               icon: Icons.payments_outlined,
-              onPressed: () => PayView.open(pay.id),
+              onPressed: () => CloudPane.pay(pay.id),
             ),
           AppButton(
             key: const Key('goOnline.pairPhone'),
             text: 'Pair a phone',
             icon: Icons.qr_code_2,
             variant: pay == null ? AppButtonVariant.primary : AppButtonVariant.secondary,
-            onPressed: PairPhoneView.open,
+            onPressed: CloudPane.pair,
           ),
-          AppButton(
-            key: const Key('goOnline.done'),
+          const AppButton(
+            key: Key('goOnline.done'),
             text: 'Done',
             variant: AppButtonVariant.secondary,
-            onPressed: () => Get.offNamed('/settings'),
+            onPressed: CloudPane.home,
           ),
         ]),
       ],

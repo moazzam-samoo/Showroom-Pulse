@@ -19,8 +19,8 @@ import '../controllers/upgrade_cloud_controller.dart';
 import '../widgets/cloud_subscription_panel.dart';
 import '../widgets/upgrade_cloud_card.dart';
 import '../../domain/phone_pairing.dart';
-import 'pair_phone_view.dart';
-import 'pay_view.dart';
+import '../bindings/cloud_pane_binding.dart';
+import '../widgets/cloud_pane.dart';
 
 /// Settings → Cloud: screen 1 (Upgrade to Cloud) until the showroom is
 /// online, then screen 5 (Cloud & Subscription), plan §4.6.
@@ -32,7 +32,7 @@ class CloudSettingsView extends StatelessWidget {
     return Get.put(UpgradeCloudController(
       source: FirestorePlanSource(),
       isLifetime: () => SignedLicense.current.value?.data?.plan == LicensePlan.offline,
-      onGoOnline: () => Get.offNamed('/go-online'),
+      onGoOnline: CloudPane.goOnline,
     ));
   }
 
@@ -65,7 +65,7 @@ class CloudSettingsView extends StatelessWidget {
         if (Get.isRegistered<CloudSyncService>()) await Get.find<CloudSyncService>().syncNow();
       },
       onTurnedOff: upgrade.load,
-      onPay: PayView.open,
+      onPay: CloudPane.pay,
       listPhones: () async {
         final ws = await CloudSyncService.connectedWorkspace();
         return ws == null ? const <PairedPhone>[] : await CloudConnection.pairings().phones(ws);
@@ -74,20 +74,23 @@ class CloudSettingsView extends StatelessWidget {
         final ws = await CloudSyncService.connectedWorkspace();
         if (ws != null) await CloudConnection.pairings().revoke(ws, uid);
       },
-      onPairPhone: PairPhoneView.open,
+      onPairPhone: CloudPane.pair,
     ));
   }
 
   @override
   Widget build(BuildContext context) {
+    ensureCloudPane();
     final upgrade = _upgrade();
     final status = _status()..refresh();
     _subscription(status, upgrade);
     Get.find<CloudSubscriptionController>().loadPhones();
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Obx(() =>
-          upgrade.stage.value == CloudStage.connected ? const CloudSubscriptionPanel() : const UpgradeCloudCard()),
+      child: CloudPaneHost(
+        home: Obx(() =>
+            upgrade.stage.value == CloudStage.connected ? const CloudSubscriptionPanel() : const UpgradeCloudCard()),
+      ),
     );
   }
 }
