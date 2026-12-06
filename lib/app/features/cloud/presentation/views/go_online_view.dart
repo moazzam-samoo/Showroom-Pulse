@@ -14,6 +14,7 @@ import '../../domain/cloud_upload.dart';
 import '../controllers/go_online_controller.dart';
 import '../widgets/cloud_pane.dart';
 import '../widgets/cloud_plan_card.dart';
+import 'pay_view.dart';
 
 /// Go Online as an onboarding: the step bar on top, the current step below
 /// it, sliding from one step to the next. Fits the Cloud area of Settings.
@@ -53,7 +54,9 @@ class GoOnlinePanel extends StatelessWidget {
                           child: child,
                         ),
                       ),
-                      child: KeyedSubtree(key: ValueKey(c.step.value), child: _StepBody(c.step.value)),
+                      child: c.paying.value
+                          ? const KeyedSubtree(key: ValueKey('pay'), child: _PayStep())
+                          : KeyedSubtree(key: ValueKey(c.step.value), child: _StepBody(c.step.value)),
                     ),
                   ),
                   if (c.error.value.isNotEmpty) ...[
@@ -460,11 +463,46 @@ class _PlanStep extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           AppButton(
             key: const Key('goOnline.requestTrial'),
-            text: plan == null ? (rejected ? 'Send again' : 'Request free trial') : 'Continue with ${plan.name}',
-            icon: Icons.send_outlined,
+            text: plan == null
+                ? (rejected ? 'Send again' : 'Request free trial')
+                : c.makePay != null
+                    ? 'Continue to payment'
+                    : 'Continue with ${plan.name}',
+            icon: plan == null || c.makePay == null ? Icons.send_outlined : Icons.payments_outlined,
             isLoading: c.busy.value,
             onPressed: c.busy.value ? null : c.requestTrial,
           ),
+        ],
+      );
+    });
+  }
+}
+
+/// A paid plan is paid first: the Pay form inside the wizard. Its Send
+/// sends the request with the payment.
+class _PayStep extends StatelessWidget {
+  const _PayStep();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Get.find<GoOnlineController>();
+    return Obx(() {
+      final plan = c.chosenPlan;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AppButton(
+            key: const Key('goOnline.backToPlans'),
+            text: 'Back to plans',
+            icon: Icons.arrow_back,
+            variant: AppButtonVariant.text,
+            onPressed: c.cancelPayment,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          _title(plan == null ? 'Pay for your plan' : 'Pay for ${plan.name}'),
+          _para('Pay from your phone or bank, then send the transaction ID (TID) here. '
+              'We check the payment and approve your showroom, usually within a day.'),
+          const PayPanel(embedded: true),
         ],
       );
     });
@@ -479,18 +517,35 @@ class _WaitingStep extends StatelessWidget {
     final c = Get.find<GoOnlineController>();
     // All of it inside Obx: the plans arrive after the page is first built.
     return Obx(() {
+      final paid = c.paidPlan.value;
       final plan = c.chosenPlan;
+      final unpaid = paid.isEmpty && plan != null && c.makePay != null;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _title(plan == null ? 'Free trial requested' : '${plan.name} plan requested'),
-          _waitingLine(Icons.hourglass_top_outlined, 'Waiting for approval. This page also checks by itself.'),
-          if (plan != null)
-            _para('After approval you upload your data, then pay for ${plan.name} '
-                '(${PriceFormatter.formatPKR(c.priceOf(plan).toDouble())}). Cloud works while your payment is checked.'),
+          _title(paid.isNotEmpty
+              ? '$paid plan requested'
+              : plan == null
+                  ? 'Free trial requested'
+                  : '${plan.name} plan chosen'),
+          _waitingLine(
+              Icons.hourglass_top_outlined,
+              paid.isNotEmpty
+                  ? 'Payment sent. We check it and approve your showroom; this page also checks by itself.'
+                  : 'Waiting for approval. This page also checks by itself.'),
+          if (unpaid)
+            _para('Your request was sent as a free trial. To start ${plan.name} now, pay '
+                '${PriceFormatter.formatPKR(c.priceOf(plan).toDouble())} and send the transaction ID.'),
           _para('We check every request by hand, usually within a day. You can close this page and the app; '
               'come back to Go Online later to continue.'),
           Wrap(spacing: AppSpacing.md, runSpacing: AppSpacing.sm, children: [
+            if (unpaid)
+              AppButton(
+                key: const Key('goOnline.payNow'),
+                text: 'Pay now',
+                icon: Icons.payments_outlined,
+                onPressed: c.startPayment,
+              ),
             _checkNow(c, 'Check now'),
             _anotherAccount(c),
           ]),

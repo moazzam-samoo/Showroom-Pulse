@@ -139,7 +139,9 @@ class _RequestsCard extends StatelessWidget {
       final days = s.trialEndsAt.difference(s.trialStartedOn).inDays;
       messenger.showSnackBar(
         SnackBar(
-          content: Text('${r.showroom} approved: $days-day trial started.'),
+          content: Text(s.paidUntil != null
+              ? '${r.showroom} approved: ${s.planName} paid until ${formatDisplayDate(s.paidUntil!)}.'
+              : '${r.showroom} approved: $days-day trial started.'),
         ),
       );
     } catch (e) {
@@ -181,6 +183,7 @@ class _RequestsCard extends StatelessWidget {
             const SizedBox(height: 4),
             const Text(
               'Approve starts the free trial and connects the owner\'s login. '
+              'A request paid first: check the TID in your account; Payment OK starts the paid plan. '
               'Lifetime customers are found from their offline license.',
               style: TextStyle(fontSize: 12),
             ),
@@ -206,9 +209,25 @@ class _RequestsCard extends StatelessWidget {
                             'Asked ${formatDisplayDate(r.createdAt.toLocal())}',
                             style: const TextStyle(fontSize: 12),
                           ),
+                          if (r.paid)
+                            SelectableText(
+                              'Paid first: ${r.planName} · ${formatRs(r.amountPkr)} · '
+                              '${r.payment.methodLabel} · TID ${r.tid}',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                            ),
                         ],
                       ),
                     ),
+                    if (r.paid)
+                      TextButton.icon(
+                        key: const Key('viewRequestReceipt'),
+                        onPressed: () => showDialog<void>(
+                          context: context,
+                          builder: (_) => _ReceiptDialog(proof: r.payment),
+                        ),
+                        icon: const Icon(Icons.receipt_long_outlined),
+                        label: const Text('View receipt'),
+                      ),
                     TextButton(
                       key: const Key('rejectRequest'),
                       onPressed: c.busy ? null : () => _reject(context, r),
@@ -218,7 +237,7 @@ class _RequestsCard extends StatelessWidget {
                     FilledButton(
                       key: const Key('approveRequest'),
                       onPressed: c.busy ? null : () => _approve(context, r),
-                      child: const Text('Approve'),
+                      child: Text(r.paid ? 'Payment OK, approve' : 'Approve'),
                     ),
                   ],
                 ),

@@ -40,17 +40,23 @@
       // The Windows app asks for the free trial; the developer approves it.
       match /trial_requests/{uid} {
         function asked() {
-          return request.resource.data.keys().hasOnly(
-                  ['showroom', 'owner', 'phone', 'email', 'pcId', 'branchId', 'status', 'createdAt'])
-            && request.resource.data.status == 'pending'
-            && request.resource.data.email == request.auth.token.email
-            && request.resource.data.createdAt == request.time;
+          let d = request.resource.data;
+          return d.keys().hasOnly(['showroom', 'owner', 'phone', 'email', 'pcId', 'branchId', 'status', 'createdAt',
+                  'planId', 'planName', 'amountPkr', 'method', 'tid', 'image'])
+            && d.status == 'pending'
+            && d.email == request.auth.token.email
+            && d.createdAt == request.time
+            // A paid plan is paid first: the payment comes with the request.
+            && (!('planId' in d) || (d.planId is string && d.tid is string && d.tid.size() > 0
+                && d.amountPkr is int))
+            && (!('image' in d) || (d.image is string && d.image.size() < 300000));
         }
         allow read: if signedIn() && request.auth.uid == uid;
         allow create: if verified() && request.auth.uid == uid && asked();
-        // asking again after a rejection
+        // asking again after a rejection, or adding the payment to a request
+        // still waiting
         allow update: if verified() && request.auth.uid == uid
-          && resource.data.status == 'rejected' && asked();
+          && resource.data.status in ['rejected', 'pending'] && asked();
         allow delete: if false;
       }
 

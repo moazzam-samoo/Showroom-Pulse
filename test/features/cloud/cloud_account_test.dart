@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_account.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_sync_service.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/payment_proof.dart';
 
 import 'cloud_fakes.dart';
 
@@ -77,6 +78,41 @@ void main() {
     });
     expect(auth.tokenRefreshes, greaterThan(0), reason: 'the rules need email_verified in the token');
     expect((await account.status()).step, GoOnlineStep.waitingApproval);
+  });
+
+  group('a paid plan is paid with the request (pay first)', () {
+    const paid = PaymentProof(
+        planId: 'p6', planName: '6 Months', amountPkr: 6400, method: PayMethod.jazzCash, tid: ' TX-77 ', image: [1, 2]);
+
+    test('the payment goes with the request; the License Manager sees plan, amount, way, TID and picture', () async {
+      await account.signUp(owner, 'secret123');
+      auth.verify();
+      await account.requestTrial(payment: paid);
+      final r = requests.docs['u1']!;
+      expect(r['status'], 'pending');
+      expect([r['planId'], r['planName'], r['amountPkr'], r['method'], r['tid'], r['image']],
+          ['p6', '6 Months', 6400, 'jazzCash', 'TX-77', 'AQI=']);
+      final s = await account.status();
+      expect(s.step, GoOnlineStep.waitingApproval);
+      expect(s.paidPlan, '6 Months', reason: 'the waiting page says the payment is being checked');
+    });
+
+    test('a request already waiting can still get its payment (paid plan chosen after asking)', () async {
+      await account.signUp(owner, 'secret123');
+      auth.verify();
+      await account.requestTrial();
+      expect((await account.status()).paidPlan, isEmpty);
+      await account.requestTrial(payment: paid);
+      expect(requests.docs['u1']!['tid'], 'TX-77');
+      expect((await account.status()).paidPlan, '6 Months');
+    });
+
+    test('a free trial request sends no payment fields', () async {
+      await account.signUp(owner, 'secret123');
+      auth.verify();
+      await account.requestTrial();
+      expect(requests.docs['u1']!.containsKey('planId'), isFalse);
+    });
   });
 
   test('no trial request before the email is verified', () async {
@@ -189,6 +225,18 @@ void main() {
     await expectLater(account.requestTrial(), throwsA(isA<CloudAccountException>()));
     await account.requestTrial(details: owner);
     expect(requests.docs['u7']!['showroom'], 'Ali Motors');
+  });
+
+  test('the login was deleted online: this PC starts Go Online again from the account step', () async {
+    await account.signUp(owner, 'secret123');
+    auth.verify();
+    await account.requestTrial();
+    expect((await account.status()).step, GoOnlineStep.waitingApproval);
+
+    auth.loginGone = true;
+    expect((await account.status()).step, GoOnlineStep.account);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(CloudAccount.lastStepKey), isNull, reason: 'the Cloud card no longer says in progress');
   });
 
   test('sign out forgets the workspace on this PC (the PC data stays)', () async {

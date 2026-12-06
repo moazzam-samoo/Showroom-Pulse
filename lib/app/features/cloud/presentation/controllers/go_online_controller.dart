@@ -8,6 +8,8 @@ import 'package:tahir_showroom/app/features/sync/domain/publisher.dart';
 
 import '../../domain/cloud_account.dart';
 import '../../domain/cloud_offer.dart';
+import '../../domain/payment_proof.dart';
+import 'pay_controller.dart';
 import 'upgrade_cloud_controller.dart';
 import '../../domain/cloud_upload.dart';
 
@@ -29,8 +31,13 @@ class GoOnlineController extends GetxController {
     this.loadTrialDays,
     this.loadOffer,
     this.isLifetime,
+    this.makePay,
     this.pollEvery = const Duration(seconds: 5),
   });
+
+  /// The Pay form for a paid plan, paid first inside the wizard: it sends
+  /// through [store] (the request), opening on [planId].
+  final PayController Function(PaymentProofStore store, String? planId)? makePay;
 
   /// The plans and the trial length for the plan step (`plans/*`,
   /// `billing/config`); without it only the free trial is offered.
@@ -88,6 +95,12 @@ class GoOnlineController extends GetxController {
   /// Check now is running (the only spinner while waiting).
   final checking = false.obs;
 
+  /// The Pay form is open inside the wizard (a paid plan, paid first).
+  final paying = false.obs;
+
+  /// The paid plan sent with the request ('' = a free trial request).
+  final paidPlan = ''.obs;
+
   final uploading = false.obs;
   final uploadStage = Rxn<UploadStage>();
   final uploadResult = Rxn<CloudUploadResult>();
@@ -102,7 +115,8 @@ class GoOnlineController extends GetxController {
       choice.value == trialChoice ? null : offer.value?.plans.where((p) => p.id == choice.value).firstOrNull;
 
   /// Connected with a paid plan chosen on the plan step: Pay for it next.
-  OfferPlan? get planToPay => step.value == GoOnlineStep.connected ? chosenPlan : null;
+  OfferPlan? get planToPay =>
+      step.value == GoOnlineStep.connected && paidPlan.value.isEmpty ? chosenPlan : null;
 
   bool get lifetime => isLifetime?.call() ?? false;
 
@@ -158,6 +172,7 @@ class GoOnlineController extends GetxController {
   @override
   void onClose() {
     _timer?.cancel();
+    if (paying.value && Get.isRegistered<PayController>()) Get.delete<PayController>();
     super.onClose();
   }
 
@@ -237,6 +252,7 @@ class GoOnlineController extends GetxController {
     email.value = s.email;
     reason.value = s.reason;
     offline.value = s.offline;
+    if (!s.offline) paidPlan.value = s.paidPlan;
   }
 
   Future<void> _loadTrialDays() async {
@@ -290,16 +306,61 @@ class GoOnlineController extends GetxController {
     if (await _act(account.sendLinkAgain)) info.value = 'A new link was sent to ${email.value}.';
   }
 
-  Future<void> requestTrial() => _act(() async {
-        final prefs = await SharedPreferences.getInstance();
-        if (choice.value == trialChoice) {
-          await prefs.remove(chosenPlanKey);
-        } else {
-          await prefs.setString(chosenPlanKey, choice.value);
-        }
-        await account.requestTrial(details: await _detailsIfNoneSaved());
-        _apply(await account.status());
-      });
+  /// The free trial is asked at once; a paid plan opens the payment first.
+  Future<void> requestTrial() async {
+    if (choice.value != trialChoice && makePay != null) {
+      await _saveChoice();
+      startPayment();
+      return;
+    }
+    await _act(() async {
+      await _saveChoice();
+      await account.requestTrial(details: await _detailsIfNoneSaved());
+      _apply(await account.status());
+    });
+  }
+
+  Future<void> _saveChoice() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (choice.value == trialChoice) {
+      await prefs.remove(chosenPlanKey);
+    } else {
+      await prefs.setString(chosenPlanKey, choice.value);
+    }
+  }
+
+  /// Opens the Pay form for the chosen plan inside the wizard.
+  void startPayment() {
+    final make = makePay;
+    if (make == null) return;
+    if (Get.isRegistered<PayController>()) Get.delete<PayController>();
+    Get.put<PayController>(make(_RequestPayment(this), choice.value == trialChoice ? null : choice.value)).load();
+    error.value = '';
+    paying.value = true;
+  }
+
+  /// Back from the Pay form to the plans; nothing is sent.
+  void cancelPayment() {
+    paying.value = false;
+    _closePay();
+  }
+
+  void _closePay() {
+    // The form fades out first; it is removed after.
+    Timer(const Duration(milliseconds: 400), () {
+      if (!paying.value && Get.isRegistered<PayController>()) Get.delete<PayController>();
+    });
+  }
+
+  /// The Pay form's Send: the request goes with the payment.
+  Future<void> _sendPayment(PaymentProof proof) async {
+    choice.value = proof.planId;
+    await _saveChoice();
+    await account.requestTrial(details: await _detailsIfNoneSaved(), payment: proof);
+    _apply(await account.status());
+    paying.value = false;
+    _closePay();
+  }
 
   /// The settings' details when sign up did not happen on this PC.
   Future<OwnerDetails?> _detailsIfNoneSaved() async {
@@ -361,5 +422,17 @@ class GoOnlineController extends GetxController {
         uploadError.value = '';
         _apply(await account.status());
       });
+}
+/// The Pay form inside the wizard sends the payment with the request
+/// (`trial_requests/<uid>`), not to `payment_proofs/` (no workspace yet).
+class _RequestPayment implements PaymentProofStore {
+  _RequestPayment(this.c);
+  final GoOnlineController c;
+
+  @override
+  Future<ProofState?> read(String workspace) async => null;
+
+  @override
+  Future<void> send(String workspace, PaymentProof proof) => c._sendPayment(proof);
 }
 // Authored by: Moazzam Samoo

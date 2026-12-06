@@ -72,6 +72,85 @@ void main() {
     expect(auth.claims['u1']!['ws'], s.id);
   });
 
+  group('a paid plan, paid with the request (pay first, then approve)', () {
+    late String sixMonths;
+    setUp(() async {
+      sixMonths = (await PlanRepository(store, clock: () => today)
+              .add(const PlanInput(name: '6 Months', days: 180, pricePkr: 8000)))
+          .id;
+    });
+
+    void askPaid(String uid, {String pc = 'PC-1', String email = 'ali@x.pk'}) {
+      ask(uid, pc: pc, email: email);
+      store.docs['trial_requests/$uid']!.addAll({
+        'planId': sixMonths,
+        'planName': '6 Months',
+        'amountPkr': 6400,
+        'method': 'jazzCash',
+        'tid': 'TX-77',
+        'image': 'AAAA',
+      });
+    }
+
+    test('the request shows the plan, amount, way and TID', () async {
+      askPaid('u1');
+      final r = (await requests.pending()).single;
+      expect((r.planName, r.amountPkr, r.method, r.tid, r.paid, r.hasReceipt),
+          ('6 Months', 6400, 'jazzCash', 'TX-77', true, true));
+    });
+
+    test('approve: the plan is paid from today, no free trial is used, the login gets its workspace', () async {
+      askPaid('u1');
+      final s = await requests.approve('u1');
+      expect(subs.stateOf(s), SubscriptionState.active);
+      expect(s.paidUntil, DateTime.utc(2027, 6, 3));
+      expect(s.planName, '6 Months');
+      expect(store.docs.keys.where((k) => k.startsWith('trials/')), isEmpty, reason: 'the free trial stays unused');
+      expect(auth.claims['u1']!['ws'], s.id);
+      expect(store.docs['trial_requests/u1']!['status'], 'approved');
+    });
+
+    test('a PC that already had its free trial can still start a paid plan', () async {
+      ask('u0', email: 'old@x.pk');
+      await requests.approve('u0');
+      askPaid('u1');
+      expect(subs.stateOf(await requests.approve('u1')), SubscriptionState.active);
+    });
+
+    test('Approve pressed again after a cut: the period is credited once', () async {
+      final cut = _CutStore();
+      subs = SubscriptionRepository(cut, PlanRepository(cut, clock: () => today), clock: () => today, auth: auth);
+      requests = TrialRequestRepository(cut, subs, auth, clock: () => today);
+      final plan = (await PlanRepository(cut, clock: () => today)
+              .add(const PlanInput(name: '6 Months', days: 180, pricePkr: 8000)))
+          .id;
+      auth.add('u1', 'ali@x.pk');
+      cut.docs['trial_requests/u1'] = {
+        'showroom': 'Ali Motors',
+        'email': 'ali@x.pk',
+        'pcId': 'PC-1',
+        'branchId': 'branch-main',
+        'status': 'pending',
+        'planId': plan,
+        'planName': '6 Months',
+        'amountPkr': 6400,
+        'method': 'jazzCash',
+        'tid': 'TX-77',
+      };
+      cut.cutNext = 'trial_requests/';
+      await expectLater(requests.approve('u1'), throwsA(isA<StateError>()));
+      final s = await requests.approve('u1');
+      expect(s.paidUntil, DateTime.utc(2027, 6, 3), reason: '180 days once, not 360');
+    });
+
+    test('reject (a wrong TID): the owner sees the reason and can pay again', () async {
+      askPaid('u1');
+      await requests.reject('u1', 'TID not found, please check');
+      expect(store.docs['trial_requests/u1']!['reason'], 'TID not found, please check');
+      expect(store.docs.keys.where((k) => k.startsWith('subscriptions/')), isEmpty);
+    });
+  });
+
   test('another login on the same PC still cannot get a second trial', () async {
     ask('u1');
     await requests.approve('u1');

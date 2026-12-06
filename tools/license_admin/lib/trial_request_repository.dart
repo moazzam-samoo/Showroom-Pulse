@@ -2,6 +2,7 @@ import 'package:showroom_license/showroom_license.dart';
 
 import 'auth_admin.dart';
 import 'firestore_rest.dart';
+import 'payment_proof_repository.dart';
 import 'subscription_repository.dart';
 
 /// A trial asked for by a showroom's Windows app, in `trial_requests/<Auth uid>`.
@@ -18,6 +19,12 @@ class TrialRequest {
     required this.createdAt,
     this.workspace = '',
     this.reason = '',
+    this.planId = '',
+    this.planName = '',
+    this.amountPkr = 0,
+    this.method = '',
+    this.tid = '',
+    this.image = '',
   });
 
   /// The owner's Firebase Auth uid (the app can write only its own request).
@@ -35,6 +42,30 @@ class TrialRequest {
   final String workspace;
   final String reason;
 
+  /// A paid plan chosen and paid with the request (empty for a free trial).
+  final String planId;
+  final String planName;
+  final int amountPkr;
+  final String method;
+  final String tid;
+
+  /// The receipt picture, base64 JPEG, if the owner attached one.
+  final String image;
+
+  bool get paid => planId.isNotEmpty;
+  bool get hasReceipt => image.isNotEmpty;
+
+  /// The payment sent with the request, shown like a payment to check.
+  PaymentProof get payment => PaymentProof.fromDoc('', {
+        'planId': planId,
+        'planName': planName,
+        'amountPkr': amountPkr,
+        'method': method,
+        'tid': tid,
+        'image': image,
+        'status': 'sent',
+      }, showroom: showroom);
+
   static TrialRequest fromDoc(String id, Map<String, Object?> d) => TrialRequest(
         id: id,
         showroom: (d['showroom'] as String? ?? '').trim(),
@@ -47,6 +78,12 @@ class TrialRequest {
         createdAt: d['createdAt'] as DateTime? ?? DateTime.utc(2000),
         workspace: d['workspace'] as String? ?? '',
         reason: d['reason'] as String? ?? '',
+        planId: d['planId'] as String? ?? '',
+        planName: d['planName'] as String? ?? '',
+        amountPkr: (d['amountPkr'] as num?)?.toInt() ?? 0,
+        method: d['method'] as String? ?? '',
+        tid: d['tid'] as String? ?? '',
+        image: d['image'] as String? ?? '',
       );
 }
 
@@ -100,15 +137,33 @@ class TrialRequestRepository {
     // An Approve cut off after the trial started (network) is finished on
     // the same workspace, not refused as a second trial.
     final started = (await _subs.list()).where((x) => x.ownerUid == id && x.deletedAt == null).firstOrNull;
-    final s = started ??
-        await _subs.startTrial(
-          showroom: r.showroom,
-          email: r.email,
-          pcId: r.pcId,
-          lifetime: await _hasLifetime(r.pcId),
-          ownerUid: id,
-          branchId: r.branchId,
-        );
+    Subscription s;
+    if (started != null) {
+      // A paid plan is credited once, also when Approve is pressed again.
+      s = r.paid && started.paidUntil == null
+          ? await _subs.markPaid(started.id, r.planId, amountPkr: r.amountPkr)
+          : started;
+    } else if (r.paid) {
+      s = await _subs.startPaid(
+        showroom: r.showroom,
+        email: r.email,
+        pcId: r.pcId,
+        planId: r.planId,
+        amountPkr: r.amountPkr,
+        lifetime: await _hasLifetime(r.pcId),
+        ownerUid: id,
+        branchId: r.branchId,
+      );
+    } else {
+      s = await _subs.startTrial(
+        showroom: r.showroom,
+        email: r.email,
+        pcId: r.pcId,
+        lifetime: await _hasLifetime(r.pcId),
+        ownerUid: id,
+        branchId: r.branchId,
+      );
+    }
     try {
       await _subs.giveClaims(s);
     } catch (_) {

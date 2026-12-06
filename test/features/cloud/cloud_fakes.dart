@@ -50,9 +50,13 @@ class FakeCloudAuth implements CloudAuth {
     sentLinks++;
   }
 
+  /// The login was deleted (License Manager or Firebase console).
+  bool loginGone = false;
+
   @override
   Future<CloudUser?> reload() async {
     _net();
+    if (loginGone) throw const CloudAuthError(CloudAuthErrorKind.loginGone);
     return currentUser;
   }
 

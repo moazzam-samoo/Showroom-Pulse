@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'payment_proof.dart';
+
 /// Why a Firebase call failed, in the few kinds the app shows differently.
 enum CloudAuthErrorKind {
   network,
@@ -14,14 +16,20 @@ enum CloudAuthErrorKind {
   /// The security rules said no (the rules are not published yet, or the
   /// login has no access).
   refused,
+
+  /// The login no longer exists or was disabled (deleted online).
+  loginGone,
   other,
 }
 
 /// A Firebase Auth or Firestore failure, translated by the adapters.
 class CloudAuthError implements Exception {
-  const CloudAuthError(this.kind, [this.detail = '']);
+  const CloudAuthError(this.kind, [this.detail = '', this.code = '']);
   final CloudAuthErrorKind kind;
   final String detail;
+
+  /// Firebase's own error code, when there is one.
+  final String code;
 
   @override
   String toString() => 'CloudAuthError($kind${detail.isEmpty ? '' : ': $detail'})';
@@ -115,7 +123,8 @@ enum GoOnlineStep {
 }
 
 class GoOnlineStatus {
-  const GoOnlineStatus(this.step, {this.email = '', this.reason = '', this.workspace, this.offline = false});
+  const GoOnlineStatus(this.step,
+      {this.email = '', this.reason = '', this.workspace, this.offline = false, this.paidPlan = ''});
   final GoOnlineStep step;
   final String email;
 
@@ -125,6 +134,9 @@ class GoOnlineStatus {
 
   /// No connection: [step] is the last one known.
   final bool offline;
+
+  /// The paid plan sent with the request (paid first), or empty.
+  final String paidPlan;
 
   @override
   String toString() => 'GoOnlineStatus($step${offline ? ', offline' : ''})';
@@ -194,6 +206,7 @@ class CloudAccount {
         CloudAuthErrorKind.tooManyRequests => 'Too many tries. Wait a few minutes and try again.',
         CloudAuthErrorKind.refused =>
           'The online service did not allow this. Try again later, or contact your provider.',
+        CloudAuthErrorKind.loginGone => 'This online account no longer exists. Create it again or sign in.',
         CloudAuthErrorKind.other => 'Something went wrong with the online account. Try again.',
       };
 
@@ -242,7 +255,10 @@ class CloudAccount {
 
   /// Writes the trial request. [details] are needed when this PC signed in
   /// to a login that never asked; otherwise the ones from sign up are used.
-  Future<void> requestTrial({OwnerDetails? details}) async {
+  /// Sends the request: a free trial, or with [payment] a paid plan paid
+  /// first (the License Manager checks the payment, then approves). A
+  /// request still waiting can get its payment later.
+  Future<void> requestTrial({OwnerDetails? details, PaymentProof? payment}) async {
     final prefs = await SharedPreferences.getInstance();
     if (auth.currentUser == null) throw const CloudAccountException('Sign in first.');
     final user = await _call(auth.reload);
@@ -262,7 +278,7 @@ class CloudAccount {
 
     final existing = await _call(() => requests.read(user.uid));
     switch (existing?['status']) {
-      case 'pending':
+      case 'pending' when payment == null:
         return;
       case 'approved':
         throw const CloudAccountException('Your free trial is already approved.');
@@ -275,6 +291,14 @@ class CloudAccount {
           'pcId': pcId,
           'branchId': branchId,
           'status': 'pending',
+          if (payment != null) ...{
+            'planId': payment.planId,
+            'planName': payment.planName,
+            'amountPkr': payment.amountPkr,
+            'method': payment.method.name,
+            'tid': payment.tid.trim(),
+            if (payment.image != null) 'image': base64Encode(payment.image!),
+          },
         }));
     await prefs.setString(detailsKey, jsonEncode(d.toJson()));
     await prefs.setString(lastStepKey, GoOnlineStep.waitingApproval.name);
@@ -291,6 +315,11 @@ class CloudAccount {
       await prefs.setString(lastStepKey, s.step.name);
       return s;
     } on CloudAuthError catch (e) {
+      if (e.kind == CloudAuthErrorKind.loginGone) {
+        // Deleted online: forget it here and start again (the PC data stays).
+        await signOut();
+        return const GoOnlineStatus(GoOnlineStep.account);
+      }
       if (e.kind != CloudAuthErrorKind.network) throw CloudAccountException(messageFor(e));
       final last = GoOnlineStep.values.asNameMap()[prefs.getString(lastStepKey)] ?? GoOnlineStep.verifyEmail;
       return GoOnlineStatus(last, email: first.email, workspace: prefs.getString(workspaceKey), offline: true);
@@ -300,11 +329,12 @@ class CloudAccount {
   Future<GoOnlineStatus> _status(SharedPreferences prefs) async {
     final user = await auth.reload() ?? auth.currentUser;
     if (user == null) return const GoOnlineStatus(GoOnlineStep.account);
-    GoOnlineStatus at(GoOnlineStep s, {String reason = '', String? ws}) =>
-        GoOnlineStatus(s, email: user.email, reason: reason, workspace: ws);
+    Map<String, dynamic>? req;
+    GoOnlineStatus at(GoOnlineStep s, {String reason = '', String? ws}) => GoOnlineStatus(s,
+        email: user.email, reason: reason, workspace: ws, paidPlan: '${req?['planName'] ?? ''}');
 
     if (!user.emailVerified) return at(GoOnlineStep.verifyEmail);
-    final req = await requests.read(user.uid);
+    req = await requests.read(user.uid);
     switch (req?['status']) {
       case null:
         return at(GoOnlineStep.requestTrial);

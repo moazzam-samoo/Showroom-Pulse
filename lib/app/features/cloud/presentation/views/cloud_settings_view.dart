@@ -33,8 +33,13 @@ class CloudSettingsView extends StatelessWidget {
       source: FirestorePlanSource(),
       isLifetime: () => SignedLicense.current.value?.data?.plan == LicensePlan.offline,
       onGoOnline: CloudPane.goOnline,
+      checkStatus: () async => (await _account().status()).step,
     ));
   }
+
+  static CloudAccount _account() => CloudAccount(FirebaseCloudAuth(), CloudConnection.trialRequests(),
+      pcId: SignedLicense.deviceId,
+      branchId: Get.find<SettingsController>().settings.value?.mainBranchUid ?? '');
 
   static CloudStatusService _status() => Get.isRegistered<CloudStatusService>()
       ? Get.find<CloudStatusService>()
@@ -57,10 +62,7 @@ class CloudSettingsView extends StatelessWidget {
         return file.path;
       },
       turnOff: () async {
-        final settings = Get.find<SettingsController>().settings.value;
-        await CloudAccount(FirebaseCloudAuth(), CloudConnection.trialRequests(),
-                pcId: SignedLicense.deviceId, branchId: settings?.mainBranchUid ?? '')
-            .signOut();
+        await _account().signOut();
         await status.forget();
         if (Get.isRegistered<CloudSyncService>()) await Get.find<CloudSyncService>().syncNow();
       },

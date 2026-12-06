@@ -12,31 +12,31 @@ import '../controllers/pay_controller.dart';
 
 /// Screen 3, Pay / Renew (plan §4.6, W2b), as a page.
 class PayPanel extends StatelessWidget {
-  const PayPanel({super.key});
+  const PayPanel({super.key, this.embedded = false});
+
+  /// Inside the Go Online wizard: no card or title of its own.
+  final bool embedded;
 
   static String rs(int v) => PriceFormatter.formatPKR(v.toDouble());
 
   @override
   Widget build(BuildContext context) {
     final c = Get.find<PayController>();
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 720),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Obx(() {
+    final body = Obx(() {
             final offer = c.offer.value;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Pay / Renew', style: AppTypography.h3()),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Pay from your phone or bank, then send the transaction ID here. '
-                  'Sync carries on as soon as the payment is confirmed.',
-                  style: AppTypography.bodyMedium(),
-                ),
-                const SizedBox(height: AppSpacing.base),
+                if (!embedded) ...[
+                  Text('Pay / Renew', style: AppTypography.h3()),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Pay from your phone or bank, then send the transaction ID here. '
+                    'Sync carries on as soon as the payment is confirmed.',
+                    style: AppTypography.bodyMedium(),
+                  ),
+                  const SizedBox(height: AppSpacing.base),
+                ],
                 if (c.loading.value && offer == null)
                   const Center(child: CircularProgressIndicator())
                 else if (offer == null)
@@ -47,9 +47,11 @@ class PayPanel extends StatelessWidget {
                   _Form(c, offer),
               ],
             );
-          }),
-        ),
-      ),
+          });
+    if (embedded) return body;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 720),
+      child: Card(child: Padding(padding: const EdgeInsets.all(AppSpacing.lg), child: body)),
     );
   }
 }

@@ -206,10 +206,14 @@ void main() {
     expect(await raw.write('trial_requests/$uid', _request('other@example.com'), serverTime: ['createdAt']), 403);
     expect(await raw.write('trial_requests/someone-else', _request(email), serverTime: ['createdAt']), 403);
 
-    // 3. Ask; a pending request cannot be changed.
+    // 3. Ask; a paid plan without its TID is refused.
     await account.requestTrial(details: details);
     expect((await account.status()).step, GoOnlineStep.waitingApproval);
-    expect(await raw.write('trial_requests/$uid', _request(email), serverTime: ['createdAt']), 403, reason: 'pending: no change');
+    expect(
+        await raw.write('trial_requests/$uid', {..._request(email), 'planId': 'p1', 'amountPkr': 100, 'tid': ''},
+            serverTime: ['createdAt']),
+        403,
+        reason: 'paid first: no TID, no request');
 
     // 4. Rejected with a reason, asked again.
     await waitFor('reject', () async => (await account.status()).step == GoOnlineStep.rejected);
@@ -300,6 +304,88 @@ void main() {
     // ignore: avoid_print
     print('SIM_DONE');
   }, timeout: const Timeout(Duration(minutes: 30)), skip: phase != 'open');
+
+  test('Pay first: a paid plan paid with the request, approved, active at once', () async {
+    expect(email, startsWith('sim-'), reason: 'pass --dart-define=EMAIL=sim-…@example.com');
+    final auth = FirebaseCloudAuth();
+    if (auth.currentUser != null) await auth.signOut();
+    final user = await auth.signUp(email, password);
+    // ignore: avoid_print
+    print('SIM_UID=${user.uid}');
+    final uid = user.uid;
+    final pcId = 'SIM-PC-${uid.substring(0, 6).toUpperCase()}';
+    final account = CloudAccount(auth, CloudConnection.trialRequests(), pcId: pcId, branchId: 'sim-branch');
+    const details = OwnerDetails(showroom: 'Sim Motors', owner: 'Sim Owner', phone: '0300-0000000', email: email);
+    final raw = _Raw(CloudConnection.projectId);
+    await waitFor('verify', () async => (await auth.reload())?.emailVerified ?? false);
+    await auth.tokenClaims(refresh: true);
+
+    // 1. What the rules refuse: a paid plan without a TID, a huge picture.
+    expect(
+        await raw.write('trial_requests/$uid', {..._request(email), 'planId': 'p1', 'amountPkr': 100, 'tid': ''},
+            serverTime: ['createdAt']),
+        403);
+    expect(
+        await raw.write('trial_requests/$uid',
+            {..._request(email), 'planId': 'p1', 'amountPkr': 100, 'tid': 'T', 'image': 'A' * 300001},
+            serverTime: ['createdAt']),
+        403);
+
+    // 2. Asked as a free trial first; then the owner chooses a paid plan and
+    //    pays in the wizard: the payment is added to the waiting request.
+    await account.requestTrial(details: details);
+    final offer = await CloudOffer.load(FirestorePlanSource());
+    expect(offer.plans, isNotEmpty, reason: 'the License Manager has plans');
+    final plan = offer.plans.first;
+    final w = GoOnlineController(
+      account: account,
+      upload: (_) async => throw StateError('no upload in this phase'),
+      loadOffer: () async => offer,
+      makePay: (store, id) => PayController(
+        loadOffer: () async => offer,
+        store: store,
+        workspace: () async => 'request',
+        isLifetime: () => false,
+        pickImage: () async => null,
+        shrink: (b) async => null,
+        initialPlanId: id,
+      ),
+      pollEvery: null,
+    );
+    await w.refreshStatus();
+    expect(w.step.value, GoOnlineStep.waitingApproval);
+    w.choose(plan.id);
+    w.startPayment();
+    final pay = Get.find<PayController>();
+    await pay.load();
+    expect(pay.plan.value?.id, plan.id);
+    final picture = img.encodeJpg(img.Image(width: 40, height: 30), quality: 70);
+    pay
+      ..chooseMethod(PayMethod.jazzCash)
+      ..tid.value = 'SIM-TX-1'
+      ..image.value = picture;
+    await pay.submit();
+    expect(pay.error.value, '');
+    expect((w.step.value, w.paidPlan.value), (GoOnlineStep.waitingApproval, plan.name));
+    expect(await raw.write('trial_requests/$uid', _request(email, status: 'approved'), serverTime: ['createdAt']), 403,
+        reason: 'the owner cannot approve itself');
+
+    // 3. The developer checks the payment and approves (tool: approve): the
+    //    plan is paid from today, no free trial used.
+    await waitFor('approve', () async => (await account.status()).step == GoOnlineStep.upload);
+    final ws = (await CloudAccount.savedWorkspace())!;
+    final sub = (await CloudConnection.subscriptionReader()(ws))!;
+    // ignore: avoid_print
+    print('SIM_PAYFIRST ${sub['planName']} until ${sub['paidUntil']}');
+    expect(sub['planName'], plan.name);
+    expect(sub['paidUntil'], isNotNull);
+    expect(await raw.read('trials/pc_$pcId'), 403);
+
+    await account.signOut();
+    Get.reset();
+    // ignore: avoid_print
+    print('SIM_DONE');
+  }, timeout: const Timeout(Duration(minutes: 20)), skip: phase != 'payfirst');
 
   testWidgets('Go Online wizard on screen (screen 2)', (tester) async {
     expect(email, startsWith('sim-'), reason: 'pass --dart-define=EMAIL=sim-…@example.com');

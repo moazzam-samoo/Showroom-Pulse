@@ -13,7 +13,11 @@ enum CloudStage { notStarted, inProgress, connected }
 
 /// Screen 1, the Upgrade to Cloud card in Settings (plan §4.6, W1).
 class UpgradeCloudController extends GetxController {
-  UpgradeCloudController({required this.source, required this.isLifetime, required this.onGoOnline});
+  UpgradeCloudController({required this.source, required this.isLifetime, required this.onGoOnline, this.checkStatus});
+
+  /// Asks Firebase where Go Online really is (a login deleted online starts
+  /// over); null in tests that only read the saved step.
+  final Future<GoOnlineStep?> Function()? checkStatus;
 
   final PlanSource source;
 
@@ -69,9 +73,29 @@ class UpgradeCloudController extends GetxController {
     load();
   }
 
+  /// Before approval the plan can still be changed on the card.
+  bool get canChoosePlan => switch (lastStep.value) {
+        null ||
+        GoOnlineStep.account ||
+        GoOnlineStep.verifyEmail ||
+        GoOnlineStep.requestTrial ||
+        GoOnlineStep.rejected ||
+        GoOnlineStep.waitingApproval =>
+          true,
+        _ => false,
+      };
+
   Future<void> load() async {
     loading.value = true;
     final prefs = await SharedPreferences.getInstance();
+    final check = checkStatus;
+    if (check != null && prefs.getString(CloudAccount.lastStepKey) != null) {
+      try {
+        await check().timeout(const Duration(seconds: 15));
+      } catch (e) {
+        debugPrint('Go Online status not read: $e');
+      }
+    }
     lastStep.value = GoOnlineStep.values.asNameMap()[prefs.getString(CloudAccount.lastStepKey)];
     choice.value = prefs.getString(chosenPlanKey) ?? trialChoice;
     stage.value = await CloudSyncService.connectedWorkspace() != null

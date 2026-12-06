@@ -17,6 +17,8 @@ import '../../domain/cloud_status_service.dart';
 import '../../domain/cloud_sync_service.dart';
 import '../../domain/cloud_upload.dart';
 import '../controllers/go_online_controller.dart';
+import '../controllers/pay_controller.dart';
+import 'pay_binding.dart';
 
 /// The Go Online wizard with the real Firebase pieces.
 class GoOnlineBinding {
@@ -59,6 +61,14 @@ class GoOnlineBinding {
       loadTrialDays: cloudTrialDays,
       loadOffer: () => CloudOffer.load(FirestorePlanSource()),
       isLifetime: () => SignedLicense.current.value?.data?.plan == LicensePlan.offline,
+      makePay: (store, planId) => PayController(
+        loadOffer: () => CloudOffer.load(FirestorePlanSource()),
+        store: store,
+        workspace: () async => 'request', // no workspace before approval
+        isLifetime: () => SignedLicense.current.value?.data?.plan == LicensePlan.offline,
+        pickImage: PayBinding.pickReceipt,
+        initialPlanId: planId,
+      ),
     );
   }
 }

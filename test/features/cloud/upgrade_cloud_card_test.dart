@@ -71,6 +71,22 @@ void main() {
       expect(c.offer.value, isNotNull);
     });
 
+    test('half way, but the online login was deleted: the card starts over with the plans', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(CloudAccount.lastStepKey, GoOnlineStep.waitingApproval.name);
+      final c = UpgradeCloudController(
+        source: source,
+        isLifetime: () => lifetime,
+        onGoOnline: () {},
+        checkStatus: () async {
+          await prefs.remove(CloudAccount.lastStepKey); // what CloudAccount.status does then
+          return GoOnlineStep.account;
+        },
+      );
+      await c.load();
+      expect(c.stage.value, CloudStage.notStarted);
+    });
+
     test('a wizard left half way is "in progress"; online is "connected"', () async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(CloudAccount.lastStepKey, GoOnlineStep.waitingApproval.name);
@@ -130,6 +146,15 @@ void main() {
       expect(find.text('Start free trial'), findsOneWidget);
     });
 
+    testWidgets('half way before approval: the plans are still shown, so the plan can be changed', (tester) async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(CloudAccount.lastStepKey, GoOnlineStep.waitingApproval.name);
+      await pump(tester);
+      expect(find.text('Go Online in progress'), findsOneWidget);
+      expect(find.byKey(const Key('cloud.plan.trial')), findsOneWidget);
+      expect(find.byKey(const Key('cloud.plan.y')), findsOneWidget);
+    });
+
     testWidgets('a Lifetime license sees both prices and the discount', (tester) async {
       lifetime = true;
       await pump(tester);
@@ -159,14 +184,18 @@ void main() {
       expect(find.textContaining('Prices will be shown here'), findsOneWidget);
     });
 
-    testWidgets('half way: where Go Online stopped, not the plans again; online: no upgrade offer', (tester) async {
+    testWidgets('half way: where Go Online stopped and Continue; once approved no plans; online: no offer',
+        (tester) async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(CloudAccount.lastStepKey, GoOnlineStep.waitingApproval.name);
       final c = await pump(tester);
       expect(find.text('Continue Go Online'), findsOneWidget);
       expect(find.text('Go Online in progress'), findsOneWidget);
       expect(find.textContaining('Waiting for approval'), findsOneWidget);
-      expect(find.text('Monthly'), findsNothing, reason: 'the plans were already chosen in the wizard');
+      await prefs.setString(CloudAccount.lastStepKey, GoOnlineStep.upload.name);
+      await tester.runAsync(c.load);
+      await tester.pump();
+      expect(find.text('Monthly'), findsNothing, reason: 'approved: the plan is no longer changed here');
       await prefs.setString(CloudAccount.workspaceKey, 'ws-1');
       await prefs.setString(CloudAccount.uploadApprovedKey, 'ws-1');
       await tester.runAsync(c.load);

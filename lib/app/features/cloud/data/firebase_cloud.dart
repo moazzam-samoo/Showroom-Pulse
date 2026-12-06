@@ -33,7 +33,7 @@ class FirebaseCloudAuth implements CloudAuth {
     try {
       return await f().timeout(_timeout);
     } on FirebaseAuthException catch (e) {
-      throw CloudAuthError(kindFor(e.code), e.message ?? '');
+      throw CloudAuthError(kindFor(e.code), e.message ?? '', e.code);
     } on TimeoutException {
       throw const CloudAuthError(CloudAuthErrorKind.network);
     }
@@ -57,10 +57,20 @@ class FirebaseCloudAuth implements CloudAuth {
   Future<void> sendVerificationLink() => _run(() async => _auth.currentUser?.sendEmailVerification());
 
   @override
-  Future<CloudUser?> reload() => _run(() async {
+  Future<CloudUser?> reload() async {
+    try {
+      return await _run(() async {
         await _auth.currentUser?.reload();
         return _user(_auth.currentUser);
       });
+    } on CloudAuthError catch (e) {
+      // Firebase says the saved login is gone (deleted or disabled online).
+      if (_gone.contains(e.code)) throw const CloudAuthError(CloudAuthErrorKind.loginGone);
+      rethrow;
+    }
+  }
+
+  static const _gone = {'user-not-found', 'user-disabled', 'user-token-expired', 'invalid-user-token'};
 
   @override
   Future<Map<String, dynamic>> tokenClaims({bool refresh = false}) => _run(() async {

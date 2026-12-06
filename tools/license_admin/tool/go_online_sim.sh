@@ -3,7 +3,7 @@
 # integration test (owner side) and go_online_sim.dart (developer side) in
 # step, then always cleans up the dummy owner.
 #
-#   bash tools/license_admin/tool/go_online_sim.sh [closed|open|wizard|upgrade|subscription|payment|restore|change|pair]
+#   bash tools/license_admin/tool/go_online_sim.sh [closed|open|wizard|upgrade|subscription|payment|payfirst|restore|change|pair]
 #
 # closed: the new security rules are not published yet.
 # open:   the rules of plan §4.6 are published (full flow with upload).
@@ -14,6 +14,7 @@
 # change: publish on each change (an edit reaches the cloud by itself).
 # restore: the release dialog after a backup restore (held, Not now, Send).
 # payment: screen 3 (Pay / Renew): proof with TID and picture, rejected, sent again, accepted.
+# payfirst: a paid plan paid with the request in the wizard, approved, active at once.
 set -u
 phase="${1:-closed}"
 repo="$(cd "$(dirname "$0")/../../.." && pwd)"

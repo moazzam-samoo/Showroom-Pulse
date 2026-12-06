@@ -352,6 +352,48 @@ class SubscriptionRepository {
     return s;
   }
 
+  /// A paid plan from the start (the owner paid with the request): no free
+  /// trial is used, so a PC or email that had its trial can still buy.
+  Future<Subscription> startPaid({
+    required String showroom,
+    required String email,
+    required String pcId,
+    required String planId,
+    int? amountPkr,
+    bool lifetime = false,
+    String ownerUid = '',
+    String branchId = '',
+  }) async {
+    final name = showroom.trim();
+    final mail = email.trim().toLowerCase();
+    final pc = LicenseData.normalizeDevice(pcId);
+    if (name.isEmpty) throw ArgumentError('Enter the showroom name.');
+    if (pc.isEmpty) throw ArgumentError('Enter the PC ID.');
+    if ((await _plans.list()).every((p) => p.id != planId)) {
+      throw ArgumentError('The plan the owner paid for is no longer offered. Reject with a reason.');
+    }
+    final config = await _plans.config();
+    final start = _today;
+    final s = Subscription(
+      id: _newId(),
+      showroom: name,
+      email: mail,
+      pcId: pc,
+      lifetime: lifetime,
+      trialStartedOn: start,
+      // No trial days: the paid period runs from today.
+      trialEndsAt: _addDays(start, -1),
+      deleteAt: _addDays(start, config.deleteAfterDays),
+      ownerUid: ownerUid,
+      branchId: branchId,
+    );
+    if (!await _store.commit([DocWrite.set('subscriptions/${s.id}', s.toDoc(), mustNotExist: true)])) {
+      throw const ConcurrentChangeException();
+    }
+    await _log('paid plan started', s.id, name);
+    return markPaid(s.id, planId, amountPkr: amountPkr);
+  }
+
   Future<Subscription> setPaymentPending(String id, bool pending) async {
     final s = (await _update(id, (c) => c.copyWith(paymentPending: pending)))!;
     await _log(pending ? 'payment received, to check' : 'payment check cleared', id, s.showroom);

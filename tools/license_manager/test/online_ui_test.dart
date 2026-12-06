@@ -323,6 +323,32 @@ void main() {
     expect(find.text('Ali Motors approved: 15-day trial started.'), findsOneWidget);
   });
 
+  testWidgets('a paid plan paid with the request: plan, amount, way and TID; receipt; approve = paid at once',
+      (tester) async {
+    final plan = (await PlanRepository(store).add(const PlanInput(name: '6 Months', days: 180, pricePkr: 8000))).id;
+    ask('u1', 'Ali Motors');
+    store.docs['trial_requests/u1']!.addAll({
+      'planId': plan,
+      'planName': '6 Months',
+      'amountPkr': 6400,
+      'method': 'jazzCash',
+      'tid': 'TX-77',
+    });
+    await pumpOnline(tester);
+    expect(inRequest('Ali Motors', find.textContaining('Paid first: 6 Months · Rs 6,400 · JazzCash · TID TX-77')),
+        findsOneWidget);
+    expect(inRequest('Ali Motors', find.text('Payment OK, approve')), findsOneWidget);
+    await tester.tap(inRequest('Ali Motors', find.byKey(const Key('viewRequestReceipt'))));
+    await tester.pumpAndSettle();
+    expect(find.text('No picture was attached.'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+
+    await tapAndWait(tester, inRequest('Ali Motors', find.byKey(const Key('approveRequest'))));
+    expect(find.textContaining('Ali Motors approved: 6 Months paid until'), findsOneWidget);
+    expect(store.docs.keys.where((k) => k.startsWith('trials/')), isEmpty);
+  });
+
   testWidgets('an approval that cannot go through says why and keeps the request', (tester) async {
     ask('u1', 'Ali Motors', verified: false);
     await pumpOnline(tester);

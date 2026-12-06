@@ -1,10 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_account.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_totals.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_offer.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_upload.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/payment_proof.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/controllers/go_online_controller.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/controllers/pay_controller.dart';
 import 'package:tahir_showroom/app/features/sync/domain/publisher.dart';
 
 import 'cloud_fakes.dart';
@@ -355,6 +358,106 @@ void main() {
       approve();
       await c.checkNow();
       expect(c.step.value, GoOnlineStep.upload);
+    });
+  });
+
+  group('a paid plan is paid first, inside the wizard', () {
+    late GoOnlineController w;
+    setUp(() {
+      w = GoOnlineController(
+        account: account,
+        upload: (_) async => uploads.removeAt(0) as CloudUploadResult,
+        loadOffer: () async => offer,
+        makePay: (store, planId) => PayController(
+          loadOffer: () async => offer,
+          store: store,
+          workspace: () async => 'request',
+          isLifetime: () => false,
+          pickImage: () async => null,
+          shrink: (b) async => null,
+          initialPlanId: planId,
+        ),
+        pollEvery: null,
+      );
+    });
+    tearDown(Get.reset);
+
+    Future<void> toPlanStep() async {
+      await w.signUp(owner, 'secret123');
+      auth.verify();
+      await w.pollNow();
+      await w.refreshStatus();
+      expect(w.step.value, GoOnlineStep.requestTrial);
+    }
+
+    test('the free trial is asked at once, no payment', () async {
+      await toPlanStep();
+      await w.requestTrial();
+      expect(w.paying.value, isFalse);
+      expect(w.step.value, GoOnlineStep.waitingApproval);
+    });
+
+    test('Continue with a plan opens the payment; nothing is sent before the TID', () async {
+      await toPlanStep();
+      w.choose('y1');
+      await w.requestTrial();
+      expect(w.paying.value, isTrue);
+      expect(requests.docs, isEmpty, reason: 'pay first');
+      final pay = Get.find<PayController>();
+      await pay.load();
+      expect(pay.plan.value?.id, 'y1');
+    });
+
+    test('sending the TID sends the request with the payment and waits for the check', () async {
+      await toPlanStep();
+      w.choose('y1');
+      await w.requestTrial();
+      final pay = Get.find<PayController>();
+      await pay.load();
+      pay
+        ..chooseMethod(PayMethod.easyPaisa)
+        ..tid.value = 'EP-9';
+      await pay.submit();
+      expect(pay.error.value, '');
+      expect(requests.docs['u1']!['tid'], 'EP-9');
+      expect(requests.docs['u1']!['planId'], 'y1');
+      expect((w.step.value, w.paying.value, w.paidPlan.value), (GoOnlineStep.waitingApproval, false, 'Yearly'));
+    });
+
+    test('back from the payment: the plan step again, nothing sent', () async {
+      await toPlanStep();
+      w.choose('m1');
+      await w.requestTrial();
+      w.cancelPayment();
+      expect(w.paying.value, isFalse);
+      expect(requests.docs, isEmpty);
+    });
+
+    test('waiting on a free trial request, the owner may still choose and pay a plan', () async {
+      await toPlanStep();
+      await w.requestTrial();
+      w.choose('m1');
+      w.startPayment();
+      expect(w.paying.value, isTrue);
+    });
+
+    test('paid with the request: once connected there is nothing left to pay', () async {
+      await toPlanStep();
+      w.choose('y1');
+      await w.requestTrial();
+      final pay = Get.find<PayController>();
+      await pay.load();
+      pay
+        ..chooseMethod(PayMethod.jazzCash)
+        ..tid.value = 'TX';
+      await pay.submit();
+      approve();
+      uploads.add(const CloudUploadResult(synced, matching));
+      await w.refreshStatus();
+      await w.startUpload();
+      await w.approveTotals();
+      expect(w.step.value, GoOnlineStep.connected);
+      expect(w.planToPay, isNull);
     });
   });
 }

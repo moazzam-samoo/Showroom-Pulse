@@ -65,40 +65,7 @@ class UpgradeCloudCard extends StatelessWidget {
             else if (c.offline.value)
               _Offline(onRetry: c.load)
             else if (offer != null) ...[
-              Text('Choose your plan: try it free for ${offer.trialDays} days, or start a paid plan.',
-                  style: AppTypography.bodyBold()),
-              const SizedBox(height: AppSpacing.md),
-              Wrap(
-                spacing: AppSpacing.md,
-                runSpacing: AppSpacing.md,
-                children: [
-                  CloudPlanCard(
-                    key: const Key('cloud.plan.trial'),
-                    selected: c.choice.value == UpgradeCloudController.trialChoice,
-                    title: 'Free trial',
-                    subtitle: '${offer.trialDays} days free',
-                    price: 'Rs. 0',
-                    lines: const ['Online copy of your showroom', '1 owner phone', 'No payment now'],
-                    badge: 'Start here',
-                    onTap: () => c.choose(UpgradeCloudController.trialChoice),
-                  ),
-                  for (final p in offer.plans)
-                    CloudPlanCard(
-                      key: Key('cloud.plan.${p.id}'),
-                      selected: c.choice.value == p.id,
-                      title: p.name,
-                      subtitle: CloudOffer.lengthLabel(p.days),
-                      price: PriceFormatter.formatPKR(c.priceOf(p).toDouble()),
-                      oldPrice:
-                          c.priceOf(p) != p.pricePkr ? PriceFormatter.formatPKR(p.pricePkr.toDouble()) : null,
-                      lines: [
-                        'Pay after approval',
-                        '${p.phones} owner phone${p.phones == 1 ? '' : 's'}',
-                      ],
-                      onTap: () => c.choose(p.id),
-                    ),
-                ],
-              ),
+              _PlanPicker(c, offer),
               if (offer.plans.isEmpty) ...[
                 const SizedBox(height: AppSpacing.sm),
                 Text('Prices will be shown here soon.', style: AppTypography.body()),
@@ -186,7 +153,9 @@ class _InProgress extends StatelessWidget {
   final UpgradeCloudController c;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Obx(() => _build(context));
+
+  Widget _build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
@@ -209,6 +178,10 @@ class _InProgress extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           Text('The offline app keeps working meanwhile. Your data stays on this PC.',
               style: AppTypography.caption(color: scheme.onSurface.withValues(alpha: 0.7))),
+          if (c.canChoosePlan && c.offer.value != null && c.offer.value!.plans.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.lg),
+            _PlanPicker(c, c.offer.value!),
+          ],
           const SizedBox(height: AppSpacing.lg),
           AppButton(
             key: const Key('cloud.goOnline'),
@@ -220,5 +193,53 @@ class _InProgress extends StatelessWidget {
       ),
     );
   }
+}
+/// The free trial and the plans as selectable cards; the choice is kept
+/// for Go Online.
+class _PlanPicker extends StatelessWidget {
+  const _PlanPicker(this.c, this.offer);
+  final UpgradeCloudController c;
+  final CloudOffer offer;
+
+  @override
+  Widget build(BuildContext context) => Obx(() => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+              Text('Choose your plan: try it free for ${offer.trialDays} days, or start a paid plan.',
+                  style: AppTypography.bodyBold()),
+              const SizedBox(height: AppSpacing.md),
+              Wrap(
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.md,
+                children: [
+                  CloudPlanCard(
+                    key: const Key('cloud.plan.trial'),
+                    selected: c.choice.value == UpgradeCloudController.trialChoice,
+                    title: 'Free trial',
+                    subtitle: '${offer.trialDays} days free',
+                    price: 'Rs. 0',
+                    lines: const ['Online copy of your showroom', '1 owner phone', 'No payment now'],
+                    badge: 'Start here',
+                    onTap: () => c.choose(UpgradeCloudController.trialChoice),
+                  ),
+                  for (final p in offer.plans)
+                    CloudPlanCard(
+                      key: Key('cloud.plan.${p.id}'),
+                      selected: c.choice.value == p.id,
+                      title: p.name,
+                      subtitle: CloudOffer.lengthLabel(p.days),
+                      price: PriceFormatter.formatPKR(c.priceOf(p).toDouble()),
+                      oldPrice:
+                          c.priceOf(p) != p.pricePkr ? PriceFormatter.formatPKR(p.pricePkr.toDouble()) : null,
+                      lines: [
+                        'Pay after approval',
+                        '${p.phones} owner phone${p.phones == 1 ? '' : 's'}',
+                      ],
+                      onTap: () => c.choose(p.id),
+                    ),
+                ],
+              ),
+        ],
+      ));
 }
 // Authored by: Moazzam Samoo
