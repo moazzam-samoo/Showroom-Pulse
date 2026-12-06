@@ -1,0 +1,114 @@
+import 'package:showroom_domain/showroom_domain.dart';
+
+class ScheduleSlot {
+  const ScheduleSlot({
+    required this.installmentNumber,
+    required this.dueDate,
+    required this.amountPaisa,
+    required this.isPaid,
+    required this.isOverdue,
+    required this.isDueToday,
+  });
+
+  final int installmentNumber;
+  final DateTime dueDate;
+  final int amountPaisa;
+  final bool isPaid;
+  final bool isOverdue;
+  final bool isDueToday;
+}
+
+class ContractRecord {
+  const ContractRecord({
+    required this.uid,
+    required this.branchId,
+    required this.contractNumber,
+    required this.bikeUid,
+    required this.customerUid,
+    required this.contractDate,
+    required this.firstDueDate,
+    required this.cashPricePaisa,
+    required this.markupType,
+    required this.markupPaisa,
+    required this.totalAmountPaisa,
+    required this.downPaymentPaisa,
+    required this.taxPaisa,
+    required this.months,
+    required this.monthlyEmiPaisa,
+    required this.lastInstallmentPaisa,
+    required this.totalPaidPaisa,
+    required this.status,
+  });
+
+  final String uid;
+  final String branchId;
+  final String contractNumber;
+  final String bikeUid;
+  final String customerUid;
+  final DateTime contractDate;
+  final DateTime firstDueDate;
+  final int cashPricePaisa;
+  final MarkupType markupType;
+  final int markupPaisa;
+  final int totalAmountPaisa;
+  final int downPaymentPaisa;
+  final int taxPaisa;
+  final int months;
+  final int monthlyEmiPaisa;
+  final int lastInstallmentPaisa;
+  final int totalPaidPaisa;
+  final ContractStatusEnum status;
+
+  int get grossPaisa => totalAmountPaisa + taxPaisa;
+  int get upfrontPaisa => downPaymentPaisa + taxPaisa;
+  int get remainingPaisa =>
+      (totalAmountPaisa - totalPaidPaisa).clamp(0, totalAmountPaisa);
+
+  ContractSnapshot toContractSnapshot() => ContractSnapshot(
+        totalAmount: totalAmountPaisa / 100.0,
+        downPayment: downPaymentPaisa / 100.0,
+        totalPaid: totalPaidPaisa / 100.0,
+        months: months,
+        monthlyEMI: monthlyEmiPaisa / 100.0,
+        firstDueDate: firstDueDate,
+        status: status,
+      );
+
+  ContractStatusEnum derivedStatus(DateTime now) =>
+      InstallmentSchedule.statusFor(toContractSnapshot(), now);
+
+  DateTime? nextDueDate(DateTime now) =>
+      InstallmentSchedule.nextDueDate(toContractSnapshot());
+
+  int coveredInstallments() =>
+      InstallmentSchedule.coveredInstallments(toContractSnapshot());
+
+  int remainingInstallments() =>
+      InstallmentSchedule.remainingInstallments(toContractSnapshot());
+
+  int amountDueNowPaisa(DateTime now) =>
+      (InstallmentSchedule.amountDueBy(toContractSnapshot(), now) * 100)
+          .round();
+
+  List<ScheduleSlot> buildSchedule(DateTime now) {
+    final covered = coveredInstallments();
+    final today = DateTime(now.year, now.month, now.day);
+    return List.generate(months, (i) {
+      final due = InstallmentSchedule.dueDateFor(firstDueDate, i);
+      final dueDay = DateTime(due.year, due.month, due.day);
+      final isPaid = i < covered;
+      final isDueToday = !isPaid && dueDay == today;
+      final isOverdue = !isPaid && dueDay.isBefore(today);
+      final amount = i == months - 1 ? lastInstallmentPaisa : monthlyEmiPaisa;
+      return ScheduleSlot(
+        installmentNumber: i + 1,
+        dueDate: due,
+        amountPaisa: amount,
+        isPaid: isPaid,
+        isOverdue: isOverdue,
+        isDueToday: isDueToday,
+      );
+    });
+  }
+}
+// Authored by: Moazzam Samoo

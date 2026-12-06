@@ -1,0 +1,156 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../../data/models/subscription_info.dart';
+import '../../state/app_scenarios.dart';
+import '../../state/app_state_scope.dart';
+import '../navigation/sp_routes.dart';
+import '../theme/sp_colors.dart';
+import '../theme/sp_tokens.dart';
+import '../theme/sp_typography.dart';
+import 'sp_bottom_sheet.dart';
+import 'sp_buttons.dart';
+
+class SpDebugSheet {
+  static Future<void> show(BuildContext context) async {
+    if (!kDebugMode) return;
+    await SpBottomSheet.show<void>(
+      context,
+      builder: (_) => const _DebugScenarioSheetBody(),
+    );
+  }
+}
+
+class _DebugScenarioSheetBody extends StatelessWidget {
+  const _DebugScenarioSheetBody();
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = AppStateScope.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(SpTokens.space16),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.tune_rounded, color: SpColors.navy),
+                const SizedBox(width: SpTokens.space8),
+                const Expanded(
+                  child: Text(
+                    'Preview Scenarios (Debug)',
+                    style: SpTypography.headlineMd,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Close',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded, color: SpColors.navy),
+                ),
+              ],
+            ),
+            const SizedBox(height: SpTokens.space12),
+            const Text('Startup Scenario (Splash)', style: SpTypography.bodyStrong),
+            const SizedBox(height: SpTokens.space8),
+            Wrap(
+              spacing: SpTokens.space8,
+              runSpacing: SpTokens.space8,
+              children: [
+                for (final s in StartupScenario.values)
+                  ChoiceChip(
+                    label: Text(s.name),
+                    selected: controller.startupScenario == s,
+                    onSelected: (_) => controller.setStartupScenario(s),
+                  ),
+              ],
+            ),
+            const SizedBox(height: SpTokens.space16),
+            const Text('Session Mode', style: SpTypography.bodyStrong),
+            const SizedBox(height: SpTokens.space8),
+            Wrap(
+              spacing: SpTokens.space8,
+              runSpacing: SpTokens.space8,
+              children: [
+                ChoiceChip(
+                  label: const Text('Owner'),
+                  selected: controller.isOwner,
+                  onSelected: (_) => controller.startOwnerSession(),
+                ),
+                ChoiceChip(
+                  label: const Text('Demo'),
+                  selected: controller.isDemo,
+                  onSelected: (_) => controller.startDemo(),
+                ),
+                ChoiceChip(
+                  label: const Text('Signed Out'),
+                  selected: controller.sessionMode == SessionMode.signedOut,
+                  onSelected: (_) => controller.signOut(),
+                ),
+              ],
+            ),
+            const SizedBox(height: SpTokens.space16),
+            const Text('Sync & Connectivity', style: SpTypography.bodyStrong),
+            const SizedBox(height: SpTokens.space8),
+            Wrap(
+              spacing: SpTokens.space8,
+              runSpacing: SpTokens.space8,
+              children: [
+                for (final s in SyncScenario.values)
+                  ChoiceChip(
+                    label: Text(s.name),
+                    selected: controller.syncScenario == s,
+                    onSelected: (_) => controller.setSyncScenario(s),
+                  ),
+              ],
+            ),
+            const SizedBox(height: SpTokens.space16),
+            const Text('Cloud Plan State', style: SpTypography.bodyStrong),
+            const SizedBox(height: SpTokens.space8),
+            Wrap(
+              spacing: SpTokens.space8,
+              runSpacing: SpTokens.space8,
+              children: [
+                for (final k in CloudPlanKind.values)
+                  ChoiceChip(
+                    label: Text(k.name),
+                    selected: controller.cloudPlanKind == k,
+                    onSelected: (_) => controller.setCloudPlanKind(k),
+                  ),
+              ],
+            ),
+            const SizedBox(height: SpTokens.space16),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Simulate PDF save failure'),
+              value: controller.simulatePdfSaveFailure,
+              onChanged: controller.setSimulatePdfSaveFailure,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Simulate deletion request failure'),
+              value: controller.simulateDeletionFailure,
+              onChanged: controller.setSimulateDeletionFailure,
+            ),
+            const SizedBox(height: SpTokens.space12),
+            SpPrimaryButton(
+              label: 'Replay Splash',
+              onPressed: () {
+                final rootNav = Navigator.of(context, rootNavigator: true);
+                Navigator.of(context).pop();
+                rootNav.pushNamedAndRemoveUntil(SpRoutes.splash, (_) => false);
+              },
+            ),
+            const SizedBox(height: SpTokens.space8),
+            SpSecondaryButton(
+              label: 'Done',
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+// Authored by: Moazzam Samoo

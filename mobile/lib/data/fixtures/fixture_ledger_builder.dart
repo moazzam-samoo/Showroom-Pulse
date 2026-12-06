@@ -1,0 +1,367 @@
+import 'package:showroom_domain/showroom_domain.dart';
+
+import '../models/alert_record.dart';
+import '../models/bike_record.dart';
+import '../models/contract_record.dart';
+import '../models/customer_record.dart';
+import '../models/expense_record.dart';
+import '../models/investment_record.dart';
+import '../models/payment_record.dart';
+import '../models/sale_record.dart';
+import '../models/tax_record.dart';
+import 'fixture_clock.dart';
+
+class WorkspaceDataset {
+  const WorkspaceDataset({
+    required this.workspaceUid,
+    required this.showroomName,
+    required this.branchUid,
+    required this.branchName,
+    required this.branchCode,
+    required this.ownerName,
+    required this.lastSyncedAt,
+    required this.customers,
+    required this.bikes,
+    required this.contracts,
+    required this.payments,
+    required this.sales,
+    required this.expenses,
+    required this.poolSummaries,
+    required this.taxReceipts,
+    required this.taxRemittances,
+    required this.alerts,
+  });
+
+  final String workspaceUid;
+  final String showroomName;
+  final String branchUid;
+  final String branchName;
+  final String branchCode;
+  final String ownerName;
+  final DateTime lastSyncedAt;
+  final List<CustomerRecord> customers;
+  final List<BikeRecord> bikes;
+  final List<ContractRecord> contracts;
+  final List<PaymentRecord> payments;
+  final List<SaleRecord> sales;
+  final List<ExpenseRecord> expenses;
+  final List<PoolSummary> poolSummaries;
+  final List<TaxReceiptRecord> taxReceipts;
+  final List<TaxRemittanceRecord> taxRemittances;
+  final List<AlertRecord> alerts;
+
+  DateTime get _now => FixtureClock.now;
+
+  List<BikeRecord> get availableBikes =>
+      bikes.where((b) => b.status == BikeStatus.available).toList();
+
+  int get availableStockCostPaisa => availableBikes.fold<int>(
+        0,
+        (sum, b) => sum + b.purchasePricePaisa,
+      );
+
+  int get availableStockAskingPaisa => availableBikes.fold<int>(
+        0,
+        (sum, b) => sum + b.cashSalePricePaisa,
+      );
+
+  List<ContractRecord> get activeContracts => contracts
+      .where((c) => c.derivedStatus(_now) != ContractStatusEnum.completed)
+      .toList();
+
+  List<ContractRecord> get contractsDueToday {
+    final today = DateTime(_now.year, _now.month, _now.day);
+    return activeContracts.where((c) {
+      final next = c.nextDueDate(_now);
+      if (next == null) return false;
+      return DateTime(next.year, next.month, next.day) == today;
+    }).toList();
+  }
+
+  List<ContractRecord> get contractsOverdue => activeContracts
+      .where((c) => c.derivedStatus(_now) == ContractStatusEnum.overdue)
+      .toList();
+
+  List<ContractRecord> get contractsDueThisWeek {
+    final today = DateTime(_now.year, _now.month, _now.day);
+    final weekEnd = today.add(const Duration(days: 6));
+    return activeContracts.where((c) {
+      final next = c.nextDueDate(_now);
+      if (next == null) return false;
+      final d = DateTime(next.year, next.month, next.day);
+      return !d.isBefore(today) && !d.isAfter(weekEnd);
+    }).toList();
+  }
+
+  int get dueTodayAndOverdueCount =>
+      contractsDueToday.length + contractsOverdue.length;
+
+  int get dueTodayAndOverduePaisa {
+    final dueSet = <ContractRecord>{
+      ...contractsDueToday,
+      ...contractsOverdue,
+    };
+    return dueSet.fold<int>(0, (sum, c) => sum + c.amountDueNowPaisa(_now));
+  }
+
+  int get totalVerifiedRemainingPaisa =>
+      activeContracts.fold<int>(0, (sum, c) => sum + c.remainingPaisa);
+
+  List<SaleRecord> get todayCashSales {
+    final today = DateTime(_now.year, _now.month, _now.day);
+    return sales.where((s) {
+      final d = DateTime(s.saleDate.year, s.saleDate.month, s.saleDate.day);
+      return s.saleType == SaleType.cash && d == today;
+    }).toList();
+  }
+
+  int get todaySalesCount => todayCashSales.length;
+
+  int get todaySalesPaisa =>
+      todayCashSales.fold<int>(0, (sum, s) => sum + s.netAmountPaisa);
+
+  List<SaleRecord> get thisMonthCashSales {
+    return sales.where((s) {
+      return s.saleType == SaleType.cash &&
+          s.saleDate.year == _now.year &&
+          s.saleDate.month == _now.month;
+    }).toList();
+  }
+
+  int get thisMonthCashSalesPaisa =>
+      thisMonthCashSales.fold<int>(0, (sum, s) => sum + s.netAmountPaisa);
+
+  int get thisMonthGrossProfitPaisa {
+    return sales
+        .where((s) =>
+            s.saleDate.year == _now.year && s.saleDate.month == _now.month)
+        .fold<int>(0, (sum, s) => sum + s.profitPaisa);
+  }
+
+  int get thisMonthExpensesPaisa => expenses
+      .where((e) => e.date.year == _now.year && e.date.month == _now.month)
+      .fold<int>(0, (sum, e) => sum + e.amountPaisa);
+
+  int get thisMonthNetProfitPaisa =>
+      thisMonthGrossProfitPaisa - thisMonthExpensesPaisa;
+
+  int get totalInvestedPaisa =>
+      poolSummaries.fold<int>(0, (sum, p) => sum + p.injectedPaisa);
+
+  int get totalAllocatedCostPaisa =>
+      poolSummaries.fold<int>(0, (sum, p) => sum + p.allocatedPaisa);
+
+  int get totalReturnsPaisa =>
+      poolSummaries.fold<int>(0, (sum, p) => sum + p.returnedPaisa);
+
+  int get allTimeExpensesPaisa =>
+      poolSummaries.fold<int>(0, (sum, p) => sum + p.withdrawnPaisa);
+
+  int get availableCashPaisa =>
+      poolSummaries.fold<int>(0, (sum, p) => sum + p.availablePaisa);
+
+  int get activeTaxCollectedPaisa => taxReceipts
+      .where((r) => !r.isCancelled)
+      .fold<int>(0, (sum, r) => sum + r.taxPaisa);
+
+  int get cancelledTaxPaisa => taxReceipts
+      .where((r) => r.isCancelled)
+      .fold<int>(0, (sum, r) => sum + r.taxPaisa);
+
+  int get totalRemittancesPaisa =>
+      taxRemittances.fold<int>(0, (sum, r) => sum + r.amountPaisa);
+
+  int get netTaxLiabilityPaisa =>
+      activeTaxCollectedPaisa - totalRemittancesPaisa;
+
+  int get thisMonthTaxCollectedPaisa => taxReceipts
+      .where((r) =>
+          !r.isCancelled &&
+          r.date.year == _now.year &&
+          r.date.month == _now.month)
+      .fold<int>(0, (sum, r) => sum + r.taxPaisa);
+
+  BikeRecord? bikeByUid(String uid) {
+    for (final b in bikes) {
+      if (b.uid == uid) return b;
+    }
+    return null;
+  }
+
+  CustomerRecord? customerByUid(String uid) {
+    for (final c in customers) {
+      if (c.uid == uid) return c;
+    }
+    return null;
+  }
+
+  ContractRecord? contractByUid(String uid) {
+    for (final c in contracts) {
+      if (c.uid == uid) return c;
+    }
+    return null;
+  }
+}
+
+/// Builds deterministic, reconciled fixture ledgers backed by `showroom_domain`.
+abstract final class FixtureLedgerBuilder {
+  static const TaxSetupData taxSetup = TaxSetupData(
+    enabled: true,
+    mode: TaxPriceMode.addOn,
+    strn: '3277876543210',
+    rules: [
+      TaxRuleData(
+        key: 'gst_new',
+        name: 'Federal Sales Tax (GST)',
+        federal: true,
+        fixed: false,
+        verified: false,
+        value: 1800, // 18%
+        bikes: TaxScope.first, // new bikes only
+        sales: TaxScope.all,
+      ),
+    ],
+  );
+
+  static Map<InvestmentCategoryEnum, int> allocateFromPools(
+    int amountPaisa,
+    Map<InvestmentCategoryEnum, int> poolAvailablePaisa,
+  ) {
+    final availRupees = <InvestmentCategoryEnum, double>{
+      for (final c in CapitalPools.order)
+        c: (poolAvailablePaisa[c] ?? 0) / 100.0,
+    };
+    final split = CapitalPools.split(amountPaisa / 100.0, availRupees);
+    final raw = <InvestmentCategoryEnum, int>{
+      InvestmentCategoryEnum.personalCapital: (split.personal * 100).round(),
+      InvestmentCategoryEnum.partnership: (split.partnership * 100).round(),
+      InvestmentCategoryEnum.other: (split.other * 100).round(),
+      InvestmentCategoryEnum.loan: (split.loan * 100).round(),
+    };
+    final sum = raw.values.fold<int>(0, (a, b) => a + b);
+    final diff = amountPaisa - sum;
+    if (diff != 0) {
+      for (final c in CapitalPools.order.reversed) {
+        if ((raw[c] ?? 0) > 0) {
+          raw[c] = (raw[c] ?? 0) + diff;
+          break;
+        }
+      }
+    }
+    for (final c in CapitalPools.order) {
+      poolAvailablePaisa[c] = (poolAvailablePaisa[c] ?? 0) - (raw[c] ?? 0);
+    }
+    return raw;
+  }
+
+  static void returnToPools(
+    int amountPaisa,
+    Map<InvestmentCategoryEnum, int> fundedBy,
+    int bikeCostPaisa,
+    Map<InvestmentCategoryEnum, int> returnedByPool,
+    Map<InvestmentCategoryEnum, int> poolAvailablePaisa,
+  ) {
+    if (amountPaisa <= 0 || bikeCostPaisa <= 0) return;
+    var distributed = 0;
+    InvestmentCategoryEnum? lastPool;
+    for (final c in CapitalPools.order) {
+      final share = fundedBy[c] ?? 0;
+      if (share <= 0) continue;
+      lastPool = c;
+      final part = (amountPaisa * share) ~/ bikeCostPaisa;
+      distributed += part;
+      returnedByPool[c] = (returnedByPool[c] ?? 0) + part;
+      poolAvailablePaisa[c] = (poolAvailablePaisa[c] ?? 0) + part;
+    }
+    final rem = amountPaisa - distributed;
+    if (rem != 0 && lastPool != null) {
+      returnedByPool[lastPool] = (returnedByPool[lastPool] ?? 0) + rem;
+      poolAvailablePaisa[lastPool] =
+          (poolAvailablePaisa[lastPool] ?? 0) + rem;
+    }
+  }
+
+  static TaxBreakdown quoteNewBikeTax({
+    required int netPricePaisa,
+    required bool installment,
+    required String refNumber,
+  }) {
+    return TaxCalculator.quote(
+      taxSetup,
+      enteredPaisa: netPricePaisa,
+      used: false,
+      installment: installment,
+      bases: installment
+          ? {
+              'gst_new': (
+                paisa: netPricePaisa,
+                reference: 'FBR-$refNumber',
+              ),
+            }
+          : const {},
+    );
+  }
+
+  static ContractRecord buildContract({
+    required String uid,
+    required String branchId,
+    required String contractNumber,
+    required String bikeUid,
+    required String customerUid,
+    required DateTime contractDate,
+    required DateTime firstDueDate,
+    required int cashPricePaisa,
+    required int markupPaisa,
+    required int downPaymentPaisa,
+    required int months,
+    required int installmentsPaidCount,
+    required int taxPaisa,
+  }) {
+    final calc = InstallmentCalculator.calculate(
+      originalPrice: cashPricePaisa / 100.0,
+      cashPrice: cashPricePaisa / 100.0,
+      markupType: MarkupType.fixed,
+      markupValue: markupPaisa / 100.0,
+      downPayment: downPaymentPaisa / 100.0,
+      months: months,
+    );
+    final totalAmountPaisa = (calc.grandTotal * 100).round();
+    final monthlyEmiPaisa = (calc.monthlyEMI * 100).round();
+    final lastInstallmentPaisa = (calc.lastInstallment * 100).round();
+    final totalPaidPaisa =
+        downPaymentPaisa + installmentsPaidCount * monthlyEmiPaisa;
+
+    final provisional = ContractSnapshot(
+      totalAmount: totalAmountPaisa / 100.0,
+      downPayment: downPaymentPaisa / 100.0,
+      totalPaid: totalPaidPaisa / 100.0,
+      months: months,
+      monthlyEMI: monthlyEmiPaisa / 100.0,
+      firstDueDate: firstDueDate,
+    );
+    final derived =
+        InstallmentSchedule.statusFor(provisional, FixtureClock.now);
+
+    return ContractRecord(
+      uid: uid,
+      branchId: branchId,
+      contractNumber: contractNumber,
+      bikeUid: bikeUid,
+      customerUid: customerUid,
+      contractDate: contractDate,
+      firstDueDate: firstDueDate,
+      cashPricePaisa: cashPricePaisa,
+      markupType: MarkupType.fixed,
+      markupPaisa: markupPaisa,
+      totalAmountPaisa: totalAmountPaisa,
+      downPaymentPaisa: downPaymentPaisa,
+      taxPaisa: taxPaisa,
+      months: months,
+      monthlyEmiPaisa: monthlyEmiPaisa,
+      lastInstallmentPaisa: lastInstallmentPaisa,
+      totalPaidPaisa: totalPaidPaisa,
+      status: derived,
+    );
+  }
+}
+// Authored by: Moazzam Samoo

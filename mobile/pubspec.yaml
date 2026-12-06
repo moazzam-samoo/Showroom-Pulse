@@ -1,0 +1,23 @@
+name: showroom_pulse_mobile
+description: "Showroom Pulse Android R1 owner app UI prototype."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  showroom_domain:
+    path: ../packages/showroom_domain
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/app_logo.jpeg
