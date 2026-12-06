@@ -62,8 +62,14 @@ class CloudSettingsView extends StatelessWidget {
       turnOff: () async {
         // A plan read while signed out may belong to an online showroom
         // that was removed: only a confirmed one is remembered.
-        if (!status.signedOut.value) await UpgradeCloudController.rememberPlan(status.subscription.value);
-        await _account().signOut();
+        final account = _account();
+        if (!status.signedOut.value) {
+          await UpgradeCloudController.rememberPlan(status.subscription.value,
+              email: account.auth.currentUser?.email ?? '');
+        }
+        // The upload of this workspace stays checked: signing in again
+        // later goes straight to Connected, no setup again.
+        await account.signOut(keepUploadApproval: true);
         await status.forget();
         if (Get.isRegistered<CloudSyncService>()) await Get.find<CloudSyncService>().syncNow();
       },

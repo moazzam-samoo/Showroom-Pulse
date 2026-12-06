@@ -131,6 +131,48 @@ void main() {
     expect((await SharedPreferences.getInstance()).getString(CloudStatusService.cacheKey), isNull);
   });
 
+  test('a late trial response cannot overwrite a newer paid renewal from the same workspace', () async {
+    await connect();
+    final started = Completer<void>();
+    final firstRead = Completer<Map<String, Object?>?>();
+    s = CloudStatusService(
+      read: (_) async {
+        if (!started.isCompleted) {
+          started.complete();
+          return firstRead.future;
+        }
+        return {...trial, 'planName': 'Pro', 'paidUntil': '2027-01-06'};
+      },
+      every: null,
+      clock: () => DateTime(2026, 12, 6, 12),
+    );
+    final older = s.refresh();
+    await started.future;
+    await s.refresh();
+    expect(s.status!.kind, CloudPlanKind.active);
+
+    firstRead.complete(trial);
+    await older;
+    expect(s.status!.kind, CloudPlanKind.active);
+    expect(s.subscription.value!.planName, 'Pro');
+  });
+
+  test('an offline check after switching workspaces does not show the old plan', () async {
+    await connect();
+    doc = {...trial, 'planName': 'Old showroom', 'paidUntil': '2027-01-06'};
+    await s.refresh();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(CloudAccount.workspaceKey, 'ws-2');
+    await prefs.setString(CloudAccount.uploadApprovedKey, 'ws-2');
+    offline = true;
+
+    await s.refresh();
+    expect(s.subscription.value, isNull, reason: 'the running app changed workspace');
+    s = make();
+    await s.refresh();
+    expect(s.subscription.value, isNull, reason: 'a cold start also checks the cache workspace');
+  });
+
   test('the payment proof is read with it: a sent proof shows as being checked', () async {
     await connect();
     doc = {...trial, 'trialEndsAt': '2026-12-01'};

@@ -128,6 +128,23 @@ void main() {
     expect(find.byKey(const Key('goOnline.signIn')), findsOneWidget);
   });
 
+  testWidgets('Cloud turned off with a paid plan: the wizard opens on Sign in with the email filled in',
+      (tester) async {
+    await tester.runAsync(() async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('cloud_remembered_plan',
+          '{"plan":"Max · 6 Months","paidUntil":"2027-06-05","name":"Max","email":"ali@x.pk"}');
+      await c.restoreSaved(); // the wizard is opened after Turn off Cloud
+      await c.refreshStatus();
+    });
+    await pump(tester);
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.byKey(const Key('goOnline.showroom')), findsNothing);
+    expect(find.byKey(const Key('goOnline.signIn')), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'ali@x.pk'), findsOneWidget);
+    expect(find.textContaining('Max · 6 Months'), findsOneWidget);
+  });
+
   testWidgets('waiting for approval and a rejection with its reason', (tester) async {
     await tester.runAsync(() async {
       await account.signUp(owner, 'secret123');

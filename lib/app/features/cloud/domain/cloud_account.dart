@@ -409,12 +409,14 @@ class CloudAccount {
   }
 
   /// Signs out of the online account on this PC. The PC data is not touched.
-  Future<void> signOut() async {
+  /// [keepUploadApproval] (Turn off Cloud): the workspace's first upload
+  /// stays checked, so signing in again later goes straight to Connected.
+  Future<void> signOut({bool keepUploadApproval = false}) async {
     await auth.signOut();
     final prefs = await SharedPreferences.getInstance();
     for (final k in [
       workspaceKey,
-      uploadApprovedKey,
+      if (!keepUploadApproval) uploadApprovedKey,
       _oldUploadApprovedKey,
       lastStepKey,
       detailsKey,

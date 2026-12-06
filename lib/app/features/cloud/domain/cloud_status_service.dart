@@ -38,9 +38,8 @@ class CloudStatusService extends GetxService {
 
   Timer? _timer;
 
-  /// Moves on at each forget(): a refresh started before it is dropped, so
-  /// Turn off Cloud is never undone by a slow read that ends after it.
   int _generation = 0;
+  String? _workspace;
 
   /// Today's status, or null when this PC is not online.
   CloudPlanStatus? get status => subscription.value?.statusOn(clock());
@@ -59,11 +58,17 @@ class CloudStatusService extends GetxService {
   }
 
   Future<void> refresh() async {
-    final generation = _generation;
+    final generation = ++_generation;
     final prefs = await SharedPreferences.getInstance();
     final ws = await CloudSyncService.connectedWorkspace();
-    // Still the same online workspace, and not turned off meanwhile.
-    Future<bool> stale() async => generation != _generation || await CloudSyncService.connectedWorkspace() != ws;
+    if (generation != _generation) return;
+    if (ws != _workspace) {
+      _workspace = ws;
+      subscription.value = null;
+      lastChecked.value = null;
+    }
+    // Ignore an older response after another refresh or a workspace change.
+    Future<bool> stale() async => await CloudSyncService.connectedWorkspace() != ws || generation != _generation;
     if (ws == null) {
       subscription.value = null;
       offline.value = false;
@@ -83,15 +88,16 @@ class CloudStatusService extends GetxService {
         }
       }
       if (await stale()) return;
-      subscription.value = d == null ? null : CloudSubscription.fromDoc(d).withProof(proof);
-      if (d == null) {
-        await prefs.remove(cacheKey);
-      } else {
-        await prefs.setString(cacheKey, jsonEncode(subscription.value!.toJson()));
-      }
+      final updated = d == null ? null : CloudSubscription.fromDoc(d).withProof(proof);
+      subscription.value = updated;
       offline.value = false;
       signedOut.value = false;
       lastChecked.value = clock();
+      if (updated == null) {
+        await prefs.remove(cacheKey);
+      } else {
+        await prefs.setString(cacheKey, jsonEncode({...updated.toJson(), 'workspace': ws}));
+      }
     } catch (e) {
       debugPrint('Cloud subscription not read: $e');
       if (await stale()) return;
@@ -99,7 +105,14 @@ class CloudStatusService extends GetxService {
       offline.value = !signedOut.value;
       final saved = prefs.getString(cacheKey);
       if (saved != null && subscription.value == null) {
-        subscription.value = CloudSubscription.fromJson((jsonDecode(saved) as Map).cast<String, Object?>());
+        try {
+          final cached = jsonDecode(saved);
+          if (cached is Map<String, dynamic> && cached['workspace'] == ws) {
+            subscription.value = CloudSubscription.fromJson(cached);
+          }
+        } on FormatException {
+          debugPrint('The saved Cloud subscription could not be read.');
+        }
       }
     }
   }
@@ -107,9 +120,11 @@ class CloudStatusService extends GetxService {
   /// Turn off Cloud: forgets the subscription on this PC.
   Future<void> forget() async {
     _generation++;
+    _workspace = null;
     subscription.value = null;
     offline.value = false;
     signedOut.value = false;
+    lastChecked.value = null;
     await (await SharedPreferences.getInstance()).remove(cacheKey);
   }
 }

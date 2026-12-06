@@ -82,10 +82,16 @@ void main() {
         'paidUntil': '2027-12-05',
         'planName': 'Pro',
         'period': 'yearly',
-      }));
+        'phones': 3,
+        'branches': 2,
+        'staff': 5,
+        'support': 'priority',
+      }), email: 'ali@x.pk');
       final c = make();
       await c.load();
-      expect(c.remembered.value?.plan, 'Pro · Yearly');
+      final r = c.remembered.value!;
+      expect((r.plan, r.name, r.phones, r.branches, r.staff, r.prioritySupport, r.email),
+          ('Pro · Yearly', 'Pro', 3, 2, 5, true, 'ali@x.pk'));
       await prefs.setString(CloudAccount.workspaceKey, 'ws-1');
       await prefs.setString(CloudAccount.uploadApprovedKey, 'ws-1');
       await c.load();
@@ -218,13 +224,18 @@ void main() {
 
     testWidgets('after Turn off Cloud with a paid plan: the plan is remembered, no trial is offered', (tester) async {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-          UpgradeCloudController.rememberedPlanKey, '{"plan":"Pro · Yearly","paidUntil":"2027-12-05"}');
+      await prefs.setString(UpgradeCloudController.rememberedPlanKey,
+          '{"plan":"Pro · Yearly","paidUntil":"2027-12-05","name":"Pro","phones":3,"branches":2,"staff":5,"priority":false}');
       await pump(tester);
-      expect(find.textContaining('You have Pro · Yearly, paid until 5 Dec 2027'), findsOneWidget);
-      expect(find.textContaining('Sign in to turn Cloud on again'), findsOneWidget);
+      expect(find.byKey(const Key('cloud.pausedPlan')), findsOneWidget);
+      expect(find.text('Upgrade to Cloud'), findsNothing, reason: 'a paid owner is not sold Cloud again');
+      expect(find.text('Cloud is off'), findsOneWidget);
+      expect(find.text('Pro · Yearly'), findsOneWidget);
+      expect(find.textContaining('Paid until 5 Dec 2027'), findsOneWidget);
+      expect(find.text('3 owner phones'), findsOneWidget);
+      expect(find.textContaining('nothing is set up again'), findsOneWidget);
       expect(find.byKey(const Key('cloud.plan.trial')), findsNothing);
-      expect(find.text('Turn Cloud on again'), findsOneWidget);
+      expect(find.text('Sign in to turn Cloud on'), findsOneWidget);
       await tester.tap(find.byKey(const Key('cloud.goOnline')));
       expect(opened, 1);
     });

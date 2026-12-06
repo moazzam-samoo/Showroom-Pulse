@@ -13,6 +13,7 @@ import '../../domain/cloud_offer.dart';
 import '../../domain/cloud_totals.dart';
 import '../../domain/cloud_upload.dart';
 import '../controllers/go_online_controller.dart';
+import '../controllers/upgrade_cloud_controller.dart';
 import '../widgets/cloud_pane.dart';
 import '../widgets/cloud_done_card.dart';
 import '../widgets/cloud_plan_picker.dart';
@@ -274,6 +275,10 @@ class _AccountStepState extends State<_AccountStep> {
   bool signIn = false;
   bool hide = true;
 
+  /// Set once from [GoOnlineController.returning] (read a moment after the
+  /// page opens): a returning owner gets Sign in with the email filled in.
+  bool _returningApplied = false;
+
   @override
   void dispose() {
     for (final t in [showroom, owner, phone, email, password]) {
@@ -309,14 +314,32 @@ class _AccountStepState extends State<_AccountStep> {
       );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Obx(() {
+        final back = c.returning.value;
+        if (back != null && !_returningApplied) {
+          _returningApplied = true;
+          signIn = true;
+          if (email.text.isEmpty) email.text = back.email;
+        }
+        return _build(context, back);
+      });
+
+  Widget _build(BuildContext context, RememberedPlan? back) {
+    final welcome = signIn && back != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _title(signIn ? 'Sign in' : 'Create your online account'),
-        _para(signIn
-            ? 'Sign in with the email and password of your online account.'
-            : 'Your data stays on this PC and keeps working offline. The online copy lets you see it on your phone.'),
+        _title(welcome
+            ? 'Welcome back'
+            : signIn
+                ? 'Sign in'
+                : 'Create your online account'),
+        _para(welcome
+            ? 'Sign in to turn Cloud on again. Your ${back.plan} plan and your online copy carry on; '
+                'nothing is set up again.'
+            : signIn
+                ? 'Sign in with the email and password of your online account.'
+                : 'Your data stays on this PC and keeps working offline. The online copy lets you see it on your phone.'),
         if (!signIn) ...[
           _field('showroom', 'Showroom name', showroom, icon: Icons.storefront),
           _field('owner', "Owner's name", owner, icon: Icons.person_outline),

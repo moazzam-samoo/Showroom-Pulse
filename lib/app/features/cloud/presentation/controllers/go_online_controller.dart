@@ -267,6 +267,10 @@ class GoOnlineController extends GetxController {
 
   bool _restored = false;
 
+  /// Cloud was turned off on a paid plan: the account step is Sign in
+  /// ("Welcome back"), with the login's email filled in.
+  final returning = Rxn<RememberedPlan>();
+
   /// The step and the plan from the last time, shown at once when the
   /// wizard opens again; Firebase is asked right after.
   Future<void> restoreSaved() async {
@@ -276,6 +280,7 @@ class GoOnlineController extends GetxController {
     if (saved != null && saved.isNotEmpty) choice.value = saved;
     period.value = BillingPeriod.parse(prefs.getString(UpgradeCloudController.chosenPeriodKey)) ?? period.value;
     paidPlan.value = prefs.getString(CloudAccount.paidPlanKey) ?? '';
+    returning.value = UpgradeCloudController.readRemembered(prefs);
     final last = GoOnlineStep.values.asNameMap()[prefs.getString(CloudAccount.lastStepKey)];
     if (last != null && step.value == GoOnlineStep.account) step.value = last;
   }

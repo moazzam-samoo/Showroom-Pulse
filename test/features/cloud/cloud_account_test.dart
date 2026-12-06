@@ -198,6 +198,22 @@ void main() {
     expect(await CloudAccount.savedWorkspace(), 'ws-abc123def4');
   });
 
+  test('Turn off Cloud keeps the upload check of the workspace: signing in again goes straight to Connected', () async {
+    await account.signUp(owner, 'secret123');
+    auth.verify();
+    await account.requestTrial();
+    requests.docs['u1']!
+      ..['status'] = 'approved'
+      ..['workspace'] = 'ws-abc123def4';
+    auth.claims = {'ws': 'ws-abc123def4', 'branch': 'branch-main', 'role': 'authority', 'device': 'PC-1'};
+    await account.status();
+    await account.markUploadApproved();
+    await account.signOut(keepUploadApproval: true);
+    expect(await CloudAccount.savedWorkspace(), isNull, reason: 'nothing syncs while Cloud is off');
+    await account.signIn('ali@x.pk', 'secret123');
+    expect((await account.status()).step, GoOnlineStep.connected);
+  });
+
   test('approved but the claims are not in the token yet: still waiting', () async {
     await account.signUp(owner, 'secret123');
     auth.verify();

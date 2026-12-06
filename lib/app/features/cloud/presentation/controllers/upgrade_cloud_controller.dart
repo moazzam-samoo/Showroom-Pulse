@@ -45,7 +45,7 @@ class UpgradeCloudController extends GetxController {
   /// The paid plan kept when Cloud was turned off ("Pro · Yearly" and its
   /// last paid day): no free trial is offered then, only signing in again.
   static const rememberedPlanKey = 'cloud_remembered_plan';
-  final remembered = Rxn<({String plan, DateTime paidUntil})>();
+  final remembered = Rxn<RememberedPlan>();
 
   OfferPlan? get chosenPlan =>
       choice.value == trialChoice ? null : offer.value?.plans.where((p) => p.id == choice.value).firstOrNull;
@@ -65,23 +65,26 @@ class UpgradeCloudController extends GetxController {
   }
 
   /// Before Cloud is turned off: keeps a paid plan ([sub]) for the card.
-  static Future<void> rememberPlan(CloudSubscription? sub) async {
+  static Future<void> rememberPlan(CloudSubscription? sub, {String email = ''}) async {
     final prefs = await SharedPreferences.getInstance();
     final until = sub?.paidUntil;
     if (sub == null || until == null || sub.planName.isEmpty) return;
     await prefs.setString(
-        rememberedPlanKey, jsonEncode({'plan': sub.planLabel, 'paidUntil': until.toIso8601String().substring(0, 10)}));
+        rememberedPlanKey,
+        jsonEncode({
+          'plan': sub.planLabel,
+          'paidUntil': until.toIso8601String().substring(0, 10),
+          'name': sub.planName,
+          if (sub.phones != null) 'phones': sub.phones,
+          if (sub.branches != null) 'branches': sub.branches,
+          if (sub.staff != null) 'staff': sub.staff,
+          'priority': sub.prioritySupport,
+          if (email.isNotEmpty) 'email': email,
+        }));
   }
 
-  static ({String plan, DateTime paidUntil})? readRemembered(SharedPreferences prefs) {
-    try {
-      final m = jsonDecode(prefs.getString(rememberedPlanKey) ?? '') as Map<String, dynamic>;
-      final until = DateTime.parse('${m['paidUntil']}T00:00:00');
-      return (plan: m['plan'] as String, paidUntil: until);
-    } catch (_) {
-      return null;
-    }
-  }
+  static RememberedPlan? readRemembered(SharedPreferences prefs) =>
+      RememberedPlan.fromJson(prefs.getString(rememberedPlanKey));
 
   Future<void> choose(String id) async {
     choice.value = id;
@@ -177,6 +180,52 @@ class UpgradeCloudController extends GetxController {
       offline.value = true;
     } finally {
       loading.value = false;
+    }
+  }
+}
+/// A paid plan remembered on this PC after Turn off Cloud: shown on the
+/// "Cloud is off" card, and its login email fills in Sign in.
+class RememberedPlan {
+  const RememberedPlan({
+    required this.plan,
+    required this.paidUntil,
+    this.name = '',
+    this.phones,
+    this.branches,
+    this.staff,
+    this.prioritySupport = false,
+    this.email = '',
+  });
+
+  /// "Max · 6 Months".
+  final String plan;
+  final DateTime paidUntil;
+
+  /// The category name ("Max"), for the badge.
+  final String name;
+  final int? phones;
+  final int? branches;
+  final int? staff;
+  final bool prioritySupport;
+  final String email;
+
+  static RememberedPlan? fromJson(String? json) {
+    try {
+      final m = jsonDecode(json ?? '') as Map<String, dynamic>;
+      int? i(String k) => m[k] is int ? m[k] as int : null;
+      final plan = m['plan'] as String;
+      return RememberedPlan(
+        plan: plan,
+        paidUntil: DateTime.parse('${m['paidUntil']}T00:00:00'),
+        name: m['name'] as String? ?? plan.split(' · ').first,
+        phones: i('phones'),
+        branches: i('branches'),
+        staff: i('staff'),
+        prioritySupport: m['priority'] == true,
+        email: m['email'] as String? ?? '',
+      );
+    } catch (_) {
+      return null;
     }
   }
 }
