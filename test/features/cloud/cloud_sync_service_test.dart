@@ -13,6 +13,7 @@ void main() {
   late List<Object> next; // PublishRun or an exception, one per run
   late List<String> published;
   late CloudSyncService s;
+  late int released;
 
   CloudSyncService make() => CloudSyncService(
         publish: (ws) async {
@@ -23,6 +24,7 @@ void main() {
         },
         every: null,
         clock: () => DateTime(2026, 12, 6, 15, 30),
+        releaseHold: () async => released++,
       );
 
   Future<void> connect() async {
@@ -35,6 +37,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     next = [];
     published = [];
+    released = 0;
     s = make();
   });
 
@@ -120,6 +123,44 @@ void main() {
     gate.complete(const PublishRun(status: PublishStatus.synced));
     await Future.wait([a, b]);
     expect(calls, 1);
+  });
+
+  group('release after restore', () {
+    const held = PublishRun(status: PublishStatus.heldAfterRestore, holdReason: 'backup restore');
+
+    test('held: Needs attention, with why (backup, checkpoint or reset)', () async {
+      await connect();
+      next.add(held);
+      await s.syncNow();
+      expect((s.state.value, s.held.value), (SyncIndicatorState.needsAttention, 'backup restore'));
+    });
+
+    test('Send online: the hold is released and the data is sent at once', () async {
+      await connect();
+      next.addAll([held, const PublishRun(published: 4, status: PublishStatus.synced)]);
+      await s.syncNow();
+      await s.sendRestored();
+      expect(released, 1);
+      expect((s.state.value, s.held.value), (SyncIndicatorState.synced, null));
+      expect(published.length, 2);
+    });
+
+    test('the question is asked by itself once per session; the indicator can ask again', () async {
+      await connect();
+      next.addAll([held, held]);
+      await s.syncNow();
+      expect(s.takeHeldPrompt(), isTrue);
+      expect(s.takeHeldPrompt(), isFalse);
+      await s.syncNow();
+      expect(s.takeHeldPrompt(), isFalse);
+    });
+
+    test('nothing held: no question', () async {
+      await connect();
+      next.add(const PublishRun(status: PublishStatus.synced));
+      await s.syncNow();
+      expect(s.takeHeldPrompt(), isFalse);
+    });
   });
 }
 // Authored by: Moazzam Samoo

@@ -5,6 +5,7 @@ import 'package:tahir_showroom/app/core/constants/app_spacing.dart';
 import 'package:tahir_showroom/app/core/constants/app_typography.dart';
 
 import '../../domain/cloud_sync_service.dart';
+import 'release_restore_dialog.dart';
 
 /// Synced, Offline or Needs attention (plan §4.6). Compact (an icon with a
 /// tooltip) in the sidebar; [expanded] shows the words too. Tapping it
@@ -34,7 +35,7 @@ class SyncIndicator extends StatelessWidget {
         s.label,
         if (s.message.value.isNotEmpty) s.message.value,
         if (last != null) 'Last synced ${DateFormat('d MMM, h:mm a').format(last)}',
-        'Click to sync now.',
+        s.held.value != null ? 'Click to decide.' : 'Click to sync now.',
       ].join('\n');
       final iconWidget = Icon(icon, color: color, size: expanded ? 22 : 20);
       return Tooltip(
@@ -42,7 +43,11 @@ class SyncIndicator extends StatelessWidget {
         child: InkWell(
           key: const Key('cloud.syncIndicator'),
           borderRadius: BorderRadius.circular(8),
-          onTap: state == SyncIndicatorState.syncing ? null : s.syncNow,
+          onTap: state == SyncIndicatorState.syncing
+              ? null
+              : s.held.value != null
+                  ? ReleaseRestoreDialog.show
+                  : s.syncNow,
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.sm),
             child: expanded

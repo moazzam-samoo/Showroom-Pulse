@@ -1,4 +1,5 @@
 import 'package:tahir_showroom/app/features/cloud/presentation/widgets/cloud_banner.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/widgets/release_restore_dialog.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -54,6 +55,9 @@ class _DashboardViewState extends State<DashboardView> {
         setState(() {
           _showCoachMarks = true;
         });
+      } else {
+        // Restored data held back from the cloud: ask the owner once.
+        ReleaseRestoreDialog.maybePrompt();
       }
     });
   }

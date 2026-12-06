@@ -13,6 +13,7 @@ import '../services/notification_service.dart';
 import '../services/report_pdf_service.dart';
 import '../../features/cloud/data/cloud_connection.dart';
 import '../../features/cloud/domain/cloud_sync_service.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/widgets/release_restore_dialog.dart';
 import '../../features/cloud/domain/cloud_status_service.dart';
 import '../../features/sync/domain/publisher.dart';
 import '../services/checkpoint_service.dart';
@@ -105,13 +106,21 @@ Future<bool> initializeAsyncServices() async {
   notificationService.startPeriodicCheck();
 
   // Cloud sync (only does something once the showroom is online)
-  Get.put(CloudSyncService(publish: (ws) {
-    final files = Get.find<FileService>();
-    return Publisher(Get.find<IsarService>().isar, CloudConnection.store(),
-            workspace: ws, holdMarker: files.cloudPublishHoldMarker)
-        .run();
-  }), permanent: true)
-      .syncNow();
+  final hold = Get.find<FileService>().cloudPublishHoldMarker;
+  final cloudSync = Get.put(
+      CloudSyncService(
+        publish: (ws) => Publisher(Get.find<IsarService>().isar, CloudConnection.store(),
+                workspace: ws, holdMarker: hold)
+            .run(),
+        releaseHold: () => Publisher.releaseHold(hold),
+      ),
+      permanent: true);
+  // Held after a restore or reset: the Dashboard asks once (if it is open
+  // when the first sync finishes; otherwise it asks when it opens).
+  ever<String?>(cloudSync.held, (reason) {
+    if (reason != null && Get.currentRoute == '/dashboard') ReleaseRestoreDialog.maybePrompt();
+  });
+  cloudSync.syncNow();
   final cloudStatus = Get.put(CloudStatusService(
       read: CloudConnection.subscriptionReader(), readProof: CloudConnection.paymentProofs().read), permanent: true);
   cloudStatus.refresh();

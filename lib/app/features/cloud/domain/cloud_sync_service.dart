@@ -26,8 +26,12 @@ enum SyncIndicatorState {
 /// Sends this PC's changes to the cloud (`Publisher`) once the showroom is
 /// online, at start, every [every] and when the owner taps the indicator.
 class CloudSyncService extends GetxService {
-  CloudSyncService({required this.publish, this.every = const Duration(minutes: 5), DateTime Function()? clock})
-      : clock = clock ?? DateTime.now;
+  CloudSyncService({
+    required this.publish,
+    this.every = const Duration(minutes: 5),
+    DateTime Function()? clock,
+    this.releaseHold,
+  }) : clock = clock ?? DateTime.now;
 
   /// One publish to the workspace.
   final Future<PublishRun> Function(String workspace) publish;
@@ -35,6 +39,14 @@ class CloudSyncService extends GetxService {
   /// Null: no timer (tests).
   final Duration? every;
   final DateTime Function() clock;
+
+  /// Lets restored data go online (`Publisher.releaseHold`).
+  final Future<void> Function()? releaseHold;
+
+  /// Why the publish is held ('backup restore', 'checkpoint restore',
+  /// 'factory reset'), or null.
+  final held = RxnString();
+  bool _heldPrompted = false;
 
   final state = SyncIndicatorState.hidden.obs;
 
@@ -77,6 +89,22 @@ class CloudSyncService extends GetxService {
   /// Sends what changed. A call while one runs waits for that one.
   Future<void> syncNow() => _running ??= _run().whenComplete(() => _running = null);
 
+  /// The owner allowed the restored data online: release, then send it.
+  Future<void> sendRestored() async {
+    await _running;
+    await releaseHold?.call();
+    held.value = null;
+    await syncNow();
+  }
+
+  /// True once per session while held: the release dialog opens by itself
+  /// only that time (the indicator opens it again).
+  bool takeHeldPrompt() {
+    if (held.value == null || _heldPrompted) return false;
+    _heldPrompted = true;
+    return true;
+  }
+
   static const _offlineWords = 'No internet. Your data on this PC is safe; changes go online when the internet is back.';
 
   Future<void> _run() async {
@@ -89,6 +117,7 @@ class CloudSyncService extends GetxService {
     state.value = SyncIndicatorState.syncing;
     try {
       final r = await publish(ws);
+      held.value = r.status == PublishStatus.heldAfterRestore ? (r.holdReason ?? 'restore') : null;
       switch (r.status) {
         case PublishStatus.synced:
           _set(SyncIndicatorState.synced, '');

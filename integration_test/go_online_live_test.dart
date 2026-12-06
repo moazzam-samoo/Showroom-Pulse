@@ -37,6 +37,7 @@ import 'package:tahir_showroom/app/features/cloud/presentation/views/go_online_v
 import 'package:tahir_showroom/app/features/cloud/domain/payment_proof.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/controllers/pay_controller.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/views/pay_view.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/widgets/release_restore_dialog.dart';
 import 'package:image/image.dart' as img;
 import 'dart:math';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
@@ -75,6 +76,10 @@ import 'package:tahir_showroom/firebase_options.dart';
 /// PHASE=payment: screen 3 (Pay / Renew) after the trial ends unpaid: the
 /// proof with a TID and a real picture, what the rules refuse, the License
 /// Manager's Reject (reason shown), sent again, accepted (plan active).
+///
+/// PHASE=restore: the release dialog after a backup restore: nothing goes
+/// online while held (Not now), the sync icon asks again, Send makes the
+/// online copy the same as the PC (a bike gone from the PC is gone online).
 ///
 /// Uses in-memory settings and a database in a temp folder, so the real
 /// app's settings and data on this PC are never touched. No email is sent
@@ -786,6 +791,100 @@ void main() {
     // ignore: avoid_print
     print('SIM_DONE');
   }, timeout: const Timeout(Duration(minutes: 30)), skip: phase != 'payment');
+  testWidgets('Release after restore: held, Not now, Send (release dialog)', (tester) async {
+    expect(email, startsWith('sim-'), reason: 'pass --dart-define=EMAIL=sim-…@example.com');
+    final auth = _NoMailAuth(FirebaseCloudAuth());
+    if (auth.currentUser != null) await auth.signOut();
+
+    // 1. Online with 3 bikes.
+    final user = await auth.signUp(email, password);
+    // ignore: avoid_print
+    print('SIM_UID=${user.uid}');
+    final pcId = 'SIM-PC-${email.substring(4, email.indexOf('@')).toUpperCase()}';
+    const branch = 'sim-branch';
+    final account = CloudAccount(auth, FirestoreTrialRequests(), pcId: pcId, branchId: branch);
+    await waitFor('verify', () async => (await auth.reload())?.emailVerified ?? false);
+    await account.requestTrial(
+        details: const OwnerDetails(showroom: 'Sim Motors', owner: 'Sim Owner', phone: '0300-0000000', email: email));
+    await waitFor('approve', () async => (await account.status()).step == GoOnlineStep.upload);
+    final ws = (await CloudAccount.savedWorkspace())!;
+    SyncKeys.branchId = branch;
+    final dir = await Directory.systemTemp.createTemp('go_online_restore_');
+    final files = Get.put<FileService>(await FileService().initWithRoot(dir.path));
+    final isar = (Get.put<IsarService>(await IsarService().init())).isar;
+    await isar.writeTxn(() async {
+      for (var i = 0; i < 3; i++) {
+        await isar.bikes.put(Bike()
+          ..engineNumber = 'RST-E$i'
+          ..chassisNumber = 'RST-C$i'
+          ..model = 'Honda'
+          ..brand = 'CG125'
+          ..color = 'Red'
+          ..modelYear = 2025
+          ..purchasePrice = 250000
+          ..cashSalePrice = 300000
+          ..status = BikeStatusEnum.available);
+      }
+    });
+    final store = CloudConnection.store();
+    final hold = files.cloudPublishHoldMarker;
+    final sync = Get.put(CloudSyncService(
+      publish: (w) => Publisher(isar, store, workspace: w, holdMarker: hold).run(),
+      releaseHold: () => Publisher.releaseHold(hold),
+      every: null,
+    ));
+    await account.markUploadApproved();
+    await sync.syncNow();
+    expect(sync.state.value, SyncIndicatorState.synced);
+    Future<int> liveBikes() async =>
+        (await CloudExport.readAll(store, ws)).where((r) => r.type == 'bike' && !r.deleted).length;
+    expect(await liveBikes(), 3);
+
+    // 2. A backup restore (as BackupService does it): the marker, and the
+    //    restored data has one bike less.
+    await hold.writeAsString('backup restore', flush: true);
+    await isar.writeTxn(() => isar.bikes.filter().engineNumberEqualTo('RST-E2').deleteAll());
+    await sync.syncNow();
+    // ignore: avoid_print
+    print('SIM_HELD ${sync.state.value.name}, "${sync.held.value}", cloud bikes ${await liveBikes()}');
+    expect((sync.state.value, sync.held.value), (SyncIndicatorState.needsAttention, 'backup restore'));
+    expect(await liveBikes(), 3, reason: 'nothing sent while held');
+
+    // 3. The dialog opens by itself once; Not now keeps everything held.
+    await tester.pumpWidget(GetMaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lightTheme,
+      home: const Scaffold(body: Center(child: SyncIndicator(expanded: true))),
+    ));
+    await tester.pump();
+    ReleaseRestoreDialog.maybePrompt();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Send this restored data online?'), findsOneWidget);
+    expect(find.textContaining('restored from a backup'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('cloud.releaseLater')));
+    await tester.pump(const Duration(milliseconds: 500));
+    await sync.syncNow();
+    expect((await hold.exists(), await liveBikes()), (true, 3));
+
+    // 4. The sync icon asks again; Send: the online copy matches the PC.
+    await tester.tap(find.byKey(const Key('cloud.syncIndicator')));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byKey(const Key('cloud.releaseSend')));
+    final end = DateTime.now().add(const Duration(seconds: 60));
+    while (find.byType(ReleaseRestoreDialog).evaluate().isNotEmpty && DateTime.now().isBefore(end)) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    // ignore: avoid_print
+    print('SIM_SENT ${sync.state.value.name}, marker ${await hold.exists()}, cloud bikes ${await liveBikes()}');
+    expect((sync.state.value, sync.held.value, await hold.exists()), (SyncIndicatorState.synced, null, false));
+    expect(await liveBikes(), 2);
+
+    await isar.close(deleteFromDisk: true);
+    await auth.signOut();
+    // ignore: avoid_print
+    print('SIM_DONE');
+  }, timeout: const Timeout(Duration(minutes: 30)), skip: phase != 'restore');
 }
 
 Map<String, Object?> _request(String email, {String status = 'pending'}) => {
