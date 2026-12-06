@@ -296,6 +296,16 @@ void main() {
       expect(c.chosenPlan, isNull);
     });
 
+    test('signed in straight onto the plan step: the paid plans are read too, not only the trial', () async {
+      await account.signUp(owner, 'secret123');
+      auth.verify();
+      await account.signOut();
+      c = make(loadOffer: () async => offer);
+      expect(await c.signIn('ali@x.pk', 'secret123'), isTrue);
+      expect(c.step.value, GoOnlineStep.requestTrial);
+      expect(c.offer.value?.plans.map((p) => p.name), ['Monthly', 'Yearly']);
+    });
+
     test('a paid plan chosen: the request goes the same way, and once connected it is offered to pay', () async {
       c = make(loadOffer: () async => offer);
       await c.signUp(owner, 'secret123');

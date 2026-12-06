@@ -338,6 +338,9 @@ class GoOnlineController extends GetxController {
           _trialDaysLoaded = false;
           await _loadTrialDays();
         }
+        // Signed in straight past Verify email: the plan step needs the paid
+        // plans too, not only the trial.
+        if (step.value != GoOnlineStep.account && step.value != GoOnlineStep.verifyEmail) await _loadOffer();
       });
 
   Future<void> sendLinkAgain() async {
