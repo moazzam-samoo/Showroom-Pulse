@@ -238,6 +238,11 @@ class _BillingCardState extends State<_BillingCard> {
   late final discount = TextEditingController(
     text: '${widget.controller.billing.lifetimeDiscountPercent}',
   );
+  late final jazzCash = TextEditingController(text: widget.controller.billing.jazzCash);
+  late final easyPaisa = TextEditingController(text: widget.controller.billing.easyPaisa);
+  late final bankName = TextEditingController(text: widget.controller.billing.bankName);
+  late final accountTitle = TextEditingController(text: widget.controller.billing.accountTitle);
+  late final accountNumber = TextEditingController(text: widget.controller.billing.accountNumber);
   String? error;
 
   @override
@@ -245,6 +250,9 @@ class _BillingCardState extends State<_BillingCard> {
     trial.dispose();
     delete.dispose();
     discount.dispose();
+    for (final t in [jazzCash, easyPaisa, bankName, accountTitle, accountNumber]) {
+      t.dispose();
+    }
     super.dispose();
   }
 
@@ -265,6 +273,11 @@ class _BillingCardState extends State<_BillingCard> {
           deleteAfterDays: d,
           lifetimeDiscountPercent: p,
           currency: widget.controller.billing.currency,
+          jazzCash: jazzCash.text,
+          easyPaisa: easyPaisa.text,
+          bankName: bankName.text,
+          accountTitle: accountTitle.text,
+          accountNumber: accountNumber.text,
         ),
       );
       messenger.showSnackBar(
@@ -295,8 +308,17 @@ class _BillingCardState extends State<_BillingCard> {
     ),
   );
 
+  Widget _text(String key, String label, TextEditingController c) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: TextField(
+      key: Key(key),
+      controller: c,
+      decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
+    ),
+  );
+
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => SingleChildScrollView(
     padding: const EdgeInsets.all(16),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -319,6 +341,19 @@ class _BillingCardState extends State<_BillingCard> {
           discount,
           '%',
         ),
+        const SizedBox(height: 8),
+        Text('Where owners pay', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 4),
+        const Text(
+          "Shown in the app's Pay / Renew. Leave a way empty to hide it.",
+          style: TextStyle(fontSize: 12),
+        ),
+        const SizedBox(height: 12),
+        _text('payJazzCash', 'JazzCash number', jazzCash),
+        _text('payEasyPaisa', 'EasyPaisa number', easyPaisa),
+        _text('payBankName', 'Bank name', bankName),
+        _text('payAccountTitle', 'Account title', accountTitle),
+        _text('payAccountNumber', 'Account number or IBAN', accountNumber),
         if (error != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),

@@ -121,10 +121,30 @@ void main() {
         'deleteAfterDays': 7,
         'lifetimeDiscountPercent': 25,
         'currency': 'PKR',
+        'jazzCash': '',
+        'easyPaisa': '',
+        'bankName': '',
+        'accountTitle': '',
+        'accountNumber': '',
         'updatedAt': now,
       });
       final c = await repo.config();
       expect((c.trialDays, c.deleteAfterDays, c.lifetimeDiscountPercent), (30, 7, 25));
+    });
+
+    test('where owners pay (shown in the app Pay / Renew), trimmed', () async {
+      await repo.saveConfig(const BillingConfig(
+        jazzCash: ' 0300-1234567 ',
+        easyPaisa: '0345-7654321',
+        bankName: 'Meezan Bank',
+        accountTitle: 'Moazzam Samoo',
+        accountNumber: 'PK00MEZN0000000000000000',
+      ));
+      final c = await repo.config();
+      expect((c.jazzCash, c.easyPaisa, c.bankName, c.accountTitle, c.accountNumber),
+          ('0300-1234567', '0345-7654321', 'Meezan Bank', 'Moazzam Samoo', 'PK00MEZN0000000000000000'));
+      expect(c.hasPaymentAccount, isTrue);
+      expect(const BillingConfig().hasPaymentAccount, isFalse);
     });
 
     test('limits are checked', () async {

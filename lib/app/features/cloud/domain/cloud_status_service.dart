@@ -7,16 +7,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'cloud_subscription.dart';
 import 'cloud_sync_service.dart';
+import 'payment_proof.dart';
 
 /// The online showroom's trial or plan (`subscriptions/<ws>`), for screen 5
 /// and the banner. Read at start, every [every] and when Settings → Cloud
 /// opens; the last one read is kept, so offline still shows it.
 class CloudStatusService extends GetxService {
-  CloudStatusService({required this.read, this.every = const Duration(hours: 6), DateTime Function()? clock})
+  CloudStatusService({required this.read, this.readProof, this.every = const Duration(hours: 6), DateTime Function()? clock})
       : clock = clock ?? DateTime.now;
 
   /// `subscriptions/<ws>`, or null.
   final Future<Map<String, Object?>?> Function(String workspace) read;
+
+  /// `payment_proofs/<ws>` (screen 3), or null; a failure keeps the last one.
+  final Future<ProofState?> Function(String workspace)? readProof;
   final Duration? every;
   final DateTime Function() clock;
 
@@ -54,7 +58,17 @@ class CloudStatusService extends GetxService {
     }
     try {
       final d = await read(ws);
-      subscription.value = d == null ? null : CloudSubscription.fromDoc(d);
+      final before = subscription.value?.proof;
+      ProofState? proof = before;
+      final rp = readProof;
+      if (rp != null && d != null) {
+        try {
+          proof = await rp(ws);
+        } catch (e) {
+          debugPrint('Payment proof not read: $e');
+        }
+      }
+      subscription.value = d == null ? null : CloudSubscription.fromDoc(d).withProof(proof);
       if (d == null) {
         await prefs.remove(cacheKey);
       } else {

@@ -9,12 +9,15 @@
 //   dart run tool/go_online_sim.dart reject  <uid>   the License Manager's Reject (with a reason)
 //   dart run tool/go_online_sim.dart expire  <uid>   the trial ended yesterday, unpaid (sync stops)
 //   dart run tool/go_online_sim.dart paid    <uid>   the License Manager's Mark paid (first active plan)
+//   dart run tool/go_online_sim.dart proofreject <uid>  the License Manager rejects the payment proof (with a reason)
+//   dart run tool/go_online_sim.dart proofaccept <uid>  the License Manager accepts it (Mark paid for the plan sent)
 //   dart run tool/go_online_sim.dart show    <uid>   what Firebase holds for this login
 //   dart run tool/go_online_sim.dart cleanup <uid>   deletes it all and checks nothing is left
 import 'dart:io';
 
 import 'package:license_admin/auth_admin.dart';
 import 'package:license_admin/license_admin.dart';
+import 'package:license_admin/payment_proof_repository.dart';
 import 'package:license_admin/plan_repository.dart';
 import 'package:license_admin/subscription_repository.dart';
 import 'package:license_admin/trial_request_repository.dart';
@@ -23,7 +26,7 @@ final _simEmail = RegExp(r'^sim-[a-z0-9]+@example\.com$');
 
 Future<void> main(List<String> args) async {
   if (args.length != 2) {
-    stderr.writeln('usage: go_online_sim.dart <verify|ask|approve|reject|expire|paid|show|cleanup> <uid>');
+    stderr.writeln('usage: go_online_sim.dart <verify|ask|approve|reject|expire|paid|proofreject|proofaccept|show|cleanup> <uid>');
     exit(64);
   }
   final (cmd, uid) = (args[0], args[1]);
@@ -81,6 +84,19 @@ Future<void> main(List<String> args) async {
         final plan = (await PlanRepository(store).list(activeOnly: true)).first;
         final s = await subs.markPaid(ws, plan.id);
         print('paid $ws: ${plan.name} until ${s.paidUntil}');
+      case 'proofreject' || 'proofaccept':
+        final ws = (await store.get('trial_requests/$uid'))!['workspace'] as String;
+        final proofs = PaymentProofRepository(store, subs);
+        final p = (await proofs.waiting()).where((p) => p.workspace == ws).single;
+        print('proof: ${p.planName} Rs ${p.amountPkr} by ${p.methodLabel}, TID ${p.tid}, '
+            'picture ${p.imageBytes?.length ?? 0} bytes');
+        if (cmd == 'proofreject') {
+          await proofs.reject(ws, 'Sim: TID not found');
+          print('rejected the payment of $ws');
+        } else {
+          final s = await proofs.markPaid(ws);
+          print('accepted: ${s.planName} until ${s.paidUntil}');
+        }
       case 'show':
         final r = await store.get('trial_requests/$uid');
         print('login: ${user?.email} verified=${user?.emailVerified}');
@@ -107,6 +123,7 @@ Future<void> main(List<String> args) async {
           if (await store.get('trial_requests/$uid') != null) 'request',
           if (ws != null && await store.get('subscriptions/$ws') != null) 'subscription',
           if (ws != null && await subs.cloudDocCount(ws) > 0) 'workspace data',
+          if (ws != null && await store.get('payment_proofs/$ws') != null) 'payment proof',
         ];
         print(left.isEmpty ? 'cleaned: nothing left for $email' : 'LEFT: $left');
         if (left.isNotEmpty) exit(1);

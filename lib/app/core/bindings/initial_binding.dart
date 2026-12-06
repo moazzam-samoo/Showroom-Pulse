@@ -112,7 +112,8 @@ Future<bool> initializeAsyncServices() async {
         .run();
   }), permanent: true)
       .syncNow();
-  final cloudStatus = Get.put(CloudStatusService(read: CloudConnection.subscriptionReader()), permanent: true);
+  final cloudStatus = Get.put(CloudStatusService(
+      read: CloudConnection.subscriptionReader(), readProof: CloudConnection.paymentProofs().read), permanent: true);
   cloudStatus.refresh();
 
   return isFreshDb;

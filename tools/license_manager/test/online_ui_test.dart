@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:license_admin/auth_admin.dart';
 import 'package:license_admin/firestore_rest.dart';
 import 'package:license_admin/license_admin.dart';
+import 'package:license_admin/payment_proof_repository.dart';
 import 'package:license_admin/plan_repository.dart';
 import 'package:license_admin/showroom_repository.dart';
 import 'package:license_admin/subscription_repository.dart';
@@ -36,6 +37,7 @@ void main() {
       ),
       planRepository: plans,
       subscriptionRepository: subs,
+      paymentProofRepository: PaymentProofRepository(store, subs, clock: () => today),
       publicKey: keys.publicKey,
     );
   });
@@ -339,6 +341,70 @@ void main() {
 
     expect(find.byKey(const Key('request-Ali Motors')), findsNothing);
     expect(store.docs['trial_requests/u1']!['reason'], 'Please call us first');
+  });
+  group('payments to check (screen 3 of the app)', () {
+    const png1x1 =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+    late String ws;
+    late String planId;
+
+    Future<void> setUpProof(WidgetTester tester, {String? image = png1x1}) async {
+      await tester.runAsync(() async {
+        planId = (await plans.add(const PlanInput(name: 'Monthly', days: 30, pricePkr: 3000))).id;
+        ws = (await subs.startTrial(showroom: 'Ali Motors', email: 'ali@x.pk', pcId: 'PC-1')).id;
+      });
+      store.docs['payment_proofs/$ws'] = {
+        'planId': planId,
+        'planName': 'Monthly',
+        'amountPkr': 3000,
+        'method': 'easyPaisa',
+        'tid': 'EP-889911',
+        if (image != null) 'image': image,
+        'status': 'sent',
+        'sentAt': today,
+      };
+    }
+
+    testWidgets('a waiting payment is listed with View receipt', (tester) async {
+      await setUpProof(tester);
+      await pumpOnline(tester);
+      expect(find.text('Payments to check (1)'), findsOneWidget);
+      expect(find.textContaining('EP-889911'), findsWidgets);
+      await tester.tap(find.byKey(const Key('viewReceipt')));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byKey(const Key('receiptImage')), findsOneWidget);
+      expect(find.textContaining('EasyPaisa'), findsWidgets);
+      expect(find.textContaining('Rs 3,000'), findsWidgets);
+    });
+
+    testWidgets('no picture: the receipt says so', (tester) async {
+      await setUpProof(tester, image: null);
+      await pumpOnline(tester);
+      await tester.tap(find.byKey(const Key('viewReceipt')));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('No picture was attached.'), findsOneWidget);
+    });
+
+    testWidgets('Mark paid accepts it: the showroom is paid, the card goes', (tester) async {
+      await setUpProof(tester);
+      await pumpOnline(tester);
+      await tapAndWait(tester, find.byKey(const Key('acceptPayment')));
+      expect(store.docs['payment_proofs/$ws']!['status'], 'paid');
+      expect(store.docs['subscriptions/$ws']!['planName'], 'Monthly');
+      expect(find.text('Payments to check (1)'), findsNothing);
+    });
+
+    testWidgets('Reject asks for the reason the owner sees', (tester) async {
+      await setUpProof(tester);
+      await pumpOnline(tester);
+      await tester.tap(find.byKey(const Key('rejectPayment')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('rejectReason')), 'TID not found');
+      await tester.pump();
+      await tapAndWait(tester, find.byKey(const Key('confirmReject')));
+      expect(store.docs['payment_proofs/$ws']!['status'], 'rejected');
+      expect(store.docs['payment_proofs/$ws']!['reason'], 'TID not found');
+    });
   });
 }
 

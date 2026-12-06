@@ -1,3 +1,5 @@
+import 'payment_proof.dart';
+
 /// A Cloud plan as the Upgrade card shows it (`plans/<id>`, written by the
 /// License Manager's Plans tab).
 class OfferPlan {
@@ -21,13 +23,21 @@ abstract interface class PlanSource {
 /// What Go Online costs (plan §4.6): the active plans in the developer's
 /// order, the free trial length and the Lifetime discount.
 class CloudOffer {
-  const CloudOffer({required this.plans, this.trialDays = 15, this.lifetimeDiscountPercent = 20});
+  const CloudOffer({
+    required this.plans,
+    this.trialDays = 15,
+    this.lifetimeDiscountPercent = 20,
+    this.accounts = const PaymentAccounts(),
+  });
 
   final List<OfferPlan> plans;
   final int trialDays;
 
   /// Taken off every plan for a PC with a Lifetime (offline) license.
   final int lifetimeDiscountPercent;
+
+  /// Where Pay / Renew (screen 3) tells the owner to send the money.
+  final PaymentAccounts accounts;
 
   static Future<CloudOffer> load(PlanSource source) async {
     final (plans, config) = await (source.plans(), source.config()).wait;
@@ -56,6 +66,7 @@ class CloudOffer {
       plans: [for (final r in rows) r.$2],
       trialDays: trial is int && trial > 0 ? trial : 15,
       lifetimeDiscountPercent: discount is int && discount >= 0 && discount <= 100 ? discount : 20,
+      accounts: PaymentAccounts.fromConfig(config),
     );
   }
 

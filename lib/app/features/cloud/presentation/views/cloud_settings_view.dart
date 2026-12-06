@@ -18,6 +18,7 @@ import '../controllers/cloud_subscription_controller.dart';
 import '../controllers/upgrade_cloud_controller.dart';
 import '../widgets/cloud_subscription_panel.dart';
 import '../widgets/upgrade_cloud_card.dart';
+import 'pay_view.dart';
 
 /// Settings → Cloud: screen 1 (Upgrade to Cloud) until the showroom is
 /// online, then screen 5 (Cloud & Subscription), plan §4.6.
@@ -35,7 +36,10 @@ class CloudSettingsView extends StatelessWidget {
 
   static CloudStatusService _status() => Get.isRegistered<CloudStatusService>()
       ? Get.find<CloudStatusService>()
-      : Get.put(CloudStatusService(read: CloudConnection.subscriptionReader()), permanent: true);
+      : Get.put(
+          CloudStatusService(
+              read: CloudConnection.subscriptionReader(), readProof: CloudConnection.paymentProofs().read),
+          permanent: true);
 
   static void _subscription(CloudStatusService status, UpgradeCloudController upgrade) {
     if (Get.isRegistered<CloudSubscriptionController>()) return;
@@ -59,6 +63,7 @@ class CloudSettingsView extends StatelessWidget {
         if (Get.isRegistered<CloudSyncService>()) await Get.find<CloudSyncService>().syncNow();
       },
       onTurnedOff: upgrade.load,
+      onPay: PayView.open,
     ));
   }
 

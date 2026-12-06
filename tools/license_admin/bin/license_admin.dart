@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:args/args.dart';
 import 'package:http/http.dart' as http;
 import 'package:license_admin/license_admin.dart';
+import 'package:license_admin/payment_proof_repository.dart';
 import 'package:license_admin/plan_repository.dart';
 import 'package:license_admin/subscription_repository.dart';
 import 'package:showroom_license/showroom_license.dart';
@@ -169,7 +170,10 @@ Future<void> _cleanup(ArgResults a) async {
   final saPath = (a['service-account'] as String?) ?? defaultServiceAccountPath;
   final fs = await connectFirestore(File(saPath));
   try {
-    final done = await SubscriptionRepository(fs.store, PlanRepository(fs.store)).cleanup();
+    final subs = SubscriptionRepository(fs.store, PlanRepository(fs.store));
+    // A payment waiting for the check keeps its copy; old receipt pictures go.
+    await PaymentProofRepository(fs.store, subs).beforeCleanup();
+    final done = await subs.cleanup();
     stdout.writeln(SubscriptionRepository.report(done, names: a['names'] as bool));
   } finally {
     fs.client.close();

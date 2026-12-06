@@ -1,0 +1,101 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/cloud_offer.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/controllers/pay_controller.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/views/pay_view.dart';
+
+import '../../helpers/pump.dart';
+import 'pay_controller_test.dart' show MemoryProofs, testOffer;
+
+/// Screen 3, Pay / Renew, on screen.
+void main() {
+  late MemoryProofs proofs;
+  late PayController c;
+  late bool lifetime;
+  late CloudOffer offer;
+
+  setUp(() {
+    proofs = MemoryProofs();
+    lifetime = false;
+    offer = testOffer();
+  });
+  tearDown(Get.reset);
+
+  Future<void> show(WidgetTester tester, {bool dark = false, Size size = const Size(1400, 900)}) async {
+    c = Get.put(PayController(
+      loadOffer: () async => offer,
+      store: proofs,
+      workspace: () async => 'ws-1',
+      isLifetime: () => lifetime,
+      pickImage: () async => null,
+      shrink: (b) async => null,
+    ));
+    await c.load();
+    await pumpWidgetInApp(tester, const PayPanel(), dark: dark, size: size);
+  }
+
+  testWidgets('the plans with their prices; the chosen way shows where to pay', (tester) async {
+    await show(tester);
+    expect(find.text('Monthly'), findsOneWidget);
+    expect(find.text('Yearly'), findsOneWidget);
+    expect(find.textContaining('3,000'), findsWidgets);
+    expect(find.text('JazzCash number: 0300-1234567'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('pay.method.bank')));
+    await tester.pump();
+    expect(find.text('Account number: PK00MEZN0000'), findsOneWidget);
+    expect(find.text('Bank: Meezan Bank'), findsOneWidget);
+  });
+
+  testWidgets('a Lifetime PC sees the full and the discounted price', (tester) async {
+    lifetime = true;
+    await show(tester);
+    expect(find.textContaining('2,400'), findsWidgets);
+    expect(find.textContaining('Lifetime discount 20%'), findsWidgets);
+  });
+
+  testWidgets('send with the TID: the screen says the payment is being checked', (tester) async {
+    await show(tester);
+    await tester.tap(find.byKey(const Key('pay.plan.y')));
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('pay.tid')), 'TX-1');
+    await tester.tap(find.byKey(const Key('pay.send')));
+    await tester.pump();
+    expect(proofs.docs['ws-1']!['planId'], 'y');
+    expect(find.byKey(const Key('pay.waiting')), findsOneWidget);
+    expect(find.textContaining('being checked'), findsOneWidget);
+    expect(find.byKey(const Key('pay.send')), findsNothing);
+  });
+
+  testWidgets('without the TID: the message, nothing sent', (tester) async {
+    await show(tester);
+    await tester.tap(find.byKey(const Key('pay.send')));
+    await tester.pump();
+    expect(find.textContaining('transaction ID'), findsWidgets);
+    expect(proofs.docs, isEmpty);
+  });
+
+  testWidgets('a rejected payment shows the reason above the form', (tester) async {
+    proofs.docs['ws-1'] = {'status': 'rejected', 'reason': 'TID not found', 'tid': 'T0'};
+    await show(tester);
+    expect(find.byKey(const Key('pay.rejected')), findsOneWidget);
+    expect(find.textContaining('TID not found'), findsOneWidget);
+    expect(find.byKey(const Key('pay.send')), findsOneWidget);
+  });
+
+  testWidgets('no way to pay set yet: says so', (tester) async {
+    offer = testOffer(accounts: false);
+    await show(tester);
+    expect(find.byKey(const Key('pay.noAccounts')), findsOneWidget);
+  });
+
+  for (final dark in [false, true]) {
+    testWidgets('fits the smallest window, ${dark ? 'dark' : 'light'}', (tester) async {
+      lifetime = true;
+      proofs.docs['ws-1'] = {'status': 'rejected', 'reason': 'TID not found', 'tid': 'T0'};
+      await show(tester, dark: dark, size: const Size(800, 600));
+      expect(tester.takeException(), isNull);
+    });
+  }
+}
+// Authored by: Moazzam Samoo

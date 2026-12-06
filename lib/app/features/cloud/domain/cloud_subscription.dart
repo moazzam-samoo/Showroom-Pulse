@@ -1,5 +1,7 @@
 import 'package:intl/intl.dart';
 
+import 'payment_proof.dart';
+
 /// Where the online showroom stands, for screen 5 and the banner.
 enum CloudPlanKind { trial, trialEnding, unpaid, paymentPending, active, expired, deleted }
 
@@ -52,6 +54,7 @@ class CloudSubscription {
     this.paymentPending = false,
     this.deletedAt,
     this.lifetime = false,
+    this.proof,
   });
 
   /// First day without the trial.
@@ -64,6 +67,20 @@ class CloudSubscription {
   final bool paymentPending;
   final DateTime? deletedAt;
   final bool lifetime;
+
+  /// The owner's payment proof (`payment_proofs/<ws>`), if any.
+  final ProofState? proof;
+
+  CloudSubscription withProof(ProofState? p) => CloudSubscription(
+        trialEndsAt: trialEndsAt,
+        deleteAt: deleteAt,
+        paidUntil: paidUntil,
+        planName: planName,
+        paymentPending: paymentPending,
+        deletedAt: deletedAt,
+        lifetime: lifetime,
+        proof: p,
+      );
 
   static DateTime? _date(Object? v) =>
       v is String && v.isNotEmpty ? DateTime.tryParse('${v}T00:00:00Z') : null;
@@ -78,6 +95,7 @@ class CloudSubscription {
         paymentPending: d['paymentPending'] == true,
         deletedAt: _date(d['deletedAt']),
         lifetime: d['lifetime'] == true,
+        proof: d['proof'] is Map ? ProofState.fromDoc((d['proof'] as Map).cast<String, Object?>()) : null,
       );
 
   /// For the prefs cache (offline shows the last one read).
@@ -89,6 +107,7 @@ class CloudSubscription {
         'paymentPending': paymentPending,
         'deletedAt': _iso(deletedAt),
         'lifetime': lifetime,
+        if (proof != null) 'proof': proof!.toJson(),
       };
 
   static CloudSubscription fromJson(Map<String, Object?> m) => fromDoc(m);
@@ -97,6 +116,25 @@ class CloudSubscription {
   static String _days(int n) => '$n day${n == 1 ? '' : 's'}';
 
   CloudPlanStatus statusOn(DateTime now) {
+    final s = _planOn(now, pending: paymentPending || proof?.status == ProofStatus.sent);
+    final p = proof;
+    // A rejected payment: say why, unless there is nothing to pay for now.
+    if (p == null || p.status != ProofStatus.rejected || !s.canPay || s.banner == null) return s;
+    return CloudPlanStatus(
+      kind: s.kind,
+      title: s.title,
+      untilText: s.untilText,
+      daysLeft: s.daysLeft,
+      syncing: s.syncing,
+      canPay: true,
+      banner: 'Your payment was not accepted: ${p.reason.isEmpty ? 'no reason given' : p.reason}. '
+          'Check it and send it again.',
+      severity: BannerSeverity.error,
+    );
+  }
+
+  CloudPlanStatus _planOn(DateTime now, {required bool pending}) {
+    final paymentPending = pending;
     final today = DateTime.utc(now.year, now.month, now.day);
     int until(DateTime d) => d.difference(today).inDays;
     const safe = 'Your data on this PC is safe.';

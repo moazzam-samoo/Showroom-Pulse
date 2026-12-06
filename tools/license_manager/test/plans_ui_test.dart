@@ -173,6 +173,21 @@ void main() {
     },
   );
 
+  testWidgets('where owners pay: saved with the trial settings', (tester) async {
+    await pumpPlans(tester);
+    await tester.enterText(find.byKey(const Key('payJazzCash')), '0300-1234567');
+    expect(find.byKey(const Key('payEasyPaisa')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('payBankName')), 'Meezan Bank');
+    await tester.enterText(find.byKey(const Key('payAccountTitle')), 'Moazzam Samoo');
+    await tester.enterText(find.byKey(const Key('payAccountNumber')), 'PK00MEZN0000000000000000');
+    await tester.ensureVisible(find.byKey(const Key('saveBilling')));
+    await tapAndWait(tester, find.byKey(const Key('saveBilling')));
+    final c = await tester.runAsync(plans.config);
+    expect((c!.jazzCash, c.easyPaisa, c.bankName, c.accountTitle, c.accountNumber),
+        ('0300-1234567', '', 'Meezan Bank', 'Moazzam Samoo', 'PK00MEZN0000000000000000'));
+    expect(c.trialDays, 15, reason: 'the other settings are kept');
+  });
+
   testWidgets('the Showrooms tab is still the first screen', (tester) async {
     tester.view.physicalSize = const Size(1500, 950);
     tester.view.devicePixelRatio = 1.0;

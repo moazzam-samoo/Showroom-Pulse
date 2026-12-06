@@ -6,6 +6,8 @@ import 'package:showroom_firestore/showroom_firestore.dart';
 import 'package:showroom_sync/showroom_sync.dart';
 import 'package:tahir_showroom/firebase_options.dart';
 
+import '../domain/payment_proof.dart';
+
 /// The cloud copy as this PC reaches it: Firestore over REST (the store
 /// proven in spike S3), called as the signed-in owner so the security
 /// rules decide what it may read and write.
@@ -47,5 +49,62 @@ abstract final class CloudConnection {
           c.close();
         }
       };
+
+  static String get _docs => 'projects/$projectId/databases/(default)/documents';
+
+  /// `payment_proofs/<ws>` for the signed-in owner, over REST (same reason).
+  static PaymentProofStore paymentProofs([FirebaseAuth? auth]) => paymentProofsWith(_owner(auth));
+
+  static PaymentProofStore paymentProofsWith(IdTokenSource token, {http.Client? client}) =>
+      _RestPaymentProofs(token, client);
+}
+
+class _RestPaymentProofs implements PaymentProofStore {
+  _RestPaymentProofs(this.token, this.client);
+  final IdTokenSource token;
+  final http.Client? client;
+
+  Future<T> _call<T>(Future<T> Function(IdTokenClient c) f) async {
+    final c = IdTokenClient(client ?? http.Client(), token: token);
+    try {
+      return await f(c).timeout(const Duration(seconds: 60));
+    } finally {
+      c.close();
+    }
+  }
+
+  static const _base = 'https://firestore.googleapis.com/v1';
+
+  @override
+  Future<ProofState?> read(String workspace) => _call((c) async {
+        final r = await c.get(Uri.parse('$_base/${CloudConnection._docs}/payment_proofs/$workspace'));
+        if (r.statusCode == 404) return null;
+        if (r.statusCode != 200) throw FirestoreException(r.statusCode, r.body, 'read payment proof');
+        return ProofState.fromDoc(
+            FirestoreCodec.decodeFields((jsonDecode(r.body) as Map)['fields'] as Map<String, dynamic>?));
+      });
+
+  /// One commit: the proof, with the server's time as `sentAt`.
+  @override
+  Future<void> send(String workspace, PaymentProof proof) => _call((c) async {
+        final r = await c.post(
+          Uri.parse('$_base/${CloudConnection._docs}:commit'),
+          headers: {'content-type': 'application/json'},
+          body: jsonEncode({
+            'writes': [
+              {
+                'update': {
+                  'name': '${CloudConnection._docs}/payment_proofs/$workspace',
+                  'fields': FirestoreCodec.encodeFields(proof.toFields()),
+                },
+                'updateTransforms': [
+                  {'fieldPath': 'sentAt', 'setToServerValue': 'REQUEST_TIME'}
+                ],
+              }
+            ],
+          }),
+        );
+        if (r.statusCode != 200) throw FirestoreException(r.statusCode, r.body, 'send payment proof');
+      });
 }
 // Authored by: Moazzam Samoo

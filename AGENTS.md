@@ -37,7 +37,7 @@ The brand was renamed from "Tahir Showroom" to **"Showroom Pulse"**. The package
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs   # after editing any @collection model
 flutter analyze            # 0 errors/warnings in app code; ~360 infos (withOpacity deprecations, generated files)
-flutter test               # ~557 tests, see §11
+flutter test               # ~591 tests, see §11
 flutter run -d windows
 ```
 The installer is `installer/setup.iss` (Inno Setup) with `installer/vc_redist.x64.exe`.
@@ -91,7 +91,7 @@ packages/showroom_firestore/    Firestore over REST: FirestoreSyncStore, Firesto
 tools/license_admin/            developer CLI + shared logic: keygen, issue, publish, doctor; Firestore REST, ShowroomRepository (never shipped)
 tools/sync_spike/               spike S3: live tests of FirestoreSyncStore (now in packages/showroom_firestore) and benchmark in a scratch area, Auth admin (test users, claims) (never shipped)
 tools/auth_spike/               spike S3 Q7: Windows Flutter app that tests Firebase Auth sign-in (never shipped)
-tools/license_manager/          developer Windows app: client licenses (list, create, renew, edit, disable) a Plans tab (Cloud plans, prices, trial settings in `plans/`, `billing/config`) and an Online tab (trial requests with Approve/Reject that set the owner's Auth claims, trials, payments, delete of unpaid trials in `subscriptions/`, `trials/`, `trial_requests/`) (never shipped). Firebase Auth admin calls (`AuthAdmin`) live in `tools/license_admin/lib/auth_admin.dart`
+tools/license_manager/          developer Windows app: client licenses (list, create, renew, edit, disable) a Plans tab (Cloud plans, prices, trial settings and where owners pay in `plans/`, `billing/config`) and an Online tab (trial requests with Approve/Reject that set the owner's Auth claims, trials, payments, payment proofs to check, delete of unpaid trials in `subscriptions/`, `trials/`, `trial_requests/`, `payment_proofs/`) (never shipped). Firebase Auth admin calls (`AuthAdmin`) live in `tools/license_admin/lib/auth_admin.dart`
 test/                           core/, features/<feature>/, widgets/, helpers/
 integration_test/               go_online_live_test.dart: live Go Online on real Firebase with a dummy owner (run by tools/license_admin/tool/go_online_sim.sh; docs/testing/TESTING_GUIDE.md §8)
 firebase/firestore.rules        the one copy of the Firestore security rules (the owner publishes it in the console)
@@ -271,7 +271,8 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 - Screen 2, the wizard (`/go-online`): `GoOnlineController` (`step`, `busy`, `error`, `info`, `offline`, `trialDays` from `billing/config`, `uploading`, `uploadResult`, `uploadError`; polls `status()` every 5 s while waiting for the link click or the approval; `canApprove` only when every total matches) and `GoOnlineView` / `GoOnlinePanel` (left stepper, one step on the right, keys `goOnline.*`). `GoOnlineBinding` wires Firebase, the PC id (`SignedLicense.deviceId`), `mainBranchUid` and the showroom settings. Opened from Settings → Cloud.
 - Screen 1, Settings → **Cloud** (`CloudSettingsView`): `UpgradeCloudCard` + `UpgradeCloudController` (`stage` notStarted/inProgress/connected from prefs, `offer`, `offline`). `CloudOffer` (`domain/cloud_offer.dart`) reads the active `plans/*` in order and `billing/config` (trial days, Lifetime discount; a Lifetime license is `SignedLicense` plan `offline`) through `PlanSource` (`FirestorePlanSource`). Plans and billing are readable **without** signing in (rules).
 - `CloudSyncService` (`domain/cloud_sync_service.dart`, permanent, registered at the end of `initializeAsyncServices`): publishes with `Publisher` at start, every 5 min, after the wizard's Approve and when the indicator is tapped; only once `cloud_workspace` and `cloud_upload_approved` are set. `state`: hidden, syncing, synced, offline, needsAttention (+ `message`, `lastSynced`). `SyncIndicator` (sidebar, compact; expanded on the Cloud card). Publishing on each change is still to do.
-- Screen 5, Settings → Cloud once online (`CloudSettingsView` switches on `UpgradeCloudController.stage`): `CloudSubscriptionPanel` + `CloudSubscriptionController` (Pay / Renew → screen 3, not built yet; Sync; Phones placeholder; **Export data** = `CloudExport` writes the whole online copy as JSON in the PDF output folder; **Turn off Cloud** = confirm, sign out, forget the subscription, indicator hidden, PC data untouched). `CloudStatusService` (permanent, started in `initializeAsyncServices`, every 6 h, after Approve): reads `subscriptions/<ws>` over REST (`CloudConnection.subscriptionReader`; the Firestore plugin on Windows keeps a token without the `ws` claim and gets 403), caches it in prefs `cloud_subscription`. `CloudSubscription.statusOn(day)` gives the kind (trial, trialEnding, unpaid, paymentPending, active, expired, deleted), texts and the banner; `CloudBanner` sits on the Dashboard and the panel.
+- Screen 5, Settings → Cloud once online (`CloudSettingsView` switches on `UpgradeCloudController.stage`): `CloudSubscriptionPanel` + `CloudSubscriptionController` (Pay / Renew → screen 3; Sync; Phones placeholder; **Export data** = `CloudExport` writes the whole online copy as JSON in the PDF output folder; **Turn off Cloud** = confirm, sign out, forget the subscription, indicator hidden, PC data untouched). `CloudStatusService` (permanent, started in `initializeAsyncServices`, every 6 h, after Approve): reads `subscriptions/<ws>` over REST (`CloudConnection.subscriptionReader`; the Firestore plugin on Windows keeps a token without the `ws` claim and gets 403), caches it in prefs `cloud_subscription`. `CloudSubscription.statusOn(day)` gives the kind (trial, trialEnding, unpaid, paymentPending, active, expired, deleted), texts and the banner; `CloudBanner` sits on the Dashboard and the panel.
+- Screen 3, Pay / Renew (`/cloud/pay`, `PayView` + `PayPanel`, `PayController`, `PayBinding`; opened from the panel and the banner, keys `pay.*`): choose a plan (Lifetime PCs see both prices), choose JazzCash / EasyPaisa / bank (accounts from `billing/config`, `PaymentAccounts`, set in the License Manager's Plans tab; a way left empty is hidden), type the **TID (required)**, attach a receipt picture (optional, `ReceiptImage.shrink`: JPEG ≤ 150 KB, ≤ 1000 px). `PaymentProof` goes to `payment_proofs/<ws>` over REST (`CloudConnection.paymentProofs`, one commit, `sentAt` = server time; the rules allow a new proof only when none is waiting). `CloudStatusService(readProof:)` merges the proof into the subscription (`CloudSubscription.withProof`): a sent proof shows as payment being checked, a rejected one shows its reason with Pay again. The developer checks it in the License Manager's Online tab ("Payments to check": View receipt, Accept = Mark paid for the plan and amount sent, Reject with a reason; `PaymentProofRepository` in `tools/license_admin`). The nightly cleanup first marks subscriptions with a waiting proof as payment pending and removes receipt pictures 30 days after the decision (`beforeCleanup`).
 
 ### walkthrough
 - `WalkthroughService` uses prefs `walkthrough_completed` and `walkthrough_completed_<tab>`. `WalkthroughController` has `currentPage`.
@@ -282,16 +283,16 @@ State uses GetX `Rx` fields. Views are `GetView<T>` or `StatefulWidget`s that ca
 **Before changing code, read [docs/testing/TESTING_GUIDE.md](docs/testing/TESTING_GUIDE.md): it lists the tests you must write for each kind of change** (money, installments, sales, deletes, new DB fields, PDFs, dialogs, ...).
 
 ```bash
-flutter test                      # whole suite (~557 tests, about 2.5 min)
+flutter test                      # whole suite (~591 tests, about 2.5 min)
 flutter test test/core            # services, utils, PDFs
 flutter test test/features/<x>    # one feature
 cd packages/showroom_domain && dart test   # domain package (~48 tests, not run by flutter test)
 cd packages/showroom_license && dart test  # license format and policy (~20)
 cd packages/showroom_sync && dart test     # sync client, authority, publish, in-memory store (~32)
-cd packages/showroom_firestore && dart test  # Firestore REST store, codec, ID-token client (~10)
+cd packages/showroom_firestore && dart test  # Firestore REST store, codec, ID-token client (~14)
 cd tools/sync_spike && dart test           # live only: SYNC_SPIKE_LIVE=1 runs the Firestore store on a scratch area
-cd tools/license_admin && dart test        # license admin tool, showroom, plan, subscription and trial request repositories, Auth admin (~99)
-cd tools/license_manager && flutter test   # License Manager UI, including the Plans and Online tabs (~30)
+cd tools/license_admin && dart test        # license admin tool, showroom, plan, subscription, trial request and payment proof repositories, Auth admin (~109)
+cd tools/license_manager && flutter test   # License Manager UI, including the Plans and Online tabs (~35)
 ```
 
 - `test/helpers/test_env.dart` → `TestEnv.create()` gives each test a temp root folder, a **real Isar DB** (it loads `libisar.dll` from the `isar_community_flutter_libs` package), `FileService` and `IsarService` registered in GetX, and mocked SharedPreferences. Fixtures: `addBike`, `addCustomer`, `addContract`. Always `tearDown(() => env.dispose())`.

@@ -34,6 +34,11 @@ import 'package:tahir_showroom/app/features/cloud/presentation/widgets/sync_indi
 import 'package:tahir_showroom/app/features/cloud/presentation/widgets/upgrade_cloud_card.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/controllers/go_online_controller.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/views/go_online_view.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/payment_proof.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/controllers/pay_controller.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/views/pay_view.dart';
+import 'package:image/image.dart' as img;
+import 'dart:math';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
 import 'package:tahir_showroom/app/features/sync/domain/publisher.dart';
 import 'package:tahir_showroom/firebase_options.dart';
@@ -66,6 +71,10 @@ import 'package:tahir_showroom/firebase_options.dart';
 /// PHASE=subscription: screen 5 and the banner on the real subscription:
 /// trial, Export data, the trial ending unpaid (the rules stop the sync),
 /// Mark paid (sync again), Turn off Cloud.
+///
+/// PHASE=payment: screen 3 (Pay / Renew) after the trial ends unpaid: the
+/// proof with a TID and a real picture, what the rules refuse, the License
+/// Manager's Reject (reason shown), sent again, accepted (plan active).
 ///
 /// Uses in-memory settings and a database in a temp folder, so the real
 /// app's settings and data on this PC are never touched. No email is sent
@@ -646,6 +655,137 @@ void main() {
     // ignore: avoid_print
     print('SIM_DONE');
   }, timeout: const Timeout(Duration(minutes: 30)), skip: phase != 'subscription');
+  testWidgets('Pay / Renew: proof, rejected, sent again, accepted (screen 3)', (tester) async {
+    expect(email, startsWith('sim-'), reason: 'pass --dart-define=EMAIL=sim-…@example.com');
+    final auth = _NoMailAuth(FirebaseCloudAuth());
+    if (auth.currentUser != null) await auth.signOut();
+
+    // 1. Online, then the trial ends unpaid.
+    final user = await auth.signUp(email, password);
+    // ignore: avoid_print
+    print('SIM_UID=${user.uid}');
+    final pcId = 'SIM-PC-${email.substring(4, email.indexOf('@')).toUpperCase()}';
+    final account = CloudAccount(auth, FirestoreTrialRequests(), pcId: pcId, branchId: 'sim-branch');
+    await waitFor('verify', () async => (await auth.reload())?.emailVerified ?? false);
+    await account.requestTrial(
+        details: const OwnerDetails(showroom: 'Sim Motors', owner: 'Sim Owner', phone: '0300-0000000', email: email));
+    await waitFor('approve', () async => (await account.status()).step == GoOnlineStep.upload);
+    await account.markUploadApproved();
+    final ws = (await CloudAccount.savedWorkspace())!;
+    final proofs = CloudConnection.paymentProofs();
+    final status = Get.put(CloudStatusService(
+        read: CloudConnection.subscriptionReader(), readProof: proofs.read, every: null));
+    await waitFor('expire', () async {
+      await status.refresh();
+      return status.status?.kind == CloudPlanKind.unpaid;
+    });
+    expect(status.status!.canPay, isTrue);
+
+    // 2. Pay / Renew on screen with the real plans (and test accounts if the
+    //    developer has not set any yet), a real picture made small.
+    final real = await CloudOffer.load(FirestorePlanSource());
+    final offer = CloudOffer(
+      plans: real.plans,
+      trialDays: real.trialDays,
+      lifetimeDiscountPercent: real.lifetimeDiscountPercent,
+      accounts: real.accounts.methods.isEmpty
+          ? const PaymentAccounts(jazzCash: '0300-0000000', accountNumber: 'SIM-0000')
+          : real.accounts,
+    );
+    final r = Random(7);
+    final photo = img.Image(width: 2400, height: 1800);
+    for (final px in photo) {
+      px.setRgb(r.nextInt(256), r.nextInt(256), r.nextInt(256));
+    }
+    final c = Get.put(PayController(
+      loadOffer: () async => offer,
+      store: proofs,
+      workspace: CloudAccount.savedWorkspace,
+      isLifetime: () => false,
+      pickImage: () async => img.encodePng(photo),
+      onSent: status.refresh,
+    ));
+    await c.load();
+    await tester.pumpWidget(GetMaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lightTheme,
+      home: const Scaffold(body: SingleChildScrollView(padding: EdgeInsets.all(24), child: PayPanel())),
+    ));
+    await tester.pump();
+    Future<void> settle(bool Function() busy) async {
+      final end = DateTime.now().add(const Duration(seconds: 60));
+      while (busy() && DateTime.now().isBefore(end)) {
+        await tester.pump(const Duration(milliseconds: 200));
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+      await tester.pump();
+    }
+
+    Future<void> tapKey(String k) async {
+      await tester.ensureVisible(find.byKey(Key(k)));
+      await tester.pump();
+      await tester.tap(find.byKey(Key(k)));
+    }
+
+    await tapKey('pay.pickReceipt');
+    await settle(() => c.picking.value || c.image.value == null && c.imageError.value.isEmpty);
+    // ignore: avoid_print
+    print('SIM_PICTURE ${c.image.value?.length} bytes from ${photo.width}x${photo.height}');
+    expect(c.image.value!.length, lessThanOrEqualTo(ReceiptImage.maxBytes));
+    await tester.enterText(find.byKey(const Key('pay.tid')), 'SIM-TID-1');
+    await tapKey('pay.send');
+    await settle(() => c.sending.value);
+    // ignore: avoid_print
+    print('SIM_SENT error "${c.error.value}", waiting ${c.waiting}');
+    expect(c.error.value, isEmpty);
+    expect(find.byKey(const Key('pay.waiting')), findsOneWidget);
+    await status.refresh();
+    expect(status.status!.kind, CloudPlanKind.paymentPending);
+
+    // 3. What the rules refuse: a second proof while one waits, a proof
+    //    marked paid by the owner, another showroom's proof.
+    final raw = _Raw(CloudConnection.projectId);
+    final second = await raw.write('payment_proofs/$ws',
+        {'planId': 'x', 'planName': 'x', 'amountPkr': 1, 'method': 'bank', 'tid': 'T2', 'status': 'sent'});
+    final selfPaid = await raw.write('payment_proofs/$ws', {'tid': 'T3', 'status': 'paid'});
+    final other = await raw.write('payment_proofs/not-mine', {'tid': 'T4', 'status': 'sent'});
+    // ignore: avoid_print
+    print('SIM_RULES second $second, self-paid $selfPaid, other $other');
+    expect((second, selfPaid, other), (403, 403, 403));
+
+    // 4. Rejected: the reason on the banner and the screen; send again.
+    await waitFor('proofreject', () async {
+      await status.refresh();
+      return status.subscription.value?.proof?.status == ProofStatus.rejected;
+    });
+    // ignore: avoid_print
+    print('SIM_REJECTED "${status.status!.banner}"');
+    expect(status.status!.banner, contains('Sim: TID not found'));
+    await c.load();
+    await tester.pump();
+    expect(find.byKey(const Key('pay.rejected')), findsOneWidget);
+    c.removeReceipt();
+    await tester.enterText(find.byKey(const Key('pay.tid')), 'SIM-TID-2');
+    await tapKey('pay.send');
+    await settle(() => c.sending.value);
+    expect((c.error.value, c.waiting), ('', true));
+
+    // 5. Accepted: the plan sent is active.
+    // The License Manager writes the plan, then closes the proof: wait for both.
+    await waitFor('proofaccept', () async {
+      await status.refresh();
+      return status.status?.kind == CloudPlanKind.active &&
+          status.subscription.value?.proof?.status == ProofStatus.paid;
+    });
+    // ignore: avoid_print
+    print('SIM_PAID ${status.status!.title}, ${status.status!.untilText}');
+    expect(status.status!.title, c.plan.value!.name);
+    expect(status.subscription.value!.proof!.status, ProofStatus.paid);
+
+    await auth.signOut();
+    // ignore: avoid_print
+    print('SIM_DONE');
+  }, timeout: const Timeout(Duration(minutes: 30)), skip: phase != 'payment');
 }
 
 Map<String, Object?> _request(String email, {String status = 'pending'}) => {

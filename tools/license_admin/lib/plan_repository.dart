@@ -78,6 +78,11 @@ class BillingConfig {
     this.deleteAfterDays = 5,
     this.lifetimeDiscountPercent = 20,
     this.currency = 'PKR',
+    this.jazzCash = '',
+    this.easyPaisa = '',
+    this.bankName = '',
+    this.accountTitle = '',
+    this.accountNumber = '',
   });
 
   /// Free trial length for a new Cloud workspace.
@@ -90,6 +95,18 @@ class BillingConfig {
   final int lifetimeDiscountPercent;
   final String currency;
 
+  /// Where owners send payments (shown in the app's Pay / Renew).
+  final String jazzCash;
+  final String easyPaisa;
+  final String bankName;
+  final String accountTitle;
+
+  /// Account number or IBAN.
+  final String accountNumber;
+
+  bool get hasPaymentAccount =>
+      jazzCash.isNotEmpty || easyPaisa.isNotEmpty || (bankName.isNotEmpty && accountNumber.isNotEmpty);
+
   /// The price a customer pays for a plan priced [pricePkr].
   int priceFor(int pricePkr, {required bool lifetime}) =>
       lifetime ? (pricePkr * (100 - lifetimeDiscountPercent) / 100).round() : pricePkr;
@@ -99,6 +116,11 @@ class BillingConfig {
         deleteAfterDays: d['deleteAfterDays'] as int? ?? 5,
         lifetimeDiscountPercent: d['lifetimeDiscountPercent'] as int? ?? 20,
         currency: d['currency'] as String? ?? 'PKR',
+        jazzCash: d['jazzCash'] as String? ?? '',
+        easyPaisa: d['easyPaisa'] as String? ?? '',
+        bankName: d['bankName'] as String? ?? '',
+        accountTitle: d['accountTitle'] as String? ?? '',
+        accountNumber: d['accountNumber'] as String? ?? '',
       );
 }
 
@@ -193,11 +215,16 @@ class PlanRepository {
       'deleteAfterDays': c.deleteAfterDays,
       'lifetimeDiscountPercent': c.lifetimeDiscountPercent,
       'currency': c.currency,
+      'jazzCash': c.jazzCash.trim(),
+      'easyPaisa': c.easyPaisa.trim(),
+      'bankName': c.bankName.trim(),
+      'accountTitle': c.accountTitle.trim(),
+      'accountNumber': c.accountNumber.trim(),
       'updatedAt': _now,
     });
     await _log('settings saved', 'config',
         'trial ${c.trialDays} days, delete after ${c.deleteAfterDays} days, Lifetime discount ${c.lifetimeDiscountPercent}%');
-    return c;
+    return config();
   }
 
   CloudPlan _find(List<CloudPlan> all, String id) =>

@@ -224,6 +224,7 @@ bash tools/license_admin/tool/go_online_sim.sh open     # after firebase/firesto
 bash tools/license_admin/tool/go_online_sim.sh wizard   # screen 2: the Go Online wizard driven by taps
 bash tools/license_admin/tool/go_online_sim.sh upgrade  # screen 1: plans before sign-in, sync indicator
 bash tools/license_admin/tool/go_online_sim.sh subscription  # screen 5: trial, export, trial end (rules stop sync), paid, turn off
+bash tools/license_admin/tool/go_online_sim.sh payment       # screen 3: proof with TID + picture, rules refuse a 2nd/self-paid/other proof, rejected (reason), sent again, accepted
 ```
 
 - Owner side: `integration_test/go_online_live_test.dart` (in-memory settings and a temp database: the real app's data on the PC is never touched). It prints `SIM_WAIT=<step>` and waits.

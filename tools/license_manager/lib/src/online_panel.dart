@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:license_admin/payment_proof_repository.dart';
 import 'package:license_admin/showroom_repository.dart' show formatDisplayDate;
 import 'package:license_admin/subscription_repository.dart';
 import 'package:license_admin/trial_request_repository.dart';
@@ -67,6 +68,10 @@ class OnlinePanel extends StatelessWidget {
           if (c.trialRequests.isNotEmpty) ...[
             const SizedBox(height: 12),
             _RequestsCard(controller: c),
+          ],
+          if (c.payments.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _PaymentsCard(controller: c),
           ],
           if (c.autoDeleted.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -219,6 +224,159 @@ class _RequestsCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Payment proofs from the app's Pay / Renew: View receipt, Mark paid, Reject.
+class _PaymentsCard extends StatelessWidget {
+  const _PaymentsCard({required this.controller});
+  final ManagerController controller;
+
+  Future<void> _accept(BuildContext context, PaymentProof p) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final s = await controller.acceptPayment(p.workspace);
+      messenger.showSnackBar(SnackBar(
+        content: Text('${p.showroom} paid: ${s.planName} until ${formatDisplayDate(s.paidUntil!)}.'),
+      ));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(_err(e))));
+    }
+  }
+
+  Future<void> _reject(BuildContext context, PaymentProof p) async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => _RejectDialog(showroom: '${p.showroom}\'s payment'),
+    );
+    if (reason == null || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await controller.rejectPayment(p.workspace, reason);
+      messenger.showSnackBar(SnackBar(content: Text('${p.showroom}: payment rejected.')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(_err(e))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    return Card(
+      color: const Color(0xFFECFDF5),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Payments to check (${c.payments.length})',
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Check the transaction ID in your JazzCash, EasyPaisa or bank account first. '
+              'Mark paid gives the plan the owner chose; a waiting payment is never deleted.',
+              style: TextStyle(fontSize: 12),
+            ),
+            for (final p in c.payments)
+              Padding(
+                key: Key('payment-${p.showroom}'),
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(p.showroom.isEmpty ? p.workspace : p.showroom,
+                              style: const TextStyle(fontWeight: FontWeight.w600)),
+                          SelectableText(
+                            '${p.planName} · ${formatRs(p.amountPkr)} · ${p.methodLabel} · TID ${p.tid}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          if (p.sentAt != null)
+                            Text('Sent ${formatDisplayDate(p.sentAt!.toLocal())}',
+                                style: const TextStyle(fontSize: 12)),
+                        ],
+                      ),
+                    ),
+                    TextButton.icon(
+                      key: const Key('viewReceipt'),
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (_) => _ReceiptDialog(proof: p),
+                      ),
+                      icon: const Icon(Icons.receipt_long_outlined),
+                      label: const Text('View receipt'),
+                    ),
+                    TextButton(
+                      key: const Key('rejectPayment'),
+                      onPressed: c.busy ? null : () => _reject(context, p),
+                      child: const Text('Reject'),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      key: const Key('acceptPayment'),
+                      onPressed: c.busy ? null : () => _accept(context, p),
+                      child: const Text('Mark paid'),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The receipt the owner attached, with what was typed.
+class _ReceiptDialog extends StatelessWidget {
+  const _ReceiptDialog({required this.proof});
+  final PaymentProof proof;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = proof;
+    final bytes = p.imageBytes;
+    return AlertDialog(
+      title: Text('Receipt: ${p.showroom.isEmpty ? p.workspace : p.showroom}'),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SelectableText(
+                'Plan: ${p.planName}\n'
+                'Amount: ${formatRs(p.amountPkr)}\n'
+                'Paid by: ${p.methodLabel}\n'
+                'Transaction ID: ${p.tid}'
+                '${p.sentAt == null ? '' : '\nSent: ${formatDisplayDate(p.sentAt!.toLocal())}'}',
+              ),
+              const SizedBox(height: 12),
+              if (bytes == null)
+                const Text('No picture was attached.')
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 560),
+                  child: Image.memory(
+                    Uint8List.fromList(bytes),
+                    key: const Key('receiptImage'),
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Text('The picture could not be shown.'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+      ],
     );
   }
 }

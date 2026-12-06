@@ -8,6 +8,7 @@ import 'package:tahir_showroom/app/features/cloud/domain/cloud_account.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_export.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_status_service.dart';
 import 'package:tahir_showroom/app/features/cloud/domain/cloud_subscription.dart';
+import 'package:tahir_showroom/app/features/cloud/domain/payment_proof.dart';
 
 /// Screen 5's data: the subscription read from the cloud (remembered for
 /// offline), and the export of the online copy.
@@ -81,6 +82,32 @@ void main() {
     await s.forget();
     expect(s.subscription.value, isNull);
     expect((await SharedPreferences.getInstance()).getString(CloudStatusService.cacheKey), isNull);
+  });
+
+  test('the payment proof is read with it: a sent proof shows as being checked', () async {
+    await connect();
+    doc = {...trial, 'trialEndsAt': '2026-12-01'};
+    s = CloudStatusService(
+      read: (_) async => doc,
+      readProof: (ws) async => const ProofState(status: ProofStatus.sent, tid: 'T1'),
+      every: null,
+      clock: () => DateTime(2026, 12, 6, 12),
+    );
+    await s.refresh();
+    expect(s.status!.kind, CloudPlanKind.paymentPending);
+    expect(s.subscription.value!.proof!.tid, 'T1');
+  });
+
+  test('a proof that cannot be read does not hide the plan', () async {
+    await connect();
+    s = CloudStatusService(
+      read: (_) async => doc,
+      readProof: (ws) async => throw const SocketException('down'),
+      every: null,
+      clock: () => DateTime(2026, 12, 6, 12),
+    );
+    await s.refresh();
+    expect((s.status!.kind, s.offline.value), (CloudPlanKind.trial, false));
   });
 
   group('export', () {

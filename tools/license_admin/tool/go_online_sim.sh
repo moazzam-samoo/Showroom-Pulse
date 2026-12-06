@@ -3,13 +3,14 @@
 # integration test (owner side) and go_online_sim.dart (developer side) in
 # step, then always cleans up the dummy owner.
 #
-#   bash tools/license_admin/tool/go_online_sim.sh [closed|open|wizard|upgrade|subscription]
+#   bash tools/license_admin/tool/go_online_sim.sh [closed|open|wizard|upgrade|subscription|payment]
 #
 # closed: the new security rules are not published yet.
 # open:   the rules of plan §4.6 are published (full flow with upload).
 # wizard: screen 2 (the Go Online wizard) driven by taps, with the rules published.
 # upgrade: screen 1 (Upgrade card, plans read before sign-in) and the sync indicator.
 # subscription: screen 5 (Cloud & Subscription), the banner, trial end and payment, Turn off.
+# payment: screen 3 (Pay / Renew): proof with TID and picture, rejected, sent again, accepted.
 set -u
 phase="${1:-closed}"
 repo="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -46,6 +47,8 @@ while kill -0 "$app" 2>/dev/null; do
       reject) sim reject "$uid" ;;
       expire) sim expire "$uid" ;;
       paid) sim paid "$uid" ;;
+      proofreject) sim proofreject "$uid" ;;
+      proofaccept) sim proofaccept "$uid" ;;
     esac
   done
   sleep 2
