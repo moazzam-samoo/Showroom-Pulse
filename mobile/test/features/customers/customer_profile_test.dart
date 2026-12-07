@@ -44,7 +44,7 @@ void main() {
 
     expect(find.byType(CustomerProfileScreen), findsOneWidget);
     expect(find.text('Ali Demo'), findsOneWidget);
-    expect(find.text('Saddar · Read-only'), findsOneWidget);
+    expect(find.text('Saddar'), findsOneWidget);
     expect(find.text('0300-••••-4821'), findsOneWidget);
     expect(find.text('CNIC: 41304-•••••••-1'), findsOneWidget);
     expect(find.byType(Image), findsNothing);
@@ -52,7 +52,7 @@ void main() {
     // Simulated Call button shows preview snackbar
     await tester.tap(find.widgetWithText(OutlinedButton, 'Call'));
     await tester.pump();
-    expect(find.textContaining('simulated'), findsOneWidget);
+    expect(find.textContaining('Example call'), findsOneWidget);
     ScaffoldMessenger.of(
       tester.element(find.byType(CustomerProfileScreen)),
     ).clearSnackBars();
@@ -61,7 +61,7 @@ void main() {
     // Documents section has PC-only CNIC guidance
     expect(find.text('Documents'), findsOneWidget);
     expect(find.text('CNIC & Sale Agreement'), findsOneWidget);
-    expect(find.textContaining('Windows PC'), findsOneWidget);
+    expect(find.textContaining('showroom computer'), findsOneWidget);
 
     // Contract link -> 28 Contract Detail
     await tester.tap(find.textContaining('Contract #SP-409'));

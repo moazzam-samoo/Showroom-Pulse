@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/navigation/sp_workspace_navigator.dart';
@@ -10,7 +9,6 @@ import '../../core/widgets/sp_amount_text.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_bike_placeholder.dart';
 import '../../core/widgets/sp_buttons.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_filter_pills.dart';
 import '../../core/widgets/sp_search_field.dart';
 import '../../core/widgets/sp_state_view.dart';
@@ -185,14 +183,6 @@ class _StockScreenState extends State<StockScreen> {
             ? ds.branchName
             : '${ds.branchName} · ${filtered.length} ${filtered.length == 1 ? 'bike' : 'bikes'}',
         showBack: true,
-        actions: [
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Preview Scenarios',
-              onPressed: () => SpDebugSheet.show(context),
-              icon: const Icon(Icons.tune_rounded),
-            ),
-        ],
       ),
       body: isBlocked
           ? _buildBlocked(controller, sync, isDeleted)
@@ -211,7 +201,7 @@ class _StockScreenState extends State<StockScreen> {
                       if (sync == SyncScenario.offlineCached) ...[
                         SpStatusBanner(
                           message:
-                              'Offline cached stock as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
+                              'Offline. Showing saved stock as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
                           icon: Icons.cloud_off_rounded,
                           tone: SpBannerTone.warning,
                         ),
@@ -317,7 +307,7 @@ class _StockScreenState extends State<StockScreen> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(SpTokens.space16),
-          child: SpStateView.loading(message: 'Loading stock snapshot...'),
+          child: SpStateView.loading(message: 'Loading stock...'),
         ),
       );
     }
@@ -339,7 +329,7 @@ class _StockScreenState extends State<StockScreen> {
         padding: const EdgeInsets.all(SpTokens.space16),
         child: SpStateView.error(
           title: sync == SyncScenario.offlineNoCache
-              ? 'Offline · No saved snapshot'
+              ? 'Offline: No saved data'
               : 'Unable to load stock',
           message:
               'Connect to the internet at least once to load inventory onto this phone.',

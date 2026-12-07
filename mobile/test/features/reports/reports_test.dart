@@ -2,11 +2,48 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:showroom_pulse_mobile/app.dart';
 import 'package:showroom_pulse_mobile/core/navigation/sp_routes.dart';
+import 'package:showroom_pulse_mobile/data/fixtures/sample_fixtures.dart';
+import 'package:showroom_pulse_mobile/features/pdf/pdf_preview_screen.dart';
+import 'package:showroom_pulse_mobile/features/reports/reports_calculator.dart';
 import 'package:showroom_pulse_mobile/state/app_scenarios.dart';
 import 'package:showroom_pulse_mobile/state/mock_app_controller.dart';
 
 void main() {
-  testWidgets('13 Reports shows range selector, bar chart/table toggle, summaries, Tax breakdown, and PDF preview',
+  test('Reports PDF follows the sales period and outstanding EMI selection',
+      () {
+    final dataset = SampleFixtures.buildOwnerWorkspace();
+    const range = ReportRangeFilter.thisMonth;
+    final asOf = DateTime(2026, 12, 10, 16, 12);
+    final weekOne = ReportsCalculator.compute(dataset, range).buckets.first;
+    final sales = ReportsCalculator.buildPdfSpec(
+      ds: dataset,
+      range: range,
+      section: ReportSectionKind.salesAndProfit,
+      asOf: asOf,
+      salesBucket: weekOne,
+    );
+    expect(sales.periodLabel, 'This Month · 01–07 Dec');
+    expect(sales.summaryRows.first.label, 'Total sales (1 bike)');
+    expect(sales.summaryRows.first.value, 'Rs 1,65,000');
+    expect(sales.summaryRows.last.value, 'Rs 13,000');
+    expect(sales.sections.single.items.single.label, weekOne.periodLabel);
+
+    final installments = ReportsCalculator.buildPdfSpec(
+      ds: dataset,
+      range: range,
+      section: ReportSectionKind.outstandingEmis,
+      asOf: asOf,
+      salesBucket: weekOne,
+    );
+    expect(installments.title, 'Outstanding EMIs Report');
+    expect(installments.periodLabel, contains('01–10 Dec'));
+    expect(installments.summaryRows.first.value, '5');
+    expect(installments.summaryRows.last.value, 'Rs 4,40,000');
+    expect(installments.sections.single.items, hasLength(5));
+  });
+
+  testWidgets(
+      '13 Reports shows range selector, bar chart/table toggle, summaries, Tax breakdown, and PDF preview',
       (tester) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(390, 884);
@@ -107,12 +144,55 @@ void main() {
     expect(find.text('Net tax liability'), findsOneWidget);
     expect(find.text('Rs 1,09,400'), findsOneWidget);
 
-    // Download PDF opens PDF Preview
+    // Download PDF follows the selected report and date range.
     final pdfBtn = find.widgetWithText(ElevatedButton, 'Download PDF');
     await tester.scrollUntilVisible(pdfBtn, 150);
     await tester.tap(pdfBtn);
     await tester.pumpAndSettle();
     expect(find.text('PDF Preview'), findsWidgets);
+    final taxSpec = tester
+        .widget<PdfPreviewScreen>(
+          find.byType(PdfPreviewScreen),
+        )
+        .spec;
+    expect(taxSpec.title, 'Sales Tax Summary');
+    expect(taxSpec.periodLabel, contains('All Time'));
+    expect(taxSpec.summaryRows.map((row) => row.label), [
+      'Collected (All Time)',
+      'Remitted to authority',
+      'Net tax liability',
+    ]);
+    expect(taxSpec.summaryRows.map((row) => row.value), [
+      'Rs 1,49,400',
+      'Rs 40,000',
+      'Rs 1,09,400',
+    ]);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+
+    final stockRow = find.text('Stock Valuation');
+    await tester.ensureVisible(stockRow);
+    await tester.tap(stockRow);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(pdfBtn, 150);
+    await tester.tap(pdfBtn);
+    await tester.pumpAndSettle();
+
+    final stockSpec = tester
+        .widget<PdfPreviewScreen>(
+          find.byType(PdfPreviewScreen),
+        )
+        .spec;
+    expect(stockSpec.title, 'Stock Valuation Report');
+    expect(stockSpec.summaryRows.map((row) => row.label), [
+      'Bikes in stock',
+      'Purchase cost',
+      'Cash asking total',
+    ]);
+    expect(stockSpec.summaryRows[1].value, 'Rs 11,00,000');
+    expect(stockSpec.sections.single.items, hasLength(5));
+    expect(stockSpec.suggestedFileName, isNot(taxSpec.suggestedFileName));
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
@@ -120,7 +200,7 @@ void main() {
     // Blocking offline no-cache hides amounts
     controller.setSyncScenario(SyncScenario.offlineNoCache);
     await tester.pump();
-    expect(find.text('Offline · No saved snapshot'), findsOneWidget);
+    expect(find.text('Offline: No saved data'), findsOneWidget);
     expect(find.text('Rs 4,40,000'), findsNothing);
   });
 

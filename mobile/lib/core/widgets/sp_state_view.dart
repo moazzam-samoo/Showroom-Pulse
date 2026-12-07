@@ -15,7 +15,7 @@ class SpStateView extends StatelessWidget {
     this.isLoading = false,
   });
 
-  factory SpStateView.loading({String message = 'Loading sample snapshot...'}) {
+  factory SpStateView.loading({String message = 'Loading showroom data...'}) {
     return SpStateView._(
       icon: Icons.hourglass_empty_rounded,
       title: 'Loading',
@@ -41,7 +41,7 @@ class SpStateView extends StatelessWidget {
   }
 
   factory SpStateView.error({
-    String title = 'Unable to load preview',
+    String title = 'Could not load information',
     required String message,
     required VoidCallback onRetry,
     String actionLabel = 'Retry',

@@ -74,85 +74,52 @@ class _ShowroomPulseAppState extends State<ShowroomPulseApp>
         theme: SpTheme.light(),
         initialRoute: widget.initialRoute,
         onGenerateRoute: (settings) {
-          switch (settings.name) {
-            case SpRoutes.splash:
-              return SpMotion.route<void>(
-                context,
-                duration: SpMotion.reveal,
-                builder: (_) => SplashScreen(checkDelay: widget.splashDelay),
-              );
-            case SpRoutes.welcome:
-              return SpMotion.route<void>(
-                context,
-                duration: SpMotion.reveal,
-                builder: (_) => const WelcomeScreen(),
-              );
-            case SpRoutes.shell:
-              return SpMotion.route<void>(
-                context,
-                builder: (_) => const FoundationShellHost(),
-              );
-            case SpRoutes.signIn:
-              return SpMotion.route<void>(
-                context,
-                builder: (_) => const SignInScreen(),
-              );
-            case SpRoutes.recovery:
-              return SpMotion.route<void>(
-                context,
-                builder: (_) => PasswordRecoveryScreen(
+          final WidgetBuilder? screen = switch (settings.name) {
+            SpRoutes.splash => (_) =>
+                SplashScreen(checkDelay: widget.splashDelay),
+            SpRoutes.welcome => (_) => const WelcomeScreen(),
+            SpRoutes.shell => (_) => const _WorkspaceShell(),
+            SpRoutes.signIn => (_) => const SignInScreen(),
+            SpRoutes.recovery => (_) => PasswordRecoveryScreen(
                   initialEmail: settings.arguments as String?,
                 ),
-              );
-            case SpRoutes.pairing:
-              return SpMotion.route<void>(
-                context,
-                builder: (_) => const PairingCodeScreen(),
-              );
-            case SpRoutes.workspace:
-              return SpMotion.route<void>(
-                context,
-                builder: (_) => const ChooseWorkspaceScreen(),
-              );
-            case SpRoutes.appLock:
-              return SpMotion.route<void>(
-                context,
-                builder: (_) => const AppLockScreen(),
-              );
-            case SpRoutes.appLockSetup:
-              return SpMotion.route<void>(
-                context,
-                duration: SpMotion.step,
-                builder: (_) => AppLockSetupScreen(
+            SpRoutes.pairing => (_) => const PairingCodeScreen(),
+            SpRoutes.workspace => (_) => const ChooseWorkspaceScreen(),
+            SpRoutes.appLock => (_) => const AppLockScreen(),
+            SpRoutes.appLockSetup => (_) => AppLockSetupScreen(
                   isFromSettings: settings.arguments == true,
                 ),
-              );
-            case SpRoutes.deviceAccess:
-              return SpMotion.route<void>(
-                context,
-                builder: (_) => const DeviceAccessScreen(),
-              );
-            case SpRoutes.privacyPublic:
-              return SpMotion.route<void>(
-                context,
-                builder: (_) => const AccountPrivacyScreen(publicOnly: true),
-              );
-            default:
-              return SpMotion.route<void>(
-                context,
-                builder: (_) => const WelcomeScreen(),
-              );
-          }
+            SpRoutes.deviceAccess => (_) => const DeviceAccessScreen(),
+            SpRoutes.privacyPublic => (_) =>
+                const AccountPrivacyScreen(publicOnly: true),
+            _ => null,
+          };
+          if (screen == null) return null;
+
+          final transition = switch (settings.name) {
+            SpRoutes.splash || SpRoutes.welcome => SpMotion.reveal,
+            SpRoutes.appLockSetup => SpMotion.step,
+            _ => SpMotion.push,
+          };
+          return SpMotion.route<void>(
+            context,
+            builder: screen,
+            duration: transition,
+            settings: settings,
+          );
         },
+        onUnknownRoute: (settings) => SpMotion.route<void>(
+          context,
+          builder: (_) => const WelcomeScreen(),
+          settings: settings,
+        ),
       ),
     );
   }
 }
 
-/// Temporary F0 host showcasing the theme, logo, 3-tab shell, and reconciled fixtures
-/// until individual screens 11–44 and P1 are wired in order.
-class FoundationShellHost extends StatelessWidget {
-  const FoundationShellHost({super.key});
+class _WorkspaceShell extends StatelessWidget {
+  const _WorkspaceShell();
 
   void _handleExitDemo(BuildContext context, MockAppController controller) {
     controller.exitDemo();

@@ -6,7 +6,44 @@ import 'package:showroom_pulse_mobile/features/more/more_screen.dart';
 import 'package:showroom_pulse_mobile/state/mock_app_controller.dart';
 
 void main() {
-  testWidgets('14 More displays owner identity, all R1 links, and nested back navigation',
+  testWidgets(
+      'Android Back closes details, then switches tabs, then leaves Home',
+      (tester) async {
+    final controller = MockAppController()..startOwnerSession();
+    await tester.pumpWidget(
+      ShowroomPulseApp(controller: controller, initialRoute: SpRoutes.shell),
+    );
+    await tester.pumpAndSettle();
+    final rootNavigator = Navigator.of(
+      tester.element(find.byTooltip('Alerts')),
+      rootNavigator: true,
+    );
+
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Security & Device'), findsOneWidget);
+
+    expect(await rootNavigator.maybePop(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.byType(MoreScreen), findsOneWidget);
+
+    expect(await rootNavigator.maybePop(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Alerts'), findsOneWidget);
+    expect(await rootNavigator.maybePop(), isFalse);
+
+    await tester.tap(find.byTooltip('Alerts'));
+    await tester.pumpAndSettle();
+    expect(await rootNavigator.maybePop(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Alerts'), findsOneWidget);
+    expect(await rootNavigator.maybePop(), isFalse);
+  });
+
+  testWidgets(
+      '14 More displays owner identity, all R1 links, and nested back navigation',
       (tester) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(390, 884);
@@ -25,7 +62,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('Sample Motors · Saddar'), findsWidgets);
-    expect(find.text('Owner · R1'), findsOneWidget);
+    expect(find.text('Owner'), findsOneWidget);
     expect(find.text(controller.currentWorkspace.ownerName), findsOneWidget);
     expect(find.text('Showroom'), findsOneWidget);
     expect(find.text('Stock'), findsOneWidget);
@@ -35,6 +72,8 @@ void main() {
     expect(find.text('App & Privacy'), findsOneWidget);
     expect(find.text('Settings'), findsOneWidget);
     expect(find.text('Account & Privacy'), findsOneWidget);
+    expect(find.byTooltip('Preview Scenarios'), findsNothing);
+    expect(find.text('Preview Scenarios (Debug)'), findsNothing);
     expect(find.text('Exit Demo'), findsNothing);
 
     // Navigate into Stock and pop back
@@ -44,7 +83,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    expect(find.text('Owner · R1'), findsOneWidget);
+    expect(find.text('Owner'), findsOneWidget);
 
     // Navigate into Settings and pop back
     await tester.tap(find.text('Settings'));
@@ -53,7 +92,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    expect(find.text('Owner · R1'), findsOneWidget);
+    expect(find.text('Owner'), findsOneWidget);
   });
 
   testWidgets('14 More shows Demo identity and Exit Demo in Demo mode',
@@ -75,7 +114,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('Showroom Pulse Demo · Saddar'), findsWidgets);
-    expect(find.text('Demo · R1'), findsOneWidget);
+    expect(find.text('Demo'), findsOneWidget);
     expect(find.text('Exit Demo'), findsWidgets);
 
     final exitBtn = find.widgetWithText(OutlinedButton, 'Exit Demo');
@@ -94,7 +133,8 @@ void main() {
     expect(find.text('Sign In'), findsOneWidget);
   });
 
-  testWidgets('14 More handles 360dp width and 1.4x text scale without overflow',
+  testWidgets(
+      '14 More handles 360dp width and 1.4x text scale without overflow',
       (tester) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(360, 800);

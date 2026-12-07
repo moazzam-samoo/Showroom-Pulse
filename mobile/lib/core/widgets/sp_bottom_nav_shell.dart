@@ -29,6 +29,7 @@ class _SpBottomNavShellState extends State<SpBottomNavShell> {
     3,
     (_) => GlobalKey<NavigatorState>(),
   );
+  bool _homeHandlesBack = false;
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +37,7 @@ class _SpBottomNavShellState extends State<SpBottomNavShell> {
     final currentIndex = controller.currentWorkspace.activeTabIndex;
 
     return PopScope(
-      canPop: false,
+      canPop: currentIndex == 0 && !_homeHandlesBack,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         final currentNav = _navKeys[currentIndex].currentState;
@@ -48,32 +49,47 @@ class _SpBottomNavShellState extends State<SpBottomNavShell> {
         }
       },
       child: Scaffold(
-        body: Column(
-          children: [
-            if (controller.isDemo)
-              SpDemoBanner(
-                onExitDemo: widget.onExitDemo ?? controller.exitDemo,
+        body: SafeArea(
+          top: controller.isDemo,
+          left: false,
+          right: false,
+          bottom: false,
+          child: Column(
+            children: [
+              if (controller.isDemo)
+                SpDemoBanner(
+                  onExitDemo: widget.onExitDemo ?? controller.exitDemo,
+                ),
+              Expanded(
+                child: IndexedStack(
+                  index: currentIndex,
+                  children: [
+                    NotificationListener<NavigationNotification>(
+                      onNotification: (notification) {
+                        if (_homeHandlesBack != notification.canHandlePop) {
+                          setState(() =>
+                              _homeHandlesBack = notification.canHandlePop);
+                        }
+                        return true;
+                      },
+                      child: _TabNavigator(
+                        navigatorKey: _navKeys[0],
+                        builder: widget.homeBuilder,
+                      ),
+                    ),
+                    _TabNavigator(
+                      navigatorKey: _navKeys[1],
+                      builder: widget.reportsBuilder,
+                    ),
+                    _TabNavigator(
+                      navigatorKey: _navKeys[2],
+                      builder: widget.moreBuilder,
+                    ),
+                  ],
+                ),
               ),
-            Expanded(
-              child: IndexedStack(
-                index: currentIndex,
-                children: [
-                  _TabNavigator(
-                    navigatorKey: _navKeys[0],
-                    builder: widget.homeBuilder,
-                  ),
-                  _TabNavigator(
-                    navigatorKey: _navKeys[1],
-                    builder: widget.reportsBuilder,
-                  ),
-                  _TabNavigator(
-                    navigatorKey: _navKeys[2],
-                    builder: widget.moreBuilder,
-                  ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
         bottomNavigationBar: Container(
           decoration: const BoxDecoration(

@@ -97,12 +97,15 @@ void main() {
     await tester.pump();
 
     expect(find.text('Removed on the PC'), findsOneWidget);
-    expect(find.text('Revoked'), findsOneWidget);
+    expect(find.text('Phone removed'), findsOneWidget);
     expect(find.textContaining('Rs '), findsNothing);
 
     await tester.tap(find.text('Switch account'));
     await tester.pumpAndSettle();
     expect(find.text('Sign in to Showroom Pulse'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('View Demo'), findsOneWidget);
   });
 
   testWidgets('09 Device Access handles 360dp width, large text, and reduced motion',

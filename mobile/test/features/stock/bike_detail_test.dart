@@ -33,7 +33,7 @@ void main() {
     expect(find.byType(BikeDetailScreen), findsOneWidget);
     expect(find.byType(SpBikePlaceholder), findsOneWidget);
     expect(find.byType(Image), findsNothing);
-    expect(find.text('Photos not synced in R1'), findsOneWidget);
+    expect(find.text('View photos on your showroom computer'), findsOneWidget);
     expect(find.text('Asking Price'), findsOneWidget);
     expect(find.text(SpFormatters.formatPkr(bike.cashSalePricePaisa)), findsOneWidget);
     expect(find.text('Purchase cost (owner)'), findsOneWidget);

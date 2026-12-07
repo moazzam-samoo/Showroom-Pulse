@@ -70,7 +70,7 @@ class _DemoModeSheetBody extends StatelessWidget {
                 ),
                 const SizedBox(height: SpTokens.space8),
                 Text(
-                  'Explore the R1 owner workspace with synthetic local data for Stock, Installments, Customers, Reports, and Investment in read-only mode.',
+                  'See how the app works with a sample showroom. Browse stock, customers, installments, and reports.',
                   style: SpTypography.bodyMd.copyWith(
                     color: SpColors.textSecondary,
                   ),
@@ -81,12 +81,12 @@ class _DemoModeSheetBody extends StatelessWidget {
           const SizedBox(height: SpTokens.space16),
           const _BulletRow(
             icon: Icons.check_circle_outline_rounded,
-            text: 'Includes sample Honda CG125 & CD70 records',
+            text: 'See examples with Honda CG125 and CD70 bikes',
           ),
           const SizedBox(height: SpTokens.space12),
           const _BulletRow(
             icon: Icons.lock_outline_rounded,
-            text: 'Read-only preview · Exit Demo clears session',
+            text: 'Tap Exit Demo anytime to return to the welcome screen.',
           ),
           const SizedBox(height: SpTokens.space24),
           SpPrimaryButton(

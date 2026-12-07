@@ -16,7 +16,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('Type code'), findsOneWidget);
-    expect(find.text('Scan QR'), findsOneWidget);
+    expect(find.text('Try QR Code'), findsOneWidget);
     expect(
       find.textContaining('Windows: Settings → Cloud → Pair a phone'),
       findsOneWidget,
@@ -89,11 +89,12 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.text('Scan QR'));
+    await tester.tap(find.text('Try QR Code'));
     await tester.pump();
-    expect(find.text(SampleFixtures.sampleQrPayload), findsOneWidget);
+    expect(find.text('Example QR Code'), findsOneWidget);
+    expect(find.text(SampleFixtures.sampleQrPayload), findsNothing);
 
-    await tester.tap(find.text('Simulate Scan (482910)'));
+    await tester.tap(find.text('Use Sample Code'));
     await tester.pump();
     expect(
       tester.widget<TextField>(find.byType(TextField).at(1)).controller?.text,
@@ -103,7 +104,7 @@ void main() {
 
     await tester.tap(find.text('Sign in instead'));
     await tester.pumpAndSettle();
-    expect(find.text('Cloud owner sign-in'), findsOneWidget);
+    expect(find.text('Use your showroom email and password'), findsOneWidget);
   });
 
   testWidgets('03 Pairing handles 444555 denial flow and 360dp large text',

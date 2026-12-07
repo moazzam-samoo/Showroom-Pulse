@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/navigation/sp_routes.dart';
@@ -6,7 +5,6 @@ import '../../core/theme/sp_colors.dart';
 import '../../core/theme/sp_tokens.dart';
 import '../../core/theme/sp_typography.dart';
 import '../../core/widgets/sp_buttons.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_logo.dart';
 import 'demo_mode_sheet.dart';
 
@@ -25,41 +23,23 @@ class WelcomeScreen extends StatelessWidget {
                 horizontal: SpTokens.space8,
                 vertical: SpTokens.space4,
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  if (kDebugMode)
-                    IconButton(
-                      tooltip: 'Preview Scenarios',
-                      onPressed: () => SpDebugSheet.show(context),
-                      icon: const Icon(
-                        Icons.tune_rounded,
-                        color: SpColors.textSecondary,
-                      ),
-                    )
-                  else
-                    const SizedBox(width: SpTokens.minTouchTarget),
-                  TextButton(
-                    onPressed: () =>
-                        Navigator.of(context).pushNamed(SpRoutes.privacyPublic),
-                    style: TextButton.styleFrom(
-                      foregroundColor: SpColors.textSecondary,
-                      minimumSize: const Size(
-                        SpTokens.minTouchTarget,
-                        SpTokens.minTouchTarget,
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: SpTokens.space12,
-                      ),
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  onPressed: () =>
+                      Navigator.of(context).pushNamed(SpRoutes.privacyPublic),
+                  style: TextButton.styleFrom(
+                    foregroundColor: SpColors.textSecondary,
+                    minimumSize: const Size(
+                      SpTokens.minTouchTarget,
+                      SpTokens.minTouchTarget,
                     ),
-                    child: Text(
-                      'Privacy',
-                      style: SpTypography.bodyStrong.copyWith(
-                        color: SpColors.textSecondary,
-                      ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: SpTokens.space12,
                     ),
                   ),
-                ],
+                  child: const Text('Privacy', style: SpTypography.bodyStrong),
+                ),
               ),
             ),
             Expanded(
@@ -92,7 +72,7 @@ class WelcomeScreen extends StatelessWidget {
                             ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 300),
                               child: Text(
-                                'Check showroom sales, stock, and installment collections on Android with Cloud sync from your branch PC.',
+                                'See your showroom sales, stock, and installments on your phone.',
                                 textAlign: TextAlign.center,
                                 style: SpTypography.bodyMd.copyWith(
                                   color: SpColors.textSecondary,

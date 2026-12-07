@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/navigation/sp_routes.dart';
@@ -7,7 +6,6 @@ import '../../core/theme/sp_tokens.dart';
 import '../../core/theme/sp_typography.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_buttons.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_kpi_card.dart';
 import '../../core/widgets/sp_labeled_field.dart';
 import '../../core/widgets/sp_status_banner.dart';
@@ -88,14 +86,6 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
       appBar: SpAppBar(
         title: 'Password Recovery',
         showBack: true,
-        actions: [
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Preview Scenarios',
-              onPressed: () => SpDebugSheet.show(context),
-              icon: const Icon(Icons.tune_rounded),
-            ),
-        ],
       ),
       body: Column(
         children: [
@@ -111,7 +101,7 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                   ),
                   const SizedBox(height: SpTokens.space8),
                   Text(
-                    'Enter the email linked to your Showroom Pulse owner account. We will simulate a one-time reset request.',
+                    'Enter your showroom email to try the password reset steps.',
                     style: SpTypography.bodyMd.copyWith(
                       color: SpColors.textSecondary,
                     ),
@@ -165,7 +155,7 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                                 ),
                                 const SizedBox(height: SpTokens.space4),
                                 Text(
-                                  'Open Settings → Cloud on your showroom\'s Windows PC to check which owner email is linked to your workspace.',
+                                  'Open Settings → Cloud on your showroom\'s Windows PC to check which owner email is linked to your showroom.',
                                   style: SpTypography.bodyMd.copyWith(
                                     color: SpColors.textSecondary,
                                   ),
@@ -193,12 +183,12 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 const Text(
-                                  'Preview: reset requested',
+                                  'Password reset example',
                                   style: SpTypography.headlineMd,
                                 ),
                                 const SizedBox(height: SpTokens.space8),
                                 Text(
-                                  'If ${_emailController.text.trim()} matches an owner account, a reset link would be sent (UI preview only — no email is sent).',
+                                  'This example ends here. For help with your account, open Settings → Cloud on your showroom computer.',
                                   style: SpTypography.bodyMd.copyWith(
                                     color: SpColors.textSecondary,
                                   ),
@@ -206,7 +196,7 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                                 if (_resendCount > 0) ...[
                                   const SizedBox(height: SpTokens.space8),
                                   Text(
-                                    'Resent $_resendCount ${_resendCount == 1 ? 'time' : 'times'} (preview)',
+                                    'Tried again $_resendCount ${_resendCount == 1 ? 'time' : 'times'}',
                                     style: SpTypography.labelSm,
                                   ),
                                 ],
@@ -248,16 +238,16 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                         const SizedBox(height: SpTokens.space8),
                         Center(
                           child: SpTextAction(
-                            label: 'Send link again',
+                            label: 'Try again',
                             onPressed: () => setState(() => _resendCount++),
                           ),
                         ),
                       ],
                     )
                   : SpPrimaryButton(
-                      label: 'Send Reset Link',
+                      label: 'Try Password Reset',
                       isLoading: _isSubmitting,
-                      loadingLabel: 'Sending request...',
+                      loadingLabel: 'Checking email...',
                       onPressed: _sendReset,
                     ),
             ),

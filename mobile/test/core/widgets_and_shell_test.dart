@@ -77,7 +77,7 @@ void main() {
               ),
               const SizedBox(height: 8),
               const SpStatusBadge(
-                label: 'Synced',
+                label: 'Updated',
                 icon: Icons.cloud_done_outlined,
               ),
               const SizedBox(height: 8),

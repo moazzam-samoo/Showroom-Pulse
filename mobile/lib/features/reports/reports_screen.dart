@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/navigation/sp_workspace_navigator.dart';
@@ -13,7 +12,6 @@ import '../../core/widgets/sp_amount_text.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_bottom_sheet.dart';
 import '../../core/widgets/sp_buttons.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_kpi_card.dart';
 import '../../core/widgets/sp_list_row.dart';
 import '../../core/widgets/sp_state_view.dart';
@@ -126,12 +124,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 ),
               ),
             ),
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Preview Scenarios',
-              onPressed: () => SpDebugSheet.show(context),
-              icon: const Icon(Icons.tune_rounded),
-            ),
         ],
       ),
       body: _buildBody(
@@ -158,7 +150,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         child: Padding(
           padding: const EdgeInsets.all(SpTokens.space16),
           child: SpStateView.loading(
-            message: 'Loading ${ds.branchName} report snapshot...',
+            message: 'Loading reports for ${ds.branchName}...',
           ),
         ),
       );
@@ -184,7 +176,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           padding: const EdgeInsets.all(SpTokens.space16),
           child: SpStateView.error(
             title: sync == SyncScenario.offlineNoCache
-                ? 'Offline · No saved snapshot'
+                ? 'Offline: No saved data'
                 : 'Unable to load reports',
             message:
                 'Connect to the internet at least once to load report summaries onto this phone.',
@@ -231,7 +223,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         if (sync == SyncScenario.offlineCached) ...[
           SpStatusBanner(
             message:
-                'Offline cached report as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
+                'Offline. Showing saved report as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
             icon: Icons.cloud_off_rounded,
             tone: SpBannerTone.warning,
           ),
@@ -421,6 +413,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               range: ws.reportRange,
               section: selectedSection,
               asOf: ws.lastUpdated,
+              salesBucket: activeBucket,
             );
             SpWorkspaceNavigator.openPdfPreview(context, spec: spec);
           },
@@ -766,50 +759,13 @@ class _SelectedDetailCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (String heading, List<(String, String)> rows) = switch (section) {
-      ReportSectionKind.outstandingEmis => (
-          'Outstanding EMIs Summary',
-          [
-            ('Active contracts', '${summary.activeContractsCount}'),
-            (
-              'Verified remaining balance',
-              SpFormatters.formatPkr(summary.outstandingEmisPaisa),
-            ),
-          ],
-        ),
-      ReportSectionKind.stockValuation => (
-          'Stock Valuation Summary',
-          [
-            ('Bikes in stock', '${summary.availableBikesCount}'),
-            (
-              'Purchase cost',
-              SpFormatters.formatPkr(summary.stockValuationPaisa),
-            ),
-            (
-              'Cash asking total',
-              SpFormatters.formatPkr(summary.askingStockPaisa),
-            ),
-          ],
-        ),
-      ReportSectionKind.taxSummary => (
-          'Tax Summary (Separate Liability)',
-          [
-            (
-              'Collected (${summary.rangeLabel})',
-              SpFormatters.formatPkr(summary.taxCollectedPaisa),
-            ),
-            (
-              'Remitted to authority',
-              SpFormatters.formatPkr(summary.remittedTaxPaisa),
-            ),
-            (
-              'Net tax liability',
-              SpFormatters.formatPkr(summary.netTaxLiabilityPaisa),
-            ),
-          ],
-        ),
-      ReportSectionKind.salesAndProfit => ('', const []),
+    final heading = switch (section) {
+      ReportSectionKind.outstandingEmis => 'Outstanding EMIs Summary',
+      ReportSectionKind.stockValuation => 'Stock Valuation Summary',
+      ReportSectionKind.taxSummary => 'Tax Summary (Separate Liability)',
+      ReportSectionKind.salesAndProfit => 'Sales & Profit',
     };
+    final rows = ReportsCalculator.summaryRowsFor(summary, section);
 
     return Container(
       padding: const EdgeInsets.all(SpTokens.space16),

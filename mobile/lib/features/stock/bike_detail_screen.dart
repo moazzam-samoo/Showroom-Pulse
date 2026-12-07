@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/sp_colors.dart';
@@ -8,7 +7,6 @@ import '../../core/utils/sp_formatters.dart';
 import '../../core/widgets/sp_amount_text.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_bike_placeholder.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_state_view.dart';
 import '../../core/widgets/sp_status_badge.dart';
 import '../../state/app_state_scope.dart';
@@ -33,7 +31,7 @@ class BikeDetailScreen extends StatelessWidget {
               icon: Icons.two_wheeler_outlined,
               title: 'Bike not found',
               message:
-                  'This motorcycle is not in the current ${ds.branchName} snapshot.',
+                  'We could not find this bike in ${ds.branchName}.',
             ),
           ),
         ),
@@ -52,12 +50,6 @@ class BikeDetailScreen extends StatelessWidget {
               child: SpStatusBadge(label: bike.conditionLabel),
             ),
           ),
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Preview Scenarios',
-              onPressed: () => SpDebugSheet.show(context),
-              icon: const Icon(Icons.tune_rounded),
-            ),
         ],
       ),
       body: ListView(
@@ -133,7 +125,7 @@ class BikeDetailScreen extends StatelessWidget {
           const Divider(height: 1),
           const SizedBox(height: SpTokens.space16),
           Text(
-            'Read-only branch snapshot (R1). Manage inventory transfers or sales from your showroom Windows PC.',
+            'To move or sell bikes, use your showroom computer.',
             style: SpTypography.labelSm.copyWith(color: SpColors.textSecondary),
           ),
         ],

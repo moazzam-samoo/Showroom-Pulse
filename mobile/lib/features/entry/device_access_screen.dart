@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/navigation/sp_routes.dart';
@@ -7,7 +6,6 @@ import '../../core/theme/sp_tokens.dart';
 import '../../core/theme/sp_typography.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_buttons.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_status_badge.dart';
 import '../../core/widgets/sp_status_banner.dart';
 import '../../state/app_scenarios.dart';
@@ -54,26 +52,20 @@ class _DeviceAccessScreenState extends State<DeviceAccessScreen> {
 
   void _continueToAppLock(BuildContext context, MockAppController controller) {
     controller.startOwnerSession(requireLock: controller.isPinConfigured);
-    final nextRoute = controller.isPinConfigured
-        ? SpRoutes.appLock
-        : SpRoutes.appLockSetup;
+    final nextRoute =
+        controller.isPinConfigured ? SpRoutes.appLock : SpRoutes.appLockSetup;
     Navigator.of(context).pushReplacementNamed(nextRoute);
   }
 
-  void _switchAccount(BuildContext context, MockAppController controller) {
+  void _restartEntry(
+    BuildContext context,
+    MockAppController controller,
+    String route,
+  ) {
     controller.signOut();
-    Navigator.of(context, rootNavigator: true).pushNamedAndRemoveUntil(
-      SpRoutes.signIn,
-      (_) => false,
-    );
-  }
-
-  void _pairAgain(BuildContext context, MockAppController controller) {
-    controller.signOut();
-    Navigator.of(context, rootNavigator: true).pushNamedAndRemoveUntil(
-      SpRoutes.pairing,
-      (_) => false,
-    );
+    Navigator.of(context, rootNavigator: true)
+      ..pushNamedAndRemoveUntil(SpRoutes.welcome, (_) => false)
+      ..pushNamed(route);
   }
 
   @override
@@ -86,14 +78,6 @@ class _DeviceAccessScreenState extends State<DeviceAccessScreen> {
       appBar: SpAppBar(
         title: 'Device Access',
         showBack: Navigator.of(context).canPop(),
-        actions: [
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Preview Scenarios',
-              onPressed: () => SpDebugSheet.show(context),
-              icon: const Icon(Icons.tune_rounded),
-            ),
-        ],
       ),
       body: Column(
         children: [
@@ -157,7 +141,7 @@ class _DeviceAccessScreenState extends State<DeviceAccessScreen> {
         ),
       PairingStatus.revoked => (
           Icons.link_off_rounded,
-          'Revoked',
+          'Phone removed',
           false,
           true,
           'Removed on the PC',
@@ -232,7 +216,9 @@ class _DeviceAccessScreenState extends State<DeviceAccessScreen> {
       PairingStatus.approved => 'Allowed by Windows PC · 10 Dec 2026',
       PairingStatus.denied => 'Declined on Windows PC',
       PairingStatus.revoked => 'Removed on Windows PC',
-      PairingStatus.waiting || PairingStatus.idle => 'Check again after clicking Allow',
+      PairingStatus.waiting ||
+      PairingStatus.idle =>
+        'Check again after clicking Allow',
     };
 
     return Container(
@@ -269,11 +255,11 @@ class _DeviceAccessScreenState extends State<DeviceAccessScreen> {
         ),
       PairingStatus.denied => SpPrimaryButton(
           label: 'Enter New Pairing Code',
-          onPressed: () => _pairAgain(context, controller),
+          onPressed: () => _restartEntry(context, controller, SpRoutes.pairing),
         ),
       PairingStatus.revoked => SpPrimaryButton(
           label: 'Pair This Phone Again',
-          onPressed: () => _pairAgain(context, controller),
+          onPressed: () => _restartEntry(context, controller, SpRoutes.pairing),
         ),
       PairingStatus.waiting || PairingStatus.idle => SpPrimaryButton(
           label: 'Check status',
@@ -301,7 +287,7 @@ class _DeviceAccessScreenState extends State<DeviceAccessScreen> {
               label: 'Switch account',
               onPressed: _isChecking
                   ? null
-                  : () => _switchAccount(context, controller),
+                  : () => _restartEntry(context, controller, SpRoutes.signIn),
             ),
           ],
         ),

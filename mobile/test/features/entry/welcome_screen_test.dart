@@ -20,7 +20,7 @@ void main() {
     expect(find.text('Showroom Pulse'), findsOneWidget);
     expect(
       find.text(
-        'Check showroom sales, stock, and installment collections on Android with Cloud sync from your branch PC.',
+        'See your showroom sales, stock, and installments on your phone.',
       ),
       findsOneWidget,
     );

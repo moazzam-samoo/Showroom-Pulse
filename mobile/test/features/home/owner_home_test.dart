@@ -10,7 +10,39 @@ import 'package:showroom_pulse_mobile/state/app_scenarios.dart';
 import 'package:showroom_pulse_mobile/state/mock_app_controller.dart';
 
 void main() {
-  testWidgets('11 Owner Home displays reconciled KPIs, shortcuts, activity, and navigation',
+  testWidgets('11 Retry restores the mock snapshot after a sync error',
+      (tester) async {
+    final controller = MockAppController()
+      ..startOwnerSession()
+      ..setSyncScenario(SyncScenario.errorRetry);
+    await tester.pumpWidget(
+      ShowroomPulseApp(controller: controller, initialRoute: SpRoutes.shell),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Could not update showroom data'), findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+
+    expect(controller.syncScenario, SyncScenario.synced);
+    expect(find.text('Could not update showroom data'), findsNothing);
+    expect(find.text('Rs 3,10,000'), findsOneWidget);
+
+    controller.setSyncScenario(SyncScenario.errorRetry);
+    await tester.pump();
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    expect(find.text('Updating Sample Motors...'), findsOneWidget);
+
+    controller.setSyncScenario(SyncScenario.offlineNoCache);
+    await tester.pumpAndSettle();
+    expect(controller.syncScenario, SyncScenario.offlineNoCache);
+    expect(find.text('Offline: No saved data'), findsOneWidget);
+    expect(find.text('Rs 3,10,000'), findsNothing);
+  });
+
+  testWidgets(
+      '11 Owner Home displays reconciled KPIs, shortcuts, activity, and navigation',
       (tester) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(390, 884);
@@ -27,7 +59,7 @@ void main() {
 
     expect(find.text('Sample Motors'), findsOneWidget);
     expect(find.textContaining('Saddar'), findsWidgets);
-    expect(find.textContaining('Synced · 10 Dec, 4:12 pm'), findsOneWidget);
+    expect(find.textContaining('Updated · 10 Dec, 4:12 pm'), findsOneWidget);
     final syncIcon = tester.widget<Icon>(
       find.descendant(
         of: find.byType(SpSyncSubtitle),
@@ -41,14 +73,14 @@ void main() {
         matching: find.byType(Text),
       ),
     );
-    final hasGreenSyncedSpan = (syncText.textSpan as TextSpan?)?.children?.any(
+    final hasGreenUpdatedSpan = (syncText.textSpan as TextSpan?)?.children?.any(
           (span) =>
               span is TextSpan &&
-              (span.text?.contains('Synced') ?? false) &&
+              (span.text?.contains('Updated') ?? false) &&
               span.style?.color == SpColors.successText,
         ) ??
         false;
-    expect(hasGreenSyncedSpan, isTrue);
+    expect(hasGreenUpdatedSpan, isTrue);
     expect(find.byTooltip('Alerts'), findsOneWidget);
 
     // Reconciled KPIs
@@ -120,15 +152,15 @@ void main() {
     controller.setSyncScenario(SyncScenario.cloudTurnedOff);
     await tester.pump();
     expect(
-      find.textContaining('Cloud turned off on the PC'),
+      find.textContaining('Cloud is off on your computer'),
       findsOneWidget,
     );
     expect(find.text('Rs 15,73,000'), findsOneWidget);
 
-    // Offline cached keeps KPIs readable and renders Orange Offline state
+    // Offline. Showing saved keeps KPIs readable and renders Orange Offline state
     controller.setSyncScenario(SyncScenario.offlineCached);
     await tester.pump();
-    expect(find.textContaining('Offline preview'), findsOneWidget);
+    expect(find.textContaining('Offline. Showing'), findsOneWidget);
     expect(find.text('Rs 3,10,000'), findsOneWidget);
     expect(find.textContaining('Offline · 10 Dec, 4:12 pm'), findsOneWidget);
     final offlineIcon = tester.widget<Icon>(
@@ -175,7 +207,7 @@ void main() {
     // Sync error retry shows Red Needs attention
     controller.setSyncScenario(SyncScenario.errorRetry);
     await tester.pump();
-    expect(find.textContaining('Needs attention · Sync failed'), findsOneWidget);
+    expect(find.textContaining('Needs attention · Update failed'), findsOneWidget);
     final errorIcon = tester.widget<Icon>(
       find.descendant(
         of: find.byType(SpSyncSubtitle),
@@ -203,7 +235,7 @@ void main() {
     // Offline no-cache & retry
     controller.setSyncScenario(SyncScenario.offlineNoCache);
     await tester.pump();
-    expect(find.text('Offline · No saved snapshot'), findsWidgets);
+    expect(find.text('Offline: No saved data'), findsWidgets);
     expect(find.text('Rs 3,10,000'), findsNothing);
     expect(find.text('Retry'), findsOneWidget);
 

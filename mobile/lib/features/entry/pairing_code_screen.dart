@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -8,7 +7,6 @@ import '../../core/theme/sp_tokens.dart';
 import '../../core/theme/sp_typography.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_buttons.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_kpi_card.dart';
 import '../../core/widgets/sp_labeled_field.dart';
 import '../../core/widgets/sp_status_banner.dart';
@@ -98,14 +96,6 @@ class _PairingCodeScreenState extends State<PairingCodeScreen> {
       appBar: SpAppBar(
         title: 'Enter Pairing Code',
         showBack: true,
-        actions: [
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Preview Scenarios',
-              onPressed: () => SpDebugSheet.show(context),
-              icon: const Icon(Icons.tune_rounded),
-            ),
-        ],
       ),
       body: Column(
         children: [
@@ -128,7 +118,7 @@ class _PairingCodeScreenState extends State<PairingCodeScreen> {
                       const SizedBox(width: SpTokens.space8),
                       Expanded(
                         child: _ModeTabButton(
-                          label: 'Scan QR',
+                          label: 'Try QR Code',
                           icon: Icons.qr_code_scanner_rounded,
                           selected: _scanTab,
                           onTap: () => setState(() => _scanTab = true),
@@ -227,7 +217,7 @@ class _PairingCodeScreenState extends State<PairingCodeScreen> {
                     ),
                     const SizedBox(height: SpTokens.space8),
                     const Text(
-                      'Camera permission is requested only if you tap Scan QR.',
+                      'Enter the code shown on your showroom computer.',
                       style: SpTypography.labelSm,
                     ),
                   ] else ...[
@@ -248,39 +238,21 @@ class _PairingCodeScreenState extends State<PairingCodeScreen> {
                           ),
                           const SizedBox(height: SpTokens.space12),
                           const Text(
-                            'Simulated QR Scanner',
+                            'Example QR Code',
                             style: SpTypography.headlineMd,
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: SpTokens.space8),
                           Text(
-                            'UI preview mode does not open the phone camera. Tap below to simulate reading the branch PC pairing QR.',
+                            'Use the example QR code to see how connecting a phone works.',
                             textAlign: TextAlign.center,
                             style: SpTypography.bodyMd.copyWith(
                               color: SpColors.textSecondary,
                             ),
                           ),
-                          const SizedBox(height: SpTokens.space12),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: SpTokens.space12,
-                              vertical: SpTokens.space8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: SpColors.white,
-                              borderRadius:
-                                  BorderRadius.circular(SpTokens.radiusControl),
-                              border:
-                                  Border.all(color: SpColors.borderSubtle),
-                            ),
-                            child: Text(
-                              SampleFixtures.sampleQrPayload,
-                              style: SpTypography.tabular(SpTypography.labelSm),
-                            ),
-                          ),
                           const SizedBox(height: SpTokens.space16),
                           SpSecondaryButton(
-                            label: 'Simulate Scan (482910)',
+                            label: 'Use Sample Code',
                             icon: Icons.qr_code_2_rounded,
                             onPressed: _simulateQrScan,
                           ),

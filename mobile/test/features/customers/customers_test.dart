@@ -40,7 +40,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(CustomersScreen), findsOneWidget);
-    expect(find.text('Saddar · Read-only R1'), findsOneWidget);
+    expect(find.text('Saddar'), findsOneWidget);
     expect(find.text('Ali Demo'), findsOneWidget);
     expect(find.text('Sara Demo'), findsOneWidget);
     expect(find.textContaining('0300-••••-4821'), findsOneWidget);
@@ -82,7 +82,7 @@ void main() {
     controller.setSyncScenario(SyncScenario.offlineNoCache);
     await tester.pump();
     expect(find.text('Ali Demo'), findsNothing);
-    expect(find.text('Offline · No saved snapshot'), findsOneWidget);
+    expect(find.text('Offline: No saved data'), findsOneWidget);
   });
 
   testWidgets(

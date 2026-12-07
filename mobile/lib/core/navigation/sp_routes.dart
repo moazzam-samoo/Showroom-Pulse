@@ -1,4 +1,4 @@
-/// Named route constants for the Showroom Pulse Android R1 UI prototype.
+/// Named routes for the Showroom Pulse mobile app.
 abstract final class SpRoutes {
   static const String splash = '/splash';
   static const String welcome = '/welcome';

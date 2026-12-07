@@ -89,14 +89,14 @@ void main() {
     controller.setCloudPlanKind(CloudPlanKind.active);
     await tester.pump();
 
-    // Due EMI Alerts toggle
+    // Payment reminder toggle
     expect(controller.currentWorkspace.dueEmiAlertsEnabled, isTrue);
-    await tester.tap(find.text('Due EMI Alerts'));
+    await tester.tap(find.text('Payment Reminders'));
     await tester.pump();
     expect(controller.currentWorkspace.dueEmiAlertsEnabled, isFalse);
 
-    // App Lock & Biometrics link
-    await tester.tap(find.text('App Lock & Biometrics'));
+    // App Lock link
+    await tester.tap(find.text('App Lock'));
     await tester.pumpAndSettle();
     expect(find.text('Fingerprint unlock'), findsOneWidget);
     await tester.tap(find.byTooltip('Back'));
@@ -106,7 +106,7 @@ void main() {
     // Account & Privacy link
     await tester.tap(find.text('Account & Privacy'));
     await tester.pumpAndSettle();
-    expect(find.text('Cached documents'), findsOneWidget);
+    expect(find.text('Saved documents'), findsOneWidget);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);

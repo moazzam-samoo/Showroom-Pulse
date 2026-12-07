@@ -111,7 +111,7 @@ abstract final class SampleFixtures {
           phonesLimit: 1,
           syncing: false,
           bannerText:
-              'Sync stopped. Pay within 5 days or the online copy is deleted.',
+              'Updates have stopped. Renew within 5 days to keep your online copy.',
         );
       case CloudPlanKind.paymentPending:
         return const SubscriptionInfo(
@@ -125,7 +125,7 @@ abstract final class SampleFixtures {
           phonesLimit: 1,
           syncing: false,
           bannerText:
-              'Your payment is being checked. Sync starts again once confirmed.',
+              'Your payment is being checked. Updates will resume once it is confirmed.',
         );
       case CloudPlanKind.active:
         return const SubscriptionInfo(
@@ -144,28 +144,28 @@ abstract final class SampleFixtures {
           kind: CloudPlanKind.grace,
           planName: 'Max',
           period: BillingPeriod.sixMonths,
-          statusBadge: 'Grace Period',
-          untilText: 'Ended 05 Dec 2026, sync until 19 Dec 2026',
+          statusBadge: 'Renewal Reminder',
+          untilText: 'Ended 05 Dec 2026, updates until 19 Dec 2026',
           daysLeft: 9,
           phonesUsed: 1,
           phonesLimit: 5,
           syncing: true,
           bannerText:
-              'Your Cloud plan ended on 05 Dec 2026. Sync continues for 9 more days.',
+              'Your Cloud plan ended on 05 Dec 2026. Updates continue for 9 more days.',
         );
       case CloudPlanKind.expired:
         return const SubscriptionInfo(
           kind: CloudPlanKind.expired,
           planName: 'Max',
           period: BillingPeriod.sixMonths,
-          statusBadge: 'Expired · Read-only',
+          statusBadge: 'Plan Expired',
           untilText: 'Ended 20 Nov 2026',
           daysLeft: 0,
           phonesUsed: 1,
           phonesLimit: 5,
           syncing: false,
           bannerText:
-              'Your Cloud plan ended on 20 Nov 2026. Phone shows cached data.',
+              'Your Cloud plan ended on 20 Nov 2026. This phone shows the last saved information.',
         );
       case CloudPlanKind.deleted:
         return const SubscriptionInfo(
@@ -1071,7 +1071,7 @@ abstract final class SampleFixtures {
       AlertRecord(
         id: 'alert-sync-earlier',
         kind: AlertKind.systemSync,
-        title: 'Daily backup & Cloud sync completed',
+        title: 'Showroom backup completed',
         subtitle: 'Resolved · 09 Dec 2026',
         date: DateTime(2026, 12, 9, 21, 0),
         isTodayGroup: false,

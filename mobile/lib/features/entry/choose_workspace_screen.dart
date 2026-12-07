@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/navigation/sp_routes.dart';
@@ -7,7 +6,6 @@ import '../../core/theme/sp_tokens.dart';
 import '../../core/theme/sp_typography.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_buttons.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_state_view.dart';
 import '../../core/widgets/sp_status_banner.dart';
 import '../../state/app_scenarios.dart';
@@ -59,7 +57,7 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
 
     return Scaffold(
       appBar: SpAppBar(
-        title: 'Choose Workspace',
+        title: 'Choose Showroom',
         showBack: Navigator.of(context).canPop(),
         actions: [
           Center(
@@ -73,12 +71,6 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
               ),
             ),
           ),
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Preview Scenarios',
-              onPressed: () => SpDebugSheet.show(context),
-              icon: const Icon(Icons.tune_rounded),
-            ),
         ],
       ),
       body: Column(
@@ -106,14 +98,14 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
             if (isOffline) ...[
               const SpStatusBanner(
                 message:
-                    'Offline preview — showing cached sample snapshot for Sample Motors.',
+                    'Offline. Showing saved information for Sample Motors.',
                 icon: Icons.cloud_off_rounded,
                 tone: SpBannerTone.warning,
               ),
               const SizedBox(height: SpTokens.space16),
             ],
             Text(
-              'Select the showroom you want to open on this phone. Single-branch owner access is active for R1.',
+              'Choose the showroom you want to open.',
               style: SpTypography.bodyMd.copyWith(
                 color: SpColors.textSecondary,
               ),
@@ -146,8 +138,8 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
                         const SizedBox(height: SpTokens.space8),
                         Text(
                           isOffline
-                              ? 'Cached snapshot · 10 Dec 2026'
-                              : 'Synced · 10 Dec 2026',
+                              ? 'Saved on 10 Dec 2026'
+                              : 'Updated · 10 Dec 2026',
                           style: SpTypography.labelSm.copyWith(
                             color: SpColors.navy,
                             fontWeight: FontWeight.w600,
@@ -195,7 +187,7 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
             ],
             SpStateView.empty(
               icon: Icons.cloud_off_rounded,
-              title: 'Offline · No saved snapshot',
+              title: 'Offline: No saved data',
               message:
                   'Connect to the internet at least once to load Sample Motors data onto this phone.',
             ),
@@ -251,7 +243,7 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
       case WorkspaceAccessScenario.offlineCached:
         buttons = [
           SpPrimaryButton(
-            label: 'Open Cached Snapshot',
+            label: 'Open Saved Showroom',
             onPressed: () =>
                 _openWorkspace(context, controller, offlineCached: true),
           ),

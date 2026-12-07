@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:showroom_domain/showroom_domain.dart';
 
@@ -9,7 +8,6 @@ import '../../core/theme/sp_typography.dart';
 import '../../core/utils/sp_formatters.dart';
 import '../../core/widgets/sp_amount_text.dart';
 import '../../core/widgets/sp_app_bar.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_filter_pills.dart';
 import '../../core/widgets/sp_state_view.dart';
 import '../../core/widgets/sp_status_badge.dart';
@@ -53,14 +51,6 @@ class InstallmentsScreen extends StatelessWidget {
             ? ds.branchName
             : '${ds.branchName} · ${ds.dueTodayAndOverdueCount} EMIs due',
         showBack: true,
-        actions: [
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Preview Scenarios',
-              onPressed: () => SpDebugSheet.show(context),
-              icon: const Icon(Icons.tune_rounded),
-            ),
-        ],
       ),
       body: isBlocked
           ? _buildBlocked(controller, sync, isDeleted)
@@ -80,7 +70,7 @@ class InstallmentsScreen extends StatelessWidget {
                       if (sync == SyncScenario.offlineCached) ...[
                         SpStatusBanner(
                           message:
-                              'Offline cached contracts as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
+                              'Offline. Showing saved contracts as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
                           icon: Icons.cloud_off_rounded,
                           tone: SpBannerTone.warning,
                         ),
@@ -189,7 +179,7 @@ class InstallmentsScreen extends StatelessWidget {
         padding: const EdgeInsets.all(SpTokens.space16),
         child: SpStateView.error(
           title: sync == SyncScenario.offlineNoCache
-              ? 'Offline · No saved snapshot'
+              ? 'Offline: No saved data'
               : 'Unable to load contracts',
           message:
               'Connect to the internet at least once to load active contracts onto this phone.',

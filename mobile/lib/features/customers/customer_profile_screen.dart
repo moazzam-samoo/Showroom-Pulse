@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/navigation/sp_workspace_navigator.dart';
@@ -9,7 +8,6 @@ import '../../core/utils/sp_formatters.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_bike_placeholder.dart';
 import '../../core/widgets/sp_buttons.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_list_row.dart';
 import '../../core/widgets/sp_state_view.dart';
 import '../../core/widgets/sp_status_badge.dart';
@@ -39,7 +37,7 @@ class CustomerProfileScreen extends StatelessWidget {
       ..showSnackBar(
         SnackBar(
           content: Text(
-            'Preview only: calling ${customer.maskedPhone} is simulated (no dialer or phone permission in R1).',
+            'Example call to ${customer.maskedPhone}.',
           ),
         ),
       );
@@ -136,7 +134,7 @@ class CustomerProfileScreen extends StatelessWidget {
               icon: Icons.person_off_outlined,
               title: 'Customer not found',
               message:
-                  'This customer record is not present in the current ${ds.branchName} snapshot.',
+                  'We could not find this customer in ${ds.branchName}.',
             ),
           ),
         ),
@@ -174,16 +172,8 @@ class CustomerProfileScreen extends StatelessWidget {
     return Scaffold(
       appBar: SpAppBar(
         title: customer.fullName,
-        subtitle: '${ds.branchName} · Read-only',
+        subtitle: ds.branchName,
         showBack: true,
-        actions: [
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Preview Scenarios',
-              onPressed: () => SpDebugSheet.show(context),
-              icon: const Icon(Icons.tune_rounded),
-            ),
-        ],
       ),
       body: Column(
         children: [
@@ -194,7 +184,7 @@ class CustomerProfileScreen extends StatelessWidget {
                 if (sync == SyncScenario.offlineCached) ...[
                   SpStatusBanner(
                     message:
-                        'Offline cached customer profile as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
+                        'Offline. Showing saved customer profile as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
                     icon: Icons.cloud_off_rounded,
                     tone: SpBannerTone.warning,
                   ),
@@ -287,7 +277,7 @@ class CustomerProfileScreen extends StatelessWidget {
                       vertical: SpTokens.space16,
                     ),
                     child: Text(
-                      'No synced contracts or bike purchases for this customer.',
+                      'This customer has no contracts or bike purchases to show.',
                       style: SpTypography.bodyMd.copyWith(
                         color: SpColors.textSecondary,
                       ),
@@ -372,7 +362,7 @@ class CustomerProfileScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: SpTokens.space8),
                       Text(
-                        'Customer CNIC photos and signed agreements remain on your showroom Windows PC and are not synced to phones in R1.',
+                        'View the original CNIC photos and signed agreements on your showroom computer.',
                         style: SpTypography.labelSm.copyWith(
                           color: SpColors.textSecondary,
                         ),
@@ -443,7 +433,7 @@ class CustomerProfileScreen extends StatelessWidget {
         padding: const EdgeInsets.all(SpTokens.space16),
         child: SpStateView.error(
           title: sync == SyncScenario.offlineNoCache
-              ? 'Offline · No saved snapshot'
+              ? 'Offline: No saved data'
               : 'Unable to load customer',
           message:
               'Connect to the internet at least once to load customer profiles onto this phone.',

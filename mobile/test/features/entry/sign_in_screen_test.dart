@@ -27,7 +27,7 @@ void main() {
         tester.getRect(find.byType(Scaffold)).center.dx;
     expect((logoCenterX - screenCenterX).abs(), lessThan(2.0));
     expect(find.text('Sign in to Showroom Pulse'), findsOneWidget);
-    expect(find.text('Cloud owner sign-in'), findsOneWidget);
+    expect(find.text('Use your showroom email and password'), findsOneWidget);
     expect(find.textContaining('staff'), findsNothing);
     expect(find.text('Forgot password?'), findsOneWidget);
 
@@ -108,7 +108,7 @@ void main() {
     expect(ownerCtrl.isOwner, isTrue);
     expect(find.textContaining('App Lock'), findsWidgets);
 
-    // 2) Unassigned routes to 08 Choose Workspace
+    // 2) Unassigned routes to 08 Choose Showroom
     final unassignedCtrl = MockAppController();
     await tester.pumpWidget(
       ShowroomPulseApp(
@@ -134,7 +134,7 @@ void main() {
       unassignedCtrl.workspaceScenario,
       WorkspaceAccessScenario.unassigned,
     );
-    expect(find.textContaining('Choose Workspace'), findsWidgets);
+    expect(find.textContaining('Choose Showroom'), findsWidgets);
 
     // 3) Pending device routes to 09 Device Access
     final pendingCtrl = MockAppController();

@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:showroom_domain/showroom_domain.dart';
 
@@ -11,7 +10,6 @@ import '../../core/widgets/sp_amount_text.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_bike_placeholder.dart';
 import '../../core/widgets/sp_buttons.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_list_row.dart';
 import '../../core/widgets/sp_state_view.dart';
 import '../../core/widgets/sp_status_badge.dart';
@@ -126,7 +124,7 @@ class ContractDetailScreen extends StatelessWidget {
               icon: Icons.receipt_long_outlined,
               title: 'Contract not found',
               message:
-                  'This installment contract is missing from the current ${ds.branchName} snapshot.',
+                  'We could not find this contract in ${ds.branchName}.',
             ),
           ),
         ),
@@ -134,10 +132,10 @@ class ContractDetailScreen extends StatelessWidget {
     }
 
     final syncLabel = switch (sync) {
-      SyncScenario.offlineCached => 'Offline cached',
+      SyncScenario.offlineCached => 'Offline: Saved data',
       SyncScenario.staleOverOneDay => 'Update needed',
       SyncScenario.cloudTurnedOff => 'Cloud off',
-      _ => 'Synced',
+      _ => 'Updated',
     };
 
     if (isBlocked || contract == null) {
@@ -176,14 +174,6 @@ class ContractDetailScreen extends StatelessWidget {
         title: 'Contract ${contract.contractNumber}',
         subtitle: '${ds.branchName} · $syncLabel',
         showBack: true,
-        actions: [
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Preview Scenarios',
-              onPressed: () => SpDebugSheet.show(context),
-              icon: const Icon(Icons.tune_rounded),
-            ),
-        ],
       ),
       body: Column(
         children: [
@@ -194,7 +184,7 @@ class ContractDetailScreen extends StatelessWidget {
                 if (sync == SyncScenario.offlineCached) ...[
                   SpStatusBanner(
                     message:
-                        'Offline cached contract as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
+                        'Offline. Showing saved contract as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
                     icon: Icons.cloud_off_rounded,
                     tone: SpBannerTone.warning,
                   ),
@@ -362,7 +352,7 @@ class ContractDetailScreen extends StatelessWidget {
                     _PaymentHistoryRow(payment: payment),
                 const SizedBox(height: SpTokens.space16),
                 Text(
-                  'Read-only contract snapshot (R1). Collect payments from your showroom Windows PC.',
+                  'To record a payment, use your showroom computer.',
                   style: SpTypography.labelSm.copyWith(
                     color: SpColors.textSecondary,
                   ),
@@ -431,7 +421,7 @@ class ContractDetailScreen extends StatelessWidget {
         padding: const EdgeInsets.all(SpTokens.space16),
         child: SpStateView.error(
           title: sync == SyncScenario.offlineNoCache
-              ? 'Offline · No saved snapshot'
+              ? 'Offline: No saved data'
               : 'Unable to load contract',
           message:
               'Connect to the internet at least once to load contract statements onto this phone.',

@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/navigation/sp_routes.dart';
@@ -9,7 +8,6 @@ import '../../core/theme/sp_typography.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_buttons.dart';
 import '../../core/widgets/sp_confirm_dialog.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_list_row.dart';
 import '../../core/widgets/sp_status_badge.dart';
 import '../../core/widgets/sp_status_banner.dart';
@@ -37,7 +35,7 @@ class SettingsScreen extends StatelessWidget {
       context,
       title: 'Sign out?',
       message:
-          'Your in-memory preview session will be cleared on this phone. Sample data on your showroom Windows PC is unaffected.',
+          'You can sign in again on this phone anytime.',
       confirmLabel: 'Sign Out',
       icon: Icons.logout_rounded,
     );
@@ -82,14 +80,6 @@ class SettingsScreen extends StatelessWidget {
       appBar: SpAppBar(
         title: 'Settings',
         showBack: true,
-        actions: [
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Preview Scenarios',
-              onPressed: () => SpDebugSheet.show(context),
-              icon: const Icon(Icons.tune_rounded),
-            ),
-        ],
       ),
       body: Column(
         children: [
@@ -277,10 +267,10 @@ class SettingsScreen extends StatelessWidget {
                 const SizedBox(height: SpTokens.space8),
                 const Divider(height: 1),
                 SpListRow(
-                  title: 'App Lock & Biometrics',
+                  title: 'App Lock',
                   subtitle: controller.isPinConfigured
-                      ? 'PIN required on launch'
-                      : 'No PIN configured',
+                      ? 'Ask for a PIN when the app opens'
+                      : 'No PIN set',
                   trailing: const Icon(
                     Icons.chevron_right_rounded,
                     color: SpColors.textSecondary,
@@ -294,7 +284,7 @@ class SettingsScreen extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   activeTrackColor: SpColors.navy,
                   title: const Text(
-                    'Due EMI Alerts',
+                    'Payment Reminders',
                     style: SpTypography.bodyStrong,
                   ),
                   subtitle: Text(
@@ -309,7 +299,7 @@ class SettingsScreen extends StatelessWidget {
                 const Divider(height: 1),
                 SpListRow(
                   title: 'Account & Privacy',
-                  subtitle: 'Cached documents & deletion',
+                  subtitle: 'Saved documents & deletion',
                   trailing: const Icon(
                     Icons.chevron_right_rounded,
                     color: SpColors.textSecondary,

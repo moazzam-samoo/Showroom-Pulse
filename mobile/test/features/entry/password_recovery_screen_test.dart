@@ -25,7 +25,7 @@ void main() {
     expect(find.textContaining('Staff & Roles'), findsNothing);
 
     // Invalid email
-    await tester.tap(find.text('Send Reset Link'));
+    await tester.tap(find.text('Try Password Reset'));
     await tester.pump();
     expect(find.text('Enter a valid email address.'), findsOneWidget);
 
@@ -35,31 +35,31 @@ void main() {
       find.byType(TextField),
       SampleFixtures.ownerEmail,
     );
-    await tester.tap(find.text('Send Reset Link'));
+    await tester.tap(find.text('Try Password Reset'));
     await tester.pump(const Duration(milliseconds: 220));
     await tester.pump();
     expect(
       find.text('Connection unavailable. Check your internet and try again.'),
       findsOneWidget,
     );
-    expect(find.text('Preview: reset requested'), findsNothing);
+    expect(find.text('Password reset example'), findsNothing);
 
     // Connected submit shows generic preview confirmation & mock resend
     controller.setSyncScenario(SyncScenario.synced);
-    await tester.tap(find.text('Send Reset Link'));
+    await tester.tap(find.text('Try Password Reset'));
     await tester.pump(const Duration(milliseconds: 220));
     await tester.pump();
 
-    expect(find.text('Preview: reset requested'), findsOneWidget);
-    expect(find.textContaining('no email is sent'), findsOneWidget);
+    expect(find.text('Password reset example'), findsOneWidget);
+    expect(find.textContaining('This example ends here.'), findsOneWidget);
 
-    await tester.tap(find.text('Send link again'));
+    await tester.tap(find.text('Try again'));
     await tester.pump();
-    expect(find.textContaining('Resent 1 time'), findsOneWidget);
+    expect(find.textContaining('Tried again 1 time'), findsOneWidget);
 
     await tester.tap(find.text('Return to Sign In'));
     await tester.pumpAndSettle();
-    expect(find.text('Cloud owner sign-in'), findsOneWidget);
+    expect(find.text('Use your showroom email and password'), findsOneWidget);
   });
 
   testWidgets('06 Password Recovery fits 360dp with large text and open keyboard',

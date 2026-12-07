@@ -167,7 +167,7 @@ void main() {
     Navigator.of(navCtx).pushNamed(SpRoutes.appLockSetup, arguments: true);
     await tester.pumpAndSettle();
 
-    expect(find.text('App Lock & Biometrics'), findsOneWidget);
+    expect(find.text('App Lock'), findsOneWidget);
     expect(find.text('Skip'), findsNothing);
     expect(find.text('Fingerprint unlock'), findsOneWidget);
     expect(find.text('Auto-lock after 1 minute'), findsOneWidget);

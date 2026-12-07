@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/navigation/sp_workspace_navigator.dart';
@@ -7,7 +6,6 @@ import '../../core/theme/sp_tokens.dart';
 import '../../core/theme/sp_typography.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_buttons.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_list_row.dart';
 import '../../core/widgets/sp_status_badge.dart';
 import '../../state/app_state_scope.dart';
@@ -21,7 +19,7 @@ class MoreScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = AppStateScope.of(context);
     final ds = controller.currentWorkspace.dataset;
-    final badgeLabel = controller.isDemo ? 'Demo · R1' : 'Owner · R1';
+    final badgeLabel = controller.isDemo ? 'Demo' : 'Owner';
 
     return Scaffold(
       appBar: SpAppBar(
@@ -51,12 +49,6 @@ class MoreScreen extends StatelessWidget {
               ),
             ),
           ),
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Preview Scenarios',
-              onPressed: () => SpDebugSheet.show(context),
-              icon: const Icon(Icons.tune_rounded),
-            ),
         ],
       ),
       body: ListView(
@@ -88,7 +80,7 @@ class MoreScreen extends StatelessWidget {
                 const SizedBox(width: SpTokens.space8),
                 SpStatusBadge(
                   label: controller.isDemo
-                      ? 'Demo preview'
+                      ? 'Sample data'
                       : controller.subscription.title,
                   emphasized: !controller.isDemo,
                 ),
@@ -146,15 +138,6 @@ class MoreScreen extends StatelessWidget {
                 color: SpColors.textSecondary),
             onTap: () => SpWorkspaceNavigator.openAccountPrivacy(context),
           ),
-          if (kDebugMode)
-            SpListRow(
-              title: 'Preview Scenarios (Debug)',
-              subtitle: 'Switch sync, plan, and empty states',
-              leading: const Icon(Icons.tune_rounded, color: SpColors.navy),
-              trailing: const Icon(Icons.chevron_right_rounded,
-                  color: SpColors.textSecondary),
-              onTap: () => SpDebugSheet.show(context),
-            ),
           if (controller.isDemo) ...[
             const SizedBox(height: SpTokens.space24),
             SpSecondaryButton(

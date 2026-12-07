@@ -17,10 +17,10 @@ void main() {
     await tester.pump();
 
     expect(find.text('Account & Privacy'), findsOneWidget);
-    expect(find.text('Public Privacy Policy · R1'), findsOneWidget);
-    expect(find.text('Clear cached documents'), findsNothing);
+    expect(find.text('Privacy Policy'), findsOneWidget);
+    expect(find.text('Clear saved documents'), findsNothing);
     expect(find.text('Request account deletion'), findsNothing);
-    expect(find.textContaining('Windows PC'), findsWidgets);
+    expect(find.textContaining('showroom computer'), findsWidgets);
   });
 
   testWidgets('16 Account & Privacy clears cache, handles deletion failure & retry, and preserves ledger',
@@ -56,14 +56,14 @@ void main() {
     await tester.tap(privacyRow);
     await tester.pumpAndSettle();
 
-    expect(find.text('Local Cache & Policy'), findsOneWidget);
-    expect(find.text('Cached documents'), findsOneWidget);
+    expect(find.text('Documents on this phone'), findsOneWidget);
+    expect(find.text('Saved documents'), findsOneWidget);
     expect(find.text('12.4 MB'), findsOneWidget);
 
-    // Clear cached documents with confirmation
-    await tester.tap(find.text('Clear cached documents'));
+    // Clear saved documents with confirmation
+    await tester.tap(find.text('Clear saved documents'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Clear Cache'));
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Clear Documents'));
     await tester.pumpAndSettle();
 
     expect(controller.currentWorkspace.cachedDocsMb, 0);
@@ -81,7 +81,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 140));
     await tester.pump();
 
-    expect(find.textContaining('simulated failure'), findsOneWidget);
+    expect(find.textContaining('The practice request failed'), findsOneWidget);
     expect(find.text('Retry Request'), findsOneWidget);
 
     controller.setSimulateDeletionFailure(false);
@@ -90,7 +90,7 @@ void main() {
     await tester.pump();
 
     expect(
-      find.textContaining('Preview: deletion request recorded'),
+      find.textContaining('Account deletion example complete'),
       findsOneWidget,
     );
     expect(controller.currentWorkspace.sales.length, initialSalesCount);

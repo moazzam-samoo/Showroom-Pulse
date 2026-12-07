@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../state/app_scenarios.dart';
@@ -10,7 +9,6 @@ import '../../core/theme/sp_colors.dart';
 import '../../core/theme/sp_tokens.dart';
 import '../../core/theme/sp_typography.dart';
 import '../../core/utils/sp_motion.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_logo.dart';
 import '../../core/widgets/sp_state_view.dart';
 
@@ -73,13 +71,6 @@ class _SplashScreenState extends State<SplashScreen> {
     }
   }
 
-  Future<void> _openDebugSheet() async {
-    _timer?.cancel();
-    await SpDebugSheet.show(context);
-    if (!mounted) return;
-    _scheduleCheck();
-  }
-
   @override
   Widget build(BuildContext context) {
     final fadeDuration = SpMotion.duration(context, SpMotion.reveal);
@@ -91,19 +82,6 @@ class _SplashScreenState extends State<SplashScreen> {
           padding: const EdgeInsets.all(SpTokens.space16),
           child: Column(
             children: [
-              Align(
-                alignment: Alignment.topRight,
-                child: kDebugMode
-                    ? IconButton(
-                        tooltip: 'Preview Scenarios',
-                        onPressed: _openDebugSheet,
-                        icon: const Icon(
-                          Icons.tune_rounded,
-                          color: SpColors.textSecondary,
-                        ),
-                      )
-                    : const SizedBox(height: SpTokens.minTouchTarget),
-              ),
               Expanded(
                 child: Center(
                   child: AnimatedOpacity(
@@ -136,7 +114,7 @@ class _SplashScreenState extends State<SplashScreen> {
                             SpStateView.error(
                               title: 'Startup check failed',
                               message:
-                                  'Could not verify showroom access in this preview. Check your scenario or try again.',
+                                  'Showroom access could not be checked. Please try again.',
                               onRetry: _scheduleCheck,
                             ),
                           ],
@@ -170,10 +148,6 @@ class _SplashScreenState extends State<SplashScreen> {
                     ),
                     const SizedBox(height: SpTokens.space12),
                   ],
-                  const Text(
-                    'Android · R1',
-                    style: SpTypography.labelSm,
-                  ),
                   const SizedBox(height: SpTokens.space8),
                 ],
               ),

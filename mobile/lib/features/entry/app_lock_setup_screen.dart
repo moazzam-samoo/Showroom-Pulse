@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/navigation/sp_routes.dart';
@@ -7,7 +6,6 @@ import '../../core/theme/sp_tokens.dart';
 import '../../core/theme/sp_typography.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_buttons.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_pin_keypad.dart';
 import '../../core/widgets/sp_status_badge.dart';
 import '../../state/app_state_scope.dart';
@@ -139,7 +137,7 @@ class _AppLockSetupScreenState extends State<AppLockSetupScreen> {
 
     if (widget.isFromSettings) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('App Lock updated (preview).')),
+        const SnackBar(content: Text('App Lock settings updated.')),
       );
       Navigator.of(context).maybePop();
     } else {
@@ -177,7 +175,7 @@ class _AppLockSetupScreenState extends State<AppLockSetupScreen> {
 
     return Scaffold(
       appBar: SpAppBar(
-        title: widget.isFromSettings ? 'App Lock & Biometrics' : 'App Lock',
+        title: 'App Lock',
         showBack: widget.isFromSettings,
         onBack: widget.isFromSettings ? _handleBack : null,
         actions: [
@@ -192,12 +190,6 @@ class _AppLockSetupScreenState extends State<AppLockSetupScreen> {
                 ),
               ),
               child: const Text('Skip', style: SpTypography.bodyStrong),
-            ),
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Preview Scenarios',
-              onPressed: () => SpDebugSheet.show(context),
-              icon: const Icon(Icons.tune_rounded),
             ),
         ],
       ),
@@ -256,7 +248,7 @@ class _AppLockSetupScreenState extends State<AppLockSetupScreen> {
                             ),
                             const SizedBox(height: SpTokens.space4),
                             Text(
-                              'Keep cash totals, customer details, and installment ledgers hidden while idle.',
+                              'Hide showroom information when the app is locked.',
                               style: SpTypography.bodyMd.copyWith(
                                 color: SpColors.textSecondary,
                               ),
@@ -277,7 +269,7 @@ class _AppLockSetupScreenState extends State<AppLockSetupScreen> {
                     style: SpTypography.bodyStrong,
                   ),
                   subtitle: Text(
-                    'Simulated preview toggle (PIN fallback stays available)',
+                    'Try fingerprint unlock here. You can still use your PIN.',
                     style: SpTypography.labelSm.copyWith(
                       color: SpColors.textSecondary,
                     ),

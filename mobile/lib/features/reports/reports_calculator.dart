@@ -269,68 +269,142 @@ abstract final class ReportsCalculator {
     ];
   }
 
+  static List<(String, String)> summaryRowsFor(
+    ReportPeriodSummary summary,
+    ReportSectionKind section, {
+    ReportChartBucket? salesBucket,
+  }) {
+    String pkr(int amountPaisa) => SpFormatters.formatPkr(amountPaisa);
+
+    switch (section) {
+      case ReportSectionKind.salesAndProfit:
+        final bikes = salesBucket?.cashSalesCount ?? summary.cashSalesCount;
+        final bikeLabel = bikes == 1 ? 'bike' : 'bikes';
+        return [
+          (
+            'Total sales ($bikes $bikeLabel)',
+            pkr(salesBucket?.salesPaisa ?? summary.cashSalesPaisa)
+          ),
+          (
+            'Gross profit',
+            pkr(salesBucket?.grossProfitPaisa ?? summary.grossProfitPaisa)
+          ),
+          (
+            'Expenses',
+            pkr(salesBucket?.expensesPaisa ?? summary.expensesPaisa)
+          ),
+          (
+            'Net profit',
+            pkr(salesBucket?.netProfitPaisa ?? summary.netProfitPaisa)
+          ),
+        ];
+      case ReportSectionKind.outstandingEmis:
+        return [
+          ('Active contracts', '${summary.activeContractsCount}'),
+          ('Verified remaining balance', pkr(summary.outstandingEmisPaisa)),
+        ];
+      case ReportSectionKind.stockValuation:
+        return [
+          ('Bikes in stock', '${summary.availableBikesCount}'),
+          ('Purchase cost', pkr(summary.stockValuationPaisa)),
+          ('Cash asking total', pkr(summary.askingStockPaisa)),
+        ];
+      case ReportSectionKind.taxSummary:
+        return [
+          ('Collected (${summary.rangeLabel})', pkr(summary.taxCollectedPaisa)),
+          ('Remitted to authority', pkr(summary.remittedTaxPaisa)),
+          ('Net tax liability', pkr(summary.netTaxLiabilityPaisa)),
+        ];
+    }
+  }
+
   static PdfDocumentSpec buildPdfSpec({
     required WorkspaceDataset ds,
     required ReportRangeFilter range,
     required ReportSectionKind section,
     required DateTime asOf,
+    ReportChartBucket? salesBucket,
   }) {
     final summary = compute(ds, range);
-    final sectionTitle = switch (section) {
-      ReportSectionKind.salesAndProfit => 'Sales & Profit Summary',
-      ReportSectionKind.outstandingEmis => 'Outstanding EMIs Report',
-      ReportSectionKind.stockValuation => 'Stock Valuation Report',
-      ReportSectionKind.taxSummary => 'Sales Tax Summary',
+    final activeBucket =
+        section == ReportSectionKind.salesAndProfit ? salesBucket : null;
+    final periodLabel = activeBucket == null
+        ? '${summary.rangeLabel} (${summary.periodSubtitle})'
+        : '${summary.rangeLabel} · ${activeBucket.periodLabel}';
+    final (title, sections) = switch (section) {
+      ReportSectionKind.salesAndProfit => (
+          'Sales & Profit Summary',
+          [
+            PdfSection(
+              heading: 'Period Breakdown',
+              items: [
+                for (final bucket
+                    in activeBucket == null ? summary.buckets : [activeBucket])
+                  PdfLineItem(
+                    label: bucket.periodLabel,
+                    value: SpFormatters.formatPkr(bucket.salesPaisa),
+                    sublabel:
+                        'Net profit: ${SpFormatters.formatPkr(bucket.netProfitPaisa)}',
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ReportSectionKind.outstandingEmis => (
+          'Outstanding EMIs Report',
+          [
+            PdfSection(
+              heading: 'Active Contracts',
+              items: [
+                for (final contract in ds.activeContracts)
+                  PdfLineItem(
+                    label: contract.contractNumber,
+                    value: SpFormatters.formatPkr(contract.remainingPaisa),
+                    sublabel: ds.bikeByUid(contract.bikeUid)?.displayName,
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ReportSectionKind.stockValuation => (
+          'Stock Valuation Report',
+          [
+            PdfSection(
+              heading: 'Available Bikes',
+              items: [
+                for (final bike in ds.availableBikes)
+                  PdfLineItem(
+                    label: '${bike.displayName} · ${bike.modelYear}',
+                    value: SpFormatters.formatPkr(bike.purchasePricePaisa),
+                    sublabel:
+                        'Asking ${SpFormatters.formatPkr(bike.cashSalePricePaisa)}',
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ReportSectionKind.taxSummary => (
+          'Sales Tax Summary',
+          const <PdfSection>[]
+        ),
     };
 
     return PdfDocumentSpec(
       kind: PdfDocumentKind.reports,
-      title: sectionTitle,
+      title: title,
       showroomName: ds.showroomName,
       branchName: ds.branchName,
-      periodLabel: '${summary.rangeLabel} (${summary.periodSubtitle})',
+      periodLabel: periodLabel,
       asOfLabel: 'As of ${SpFormatters.formatShortDateTime(asOf)}',
-      pageCount: 2,
+      pageCount: 1,
       suggestedFileName:
-          'ShowroomPulse_${ds.branchName}_Report_${range.name}.pdf',
+          'ShowroomPulse_${ds.branchName}_${section.name}_${range.name}.pdf',
       summaryRows: [
-        PdfLineItem(
-          label: 'Total sales (${summary.cashSalesCount} bikes)',
-          value: SpFormatters.formatPkr(summary.cashSalesPaisa),
-        ),
-        PdfLineItem(
-          label: 'Net profit',
-          value: SpFormatters.formatPkr(summary.netProfitPaisa),
-        ),
-        PdfLineItem(
-          label: 'Outstanding EMIs (${summary.activeContractsCount} contracts)',
-          value: SpFormatters.formatPkr(summary.outstandingEmisPaisa),
-        ),
-        PdfLineItem(
-          label: 'Stock valuation (${summary.availableBikesCount} bikes)',
-          value: SpFormatters.formatPkr(summary.stockValuationPaisa),
-        ),
-        PdfLineItem(
-          label: 'Tax collected (period)',
-          value: SpFormatters.formatPkr(summary.taxCollectedPaisa),
-          sublabel:
-              'Net tax liability: ${SpFormatters.formatPkr(summary.netTaxLiabilityPaisa)}',
-        ),
+        for (final (label, value)
+            in summaryRowsFor(summary, section, salesBucket: activeBucket))
+          PdfLineItem(label: label, value: value),
       ],
-      sections: [
-        PdfSection(
-          heading: 'Period Breakdown',
-          items: [
-            for (final b in summary.buckets)
-              PdfLineItem(
-                label: b.periodLabel,
-                value: SpFormatters.formatPkr(b.salesPaisa),
-                sublabel:
-                    'Net profit: ${SpFormatters.formatPkr(b.netProfitPaisa)}',
-              ),
-          ],
-        ),
-      ],
+      sections: sections,
     );
   }
 }

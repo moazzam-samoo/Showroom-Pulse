@@ -3,6 +3,23 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('mobile app copy has no internal release labels', () {
+    final releaseLabel = RegExp(r'\bR[0-5]\b');
+    for (final entity in Directory('lib').listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      final lines = entity.readAsLinesSync();
+      for (var i = 0; i < lines.length; i++) {
+        final line = lines[i].trim();
+        if (line.startsWith('//') || line.startsWith('import ')) continue;
+        expect(
+          releaseLabel.hasMatch(line),
+          isFalse,
+          reason: 'Internal release label in ${entity.path}:${i + 1}: $line',
+        );
+      }
+    }
+  });
+
   test('every Dart file in lib/ and test/ ends with the required author footer', () {
     final roots = [Directory('lib'), Directory('test')];
     for (final root in roots) {

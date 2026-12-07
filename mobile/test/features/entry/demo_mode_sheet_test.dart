@@ -25,11 +25,11 @@ void main() {
     expect(find.text('Demo · Nothing is saved'), findsOneWidget);
     expect(find.text('Showroom Pulse Demo · Saddar'), findsOneWidget);
     expect(
-      find.text('Includes sample Honda CG125 & CD70 records'),
+      find.text('See examples with Honda CG125 and CD70 bikes'),
       findsOneWidget,
     );
     expect(
-      find.text('Read-only preview · Exit Demo clears session'),
+      find.text('Tap Exit Demo anytime to return to the welcome screen.'),
       findsOneWidget,
     );
     expect(find.text('Start Demo'), findsOneWidget);
@@ -51,6 +51,7 @@ void main() {
     expect(controller.currentWorkspace.stockQuery, isEmpty);
     expect(find.text('Demo · Nothing is saved'), findsOneWidget);
     expect(find.text('Showroom Pulse Demo'), findsOneWidget);
+    expect(find.textContaining('Sample data'), findsOneWidget);
 
     // Exit Demo clears demo session and returns to Welcome
     await tester.tap(find.text('Exit Demo'));
@@ -64,7 +65,30 @@ void main() {
     expect(controller.currentWorkspace.stockQuery, 'OwnerFilterKeep');
   });
 
-  testWidgets('04 Demo Mode sheet fits 360x800 at 1.4x text scale without overflow',
+  testWidgets('04 Demo banner and Exit Demo clear the Android status bar',
+      (tester) async {
+    const statusBarHeight = 32.0;
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.padding = const FakeViewPadding(top: statusBarHeight);
+    tester.view.viewPadding = const FakeViewPadding(top: statusBarHeight);
+    addTearDown(tester.view.reset);
+
+    final controller = MockAppController()..startDemo();
+    await tester.pumpWidget(
+      ShowroomPulseApp(controller: controller, initialRoute: SpRoutes.shell),
+    );
+    await tester.pumpAndSettle();
+
+    final exit = find.widgetWithText(TextButton, 'Exit Demo');
+    expect(tester.getTopLeft(exit).dy, greaterThanOrEqualTo(statusBarHeight));
+    await tester.tap(exit);
+    await tester.pumpAndSettle();
+    expect(find.text('View Demo'), findsOneWidget);
+  });
+
+  testWidgets(
+      '04 Demo Mode sheet fits 360x800 at 1.4x text scale without overflow',
       (tester) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(360, 800);

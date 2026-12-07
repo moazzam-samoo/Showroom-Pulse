@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/navigation/sp_workspace_navigator.dart';
@@ -8,9 +7,9 @@ import '../../core/theme/sp_typography.dart';
 import '../../core/utils/sp_formatters.dart';
 import '../../core/widgets/sp_amount_text.dart';
 import '../../core/widgets/sp_app_bar.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_state_view.dart';
 import '../../data/models/alert_record.dart';
+import '../../state/app_scenarios.dart';
 import '../../state/app_state_scope.dart';
 import '../../state/mock_app_controller.dart';
 
@@ -32,7 +31,7 @@ class AlertsScreen extends StatelessWidget {
     }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('${alert.title} (preview notification)'),
+        content: Text('${alert.title} (sample alert)'),
       ),
     );
   }
@@ -42,21 +41,45 @@ class AlertsScreen extends StatelessWidget {
     final controller = AppStateScope.of(context);
     final ws = controller.currentWorkspace;
     final ds = ws.dataset;
-    final isEmpty = controller.simulateEmptyAlerts || ds.alerts.isEmpty;
-    final todayAlerts = ds.alerts.where((a) => a.isTodayGroup).toList();
-    final earlierAlerts = ds.alerts.where((a) => !a.isTodayGroup).toList();
+    final isDeleted = controller.isOnlineCopyDeleted;
+    final hasSnapshot =
+        !isDeleted && controller.syncScenario != SyncScenario.offlineNoCache;
+    final alerts = hasSnapshot && !controller.simulateEmptyAlerts
+        ? ds.alerts
+        : const <AlertRecord>[];
+    final todayAlerts = alerts.where((a) => a.isTodayGroup).toList();
+    final earlierAlerts = alerts.where((a) => !a.isTodayGroup).toList();
+    final unreadCount = hasSnapshot ? ws.unreadAlertCount : 0;
+    final (emptyIcon, emptyTitle, emptyMessage) =
+        switch ((isDeleted, hasSnapshot)) {
+      (true, _) => (
+          Icons.cloud_off_rounded,
+          'Online copy deleted',
+          'Open Windows: Settings → Cloud → Go Online to send the latest showroom data.',
+        ),
+      (_, false) => (
+          Icons.cloud_off_rounded,
+          'Offline: No saved data',
+          'Connect to the internet to load alerts for ${ds.branchName}.',
+        ),
+      _ => (
+          Icons.notifications_none_rounded,
+          'All caught up',
+          'No due EMI or sync alerts for ${ds.branchName} right now.',
+        ),
+    };
 
     return Scaffold(
       appBar: SpAppBar(
         title: 'Alerts',
-        subtitle: '${ds.branchName} · ${ws.unreadAlertCount} unread',
+        subtitle: hasSnapshot
+            ? '${ds.branchName} · $unreadCount unread'
+            : ds.branchName,
         showBack: true,
         actions: [
-          if (!isEmpty)
+          if (alerts.isNotEmpty)
             TextButton(
-              onPressed: ws.unreadAlertCount > 0
-                  ? controller.markAllAlertsRead
-                  : null,
+              onPressed: unreadCount > 0 ? controller.markAllAlertsRead : null,
               style: TextButton.styleFrom(
                 foregroundColor: SpColors.navy,
                 minimumSize: const Size(
@@ -67,29 +90,21 @@ class AlertsScreen extends StatelessWidget {
               child: Text(
                 'Mark all read',
                 style: SpTypography.bodyStrong.copyWith(
-                  color: ws.unreadAlertCount > 0
-                      ? SpColors.navy
-                      : SpColors.textSecondary,
+                  color:
+                      unreadCount > 0 ? SpColors.navy : SpColors.textSecondary,
                 ),
               ),
             ),
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Preview Scenarios',
-              onPressed: () => SpDebugSheet.show(context),
-              icon: const Icon(Icons.tune_rounded),
-            ),
         ],
       ),
-      body: isEmpty
+      body: alerts.isEmpty
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(SpTokens.space16),
                 child: SpStateView.empty(
-                  icon: Icons.notifications_none_rounded,
-                  title: 'All caught up',
-                  message:
-                      'No due EMI or sync alerts for ${ds.branchName} right now.',
+                  icon: emptyIcon,
+                  title: emptyTitle,
+                  message: emptyMessage,
                 ),
               ),
             )

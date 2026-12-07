@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/navigation/sp_routes.dart';
@@ -6,7 +5,6 @@ import '../../core/theme/sp_colors.dart';
 import '../../core/theme/sp_tokens.dart';
 import '../../core/theme/sp_typography.dart';
 import '../../core/widgets/sp_buttons.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_pin_keypad.dart';
 import '../../state/app_state_scope.dart';
 import '../../state/mock_app_controller.dart';
@@ -30,7 +28,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
       widget.onUnlocked!();
       return;
     }
-    Navigator.of(context).pushReplacementNamed(SpRoutes.shell);
+    Navigator.of(context).pushNamedAndRemoveUntil(SpRoutes.shell, (_) => false);
   }
 
   void _onDigit(String digit, MockAppController controller) {
@@ -123,15 +121,6 @@ class _AppLockScreenState extends State<AppLockScreen> {
                         ),
                       ),
                     ),
-                    if (kDebugMode)
-                      IconButton(
-                        tooltip: 'Preview Scenarios',
-                        onPressed: () => SpDebugSheet.show(context),
-                        icon: const Icon(
-                          Icons.tune_rounded,
-                          color: SpColors.navy,
-                        ),
-                      ),
                     const Icon(
                       Icons.lock_outline_rounded,
                       color: SpColors.navy,

@@ -16,7 +16,7 @@ class SpBikePlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     if (isHero) {
       return Semantics(
-        label: 'Bike image placeholder. Photos are not synced in R1.',
+        label: 'Bike photo available on your showroom computer.',
         child: Container(
           height: 180,
           width: double.infinity,
@@ -35,7 +35,7 @@ class SpBikePlaceholder extends StatelessWidget {
               ),
               const SizedBox(height: SpTokens.space8),
               Text(
-                'Photos not synced in R1',
+                'View photos on your showroom computer',
                 style: SpTypography.labelSm,
               ),
             ],
@@ -45,7 +45,7 @@ class SpBikePlaceholder extends StatelessWidget {
     }
 
     return Semantics(
-      label: 'Bike placeholder icon',
+      label: 'Bike',
       child: Container(
         width: 52,
         height: 44,

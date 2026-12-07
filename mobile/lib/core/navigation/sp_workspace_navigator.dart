@@ -4,13 +4,15 @@ import '../../data/models/pdf_document_spec.dart';
 import '../../features/alerts/alerts_screen.dart';
 import '../../features/customers/customer_profile_screen.dart';
 import '../../features/customers/customers_screen.dart';
-import '../../features/entry/coming_next_screen.dart';
 import '../../features/installments/contract_detail_screen.dart';
 import '../../features/installments/installments_screen.dart';
+import '../../features/investment/investment_screen.dart';
+import '../../features/pdf/pdf_preview_screen.dart';
 import '../../features/settings/account_privacy_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/stock/bike_detail_screen.dart';
 import '../../features/stock/stock_screen.dart';
+import '../../state/app_state_scope.dart';
 import '../utils/sp_motion.dart';
 
 abstract final class SpWorkspaceNavigator {
@@ -90,12 +92,7 @@ abstract final class SpWorkspaceNavigator {
     return Navigator.of(context).push<void>(
       SpMotion.route<void>(
         context,
-        builder: (_) => const ComingNextScreen(
-          title: 'Investment & Capital',
-          subtitle: 'Next in build order (44)',
-          description:
-              'Screen 44 Investment & Capital (read-only) will display pool balances and separate tax liability.',
-        ),
+        builder: (_) => const InvestmentScreen(),
       ),
     );
   }
@@ -122,15 +119,11 @@ abstract final class SpWorkspaceNavigator {
     BuildContext context, {
     required PdfDocumentSpec spec,
   }) {
+    AppStateScope.read(context).resetMockPdfSave();
     return Navigator.of(context).push<void>(
       SpMotion.route<void>(
         context,
-        builder: (_) => ComingNextScreen(
-          title: 'PDF Preview',
-          subtitle: '${spec.title} · ${spec.periodLabel}',
-          description:
-              '${spec.showroomName} · ${spec.branchName} · ${spec.asOfLabel}. Full PDF Preview (P1) with mock Save/Share comes next.',
-        ),
+        builder: (_) => PdfPreviewScreen(spec: spec),
       ),
     );
   }

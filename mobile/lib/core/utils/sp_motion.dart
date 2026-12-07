@@ -25,9 +25,11 @@ abstract final class SpMotion {
     BuildContext context, {
     required WidgetBuilder builder,
     Duration duration = push,
+    RouteSettings? settings,
   }) {
     final reduced = isReduced(context);
     return PageRouteBuilder<T>(
+      settings: settings,
       pageBuilder: (ctx, animation, secondaryAnimation) => builder(ctx),
       transitionDuration: reduced ? reducedTransition : duration,
       reverseTransitionDuration: reduced ? reducedTransition : duration,

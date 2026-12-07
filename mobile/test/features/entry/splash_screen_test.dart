@@ -24,13 +24,16 @@ void main() {
     expect(find.byType(SpLogo), findsOneWidget);
     expect(find.text('Showroom Pulse'), findsOneWidget);
     expect(find.text('Checking showroom access...'), findsOneWidget);
-    expect(find.text('Android · R1'), findsOneWidget);
+    expect(find.byTooltip('Preview Scenarios'), findsNothing);
 
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
 
     expect(find.text('Sign In'), findsOneWidget);
     expect(find.text('Enter Pairing Code'), findsOneWidget);
+    expect(find.byTooltip('Preview Scenarios'), findsNothing);
+    final rootNavigator = Navigator.of(tester.element(find.text('Sign In')));
+    expect(rootNavigator.canPop(), isFalse);
     expect(tester.takeException(), isNull);
   });
 

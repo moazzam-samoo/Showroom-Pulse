@@ -59,6 +59,9 @@ class MockAppController extends ChangeNotifier {
   SessionMode get sessionMode => _sessionMode;
   bool get isDemo => _sessionMode == SessionMode.demo;
   bool get isOwner => _sessionMode == SessionMode.owner;
+  bool get isOnlineCopyDeleted =>
+      syncScenario == SyncScenario.onlineCopyDeleted ||
+      (!isDemo && cloudPlanKind == CloudPlanKind.deleted);
 
   WorkspaceSessionState get currentWorkspace =>
       isDemo ? _demoSession : _ownerSession;
@@ -178,11 +181,8 @@ class MockAppController extends ChangeNotifier {
     return pairingError;
   }
 
-  void checkPairingStatus({bool forceApprove = false}) {
-    if (forceApprove) {
-      pairingStatus = PairingStatus.approved;
-      _willDenyPendingPairing = false;
-    } else if (pairingStatus == PairingStatus.waiting) {
+  void checkPairingStatus() {
+    if (pairingStatus == PairingStatus.waiting) {
       pairingStatus = _willDenyPendingPairing
           ? PairingStatus.denied
           : PairingStatus.approved;
@@ -334,12 +334,24 @@ class MockAppController extends ChangeNotifier {
   }
 
   Future<void> pullToRefresh() async {
+    if (isRefreshing) return;
+    final startingScenario = syncScenario;
+    final workspace = currentWorkspace;
+    final session = sessionMode;
     isRefreshing = true;
     notifyListeners();
     await Future<void>.delayed(const Duration(milliseconds: 120));
     isRefreshing = false;
-    if (syncScenario == SyncScenario.synced) {
-      currentWorkspace.lastUpdated = FixtureClock.now;
+    if (!isOnlineCopyDeleted &&
+        sessionMode == session &&
+        identical(currentWorkspace, workspace) &&
+        syncScenario == startingScenario) {
+      if (startingScenario == SyncScenario.errorRetry) {
+        syncScenario = SyncScenario.synced;
+      }
+      if (syncScenario == SyncScenario.synced) {
+        workspace.lastUpdated = FixtureClock.now;
+      }
     }
     notifyListeners();
   }
@@ -383,7 +395,7 @@ class MockAppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Debug scenario setters
+  // Scenario setters for widget tests.
   void setStartupScenario(StartupScenario value) {
     startupScenario = value;
     if (value == StartupScenario.returningLocked) {

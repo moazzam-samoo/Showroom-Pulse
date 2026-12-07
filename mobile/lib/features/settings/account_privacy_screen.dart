@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/sp_colors.dart';
@@ -7,7 +6,6 @@ import '../../core/theme/sp_typography.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_buttons.dart';
 import '../../core/widgets/sp_confirm_dialog.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_status_banner.dart';
 import '../../state/app_scenarios.dart';
 import '../../state/app_state_scope.dart';
@@ -24,16 +22,16 @@ class AccountPrivacyScreen extends StatelessWidget {
   ) async {
     final confirmed = await SpConfirmDialog.show(
       context,
-      title: 'Clear cached documents?',
+      title: 'Clear saved documents?',
       message:
-          'Clears offline PDF previews and cached snapshots from this phone preview. Showroom accounting and tax records are unchanged.',
-      confirmLabel: 'Clear Cache',
+          'Clear the sample documents shown on this phone?',
+      confirmLabel: 'Clear Documents',
       icon: Icons.cleaning_services_outlined,
     );
     if (!confirmed || !context.mounted) return;
     controller.clearCachedDocuments();
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Cached documents cleared (preview).')),
+      const SnackBar(content: Text('Sample documents cleared.')),
     );
   }
 
@@ -45,7 +43,7 @@ class AccountPrivacyScreen extends StatelessWidget {
       context,
       title: 'Request account deletion?',
       message:
-          'Removes your Cloud sign-in and disconnects paired phones. Branch accounting and tax records stay preserved on your Windows PC.',
+          'Try the account deletion steps with a sample account.',
       confirmLabel: 'Confirm Request',
       icon: Icons.delete_outline_rounded,
     );
@@ -59,28 +57,28 @@ class AccountPrivacyScreen extends StatelessWidget {
       return Scaffold(
         appBar: const SpAppBar(
           title: 'Account & Privacy',
-          subtitle: 'Public Privacy Policy · R1',
+          subtitle: 'Privacy Policy',
           showBack: true,
         ),
         body: ListView(
           padding: const EdgeInsets.all(SpTokens.space16),
           children: const [
             _PolicyCard(
-              title: 'Read-only Branch Snapshots',
+              title: 'What you can see on your phone',
               body:
-                  'Showroom Pulse on Android displays read-only summaries of sales, stock, installment schedules, and capital pools synced from your showroom Windows PC.',
+                  'The phone app shows sales, stock, installments, and capital. Use your showroom computer to make changes.',
             ),
             SizedBox(height: SpTokens.space12),
             _PolicyCard(
-              title: 'Sensitive Records Stay on PC',
+              title: 'Private documents',
               body:
-                  'Full customer CNICs, identity attachments, bike photos, passwords, and payment keys remain stored on your Windows PC and are never downloaded in R1.',
+                  'Open full customer ID records, signed agreements, and bike photos on your showroom computer.',
             ),
             SizedBox(height: SpTokens.space12),
             _PolicyCard(
-              title: 'Cache & Account Deletion',
+              title: 'Saved documents and account deletion',
               body:
-                  'Signed-in owners can clear local cached documents or request Cloud account deletion from Settings → Account & Privacy while preserving branch ledgers on Windows PC.',
+                  'In Settings → Account & Privacy, owners can clear documents from this phone or request account deletion.',
             ),
           ],
         ),
@@ -95,14 +93,6 @@ class AccountPrivacyScreen extends StatelessWidget {
       appBar: SpAppBar(
         title: 'Account & Privacy',
         showBack: true,
-        actions: [
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Preview Scenarios',
-              onPressed: () => SpDebugSheet.show(context),
-              icon: const Icon(Icons.tune_rounded),
-            ),
-        ],
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
@@ -112,7 +102,7 @@ class AccountPrivacyScreen extends StatelessWidget {
           SpTokens.space48,
         ),
         children: [
-          const Text('Local Cache & Policy', style: SpTypography.headlineMd),
+          const Text('Documents on this phone', style: SpTypography.headlineMd),
           const SizedBox(height: SpTokens.space12),
           Container(
             padding: const EdgeInsets.all(SpTokens.space16),
@@ -127,7 +117,7 @@ class AccountPrivacyScreen extends StatelessWidget {
                   children: [
                     const Expanded(
                       child: Text(
-                        'Cached documents',
+                        'Saved documents',
                         style: SpTypography.bodyStrong,
                       ),
                     ),
@@ -139,14 +129,14 @@ class AccountPrivacyScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: SpTokens.space8),
                 Text(
-                  'Clears offline invoices, receipts, and customer previews stored on this phone.',
+                  'Clear documents stored for offline viewing on this phone.',
                   style: SpTypography.bodyMd.copyWith(
                     color: SpColors.textSecondary,
                   ),
                 ),
                 const SizedBox(height: SpTokens.space16),
                 SpSecondaryButton(
-                  label: 'Clear cached documents',
+                  label: 'Clear saved documents',
                   onPressed: ws.cachedDocsMb > 0
                       ? () => _confirmClearCache(context, controller)
                       : null,
@@ -167,7 +157,7 @@ class AccountPrivacyScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Removes your Cloud sign-in and disconnects paired phones. Branch accounting and tax records remain retained on your showroom\'s Windows PC.',
+                  'See how to request account deletion with a sample account.',
                   style: SpTypography.bodyMd.copyWith(
                     color: SpColors.textSecondary,
                   ),
@@ -204,7 +194,7 @@ class AccountPrivacyScreen extends StatelessWidget {
       case DeletionRequestState.submitted:
         return const SpStatusBanner(
           message:
-              'Preview: deletion request recorded. No real account was deleted and sample accounting records remain preserved.',
+              'Account deletion example complete. This was a practice request.',
           icon: Icons.check_circle_outline_rounded,
           tone: SpBannerTone.info,
         );
@@ -214,7 +204,7 @@ class AccountPrivacyScreen extends StatelessWidget {
           children: [
             const SpStatusBanner(
               message:
-                  'Could not submit deletion request (simulated failure). Please try again.',
+                  'The practice request failed. Please try again.',
               icon: Icons.error_outline_rounded,
               tone: SpBannerTone.error,
             ),

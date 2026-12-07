@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:showroom_domain/showroom_domain.dart';
 
@@ -8,7 +7,6 @@ import '../../core/theme/sp_tokens.dart';
 import '../../core/theme/sp_typography.dart';
 import '../../core/utils/sp_formatters.dart';
 import '../../core/widgets/sp_app_bar.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_search_field.dart';
 import '../../core/widgets/sp_state_view.dart';
 import '../../core/widgets/sp_status_banner.dart';
@@ -80,16 +78,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
     return Scaffold(
       appBar: SpAppBar(
         title: 'Customers',
-        subtitle: isBlocked ? ds.branchName : '${ds.branchName} · Read-only R1',
+        subtitle: ds.branchName,
         showBack: true,
-        actions: [
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Preview Scenarios',
-              onPressed: () => SpDebugSheet.show(context),
-              icon: const Icon(Icons.tune_rounded),
-            ),
-        ],
       ),
       body: isBlocked
           ? _buildBlocked(controller, sync, isDeleted)
@@ -108,7 +98,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                       if (sync == SyncScenario.offlineCached) ...[
                         SpStatusBanner(
                           message:
-                              'Offline cached customers as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
+                              'Offline. Showing saved customers as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
                           icon: Icons.cloud_off_rounded,
                           tone: SpBannerTone.warning,
                         ),
@@ -134,7 +124,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                   ? 'No customers yet'
                                   : 'No matching customers',
                               message: ws.customersQuery.trim().isEmpty
-                                  ? 'Customers synced from your showroom Windows PC will appear here.'
+                                  ? 'Customers from your showroom computer will appear here.'
                                   : 'Try searching by a different name, masked phone, or masked CNIC.',
                               actionLabel: ws.customersQuery.trim().isNotEmpty
                                   ? 'Clear Search'
@@ -211,7 +201,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
         padding: const EdgeInsets.all(SpTokens.space16),
         child: SpStateView.error(
           title: sync == SyncScenario.offlineNoCache
-              ? 'Offline · No saved snapshot'
+              ? 'Offline: No saved data'
               : 'Unable to load customers',
           message:
               'Connect to the internet at least once to load customer records onto this phone.',

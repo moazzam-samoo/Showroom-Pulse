@@ -78,7 +78,6 @@ mobile/
         sp_initials_avatar.dart     # Circular #E8EDF5 avatar with customer initials
         sp_logo.dart                # Official Showroom Pulse logo with >= 8 dp clear space
         sp_sync_subtitle.dart       # Branch + sync status line + icon
-        sp_debug_sheet.dart         # kDebugMode-only scenario & state switcher for manual QA
     data/
       models/
         bike_record.dart            # Mirrors CloudRecords 'bike' (maker, variant, ...Paisa, uid, branchId)
@@ -215,7 +214,7 @@ Plain `ChangeNotifier` exposed via `AppStateScope` (`InheritedNotifier`), keepin
 - **Mock Actions:**
   - `pullToRefresh()`: simulates brief refresh and updates timestamp (`Updated from PC · Preview refreshed`) without faking live remote sync when offline/deleted/cloud-off.
   - `saveMockPdf(location)` / `simulatePdfSaveFailure` / `simulateDeletionFailure`: drive mock Save picker (cancel / success / failed + retry) and deletion retry states.
-  - `SpDebugSheet` (`kDebugMode` only): accessible from More (and a small debug button on Welcome/Splash in debug builds) to switch scenarios, subscription states, startup routes, and mock failures during manual testing.
+  - Widget tests inject scenarios, subscription states, startup routes, and mock failures through `MockAppController`.
 
 ---
 
@@ -314,7 +313,7 @@ All amounts are stored as **integer paisa** (`100 paisa = Rs 1`) and derived con
 ## 7. Navigation Architecture & Route Map
 
 - **Entry Stack (`Navigator` at root):** `/splash` (`01`), `/welcome` (`02`), `/pairing` (`03`), `/sign-in` (`05`), `/recovery` (`06`), `/workspace` (`08`), `/device-access` (`09`), `/app-lock` (`10` unlock), `/app-lock-setup` (`10` setup/settings), `/privacy-public` (`16` public-only).
-- **Modal Sheets (`showModalBottomSheet`, `radius/16`, `240 ms` motion, 32% navy scrim):** `04 Demo Mode`, Reports range picker, Mock PDF Save location picker, Mock PDF Share sheet, `kDebugMode` Preview Scenarios sheet.
+- **Modal Sheets (`showModalBottomSheet`, `radius/16`, `240 ms` motion, 32% navy scrim):** `04 Demo Mode`, Reports range picker, Mock PDF Save location picker, and Mock PDF Share sheet.
 - **Authorized 3-Tab Shell (`SpBottomNavShell` — `Home · Reports · More`):**
   - Uses `IndexedStack` with **3 nested `Navigator`s** (one `GlobalKey<NavigatorState>` per tab) + `PopScope`.
   - System back pops inner detail routes first (`20 → 19`, `28 → 27`, `31 → 30`, `28 → 12`), preserving each tab's `ScrollController` offset, search text, and filter chips; pressing back at a non-Home tab root switches to `Home`.
@@ -359,7 +358,7 @@ All amounts are stored as **integer paisa** (`100 paisa = Rs 1`) and derived con
 | `15 Settings` | PNG has minimal `Cloud Active` card and older wording `Renew from your showroom's Windows app` | Show Windows Cloud parity (`Max · 6 Months` badge, paid/free until + days left, `1 / 5` phones, all 8 `CloudPlanKind` states) and `Renew on your Windows PC: Settings → Cloud` (zero prices/Pay links) |
 | `16 Account & Privacy` | PNG mentions `offline invoices, receipts` | Adjust to `offline report previews and statement caches` (no R3 invoices in R1) and add public-only Policy view from Welcome |
 | `19 Stock` | PNG has `+ Add Bike`, `In Transit (2)` filter, `Saddar → Latifabad` row (missing glyph), and bike photos | Read-only R1: remove `+ Add Bike`, `In Transit`, and multi-branch row; header action is `Download PDF`; add `Available`/`Installment`/`Sold` & `New`/`Used` filters; neutral bike placeholders |
-| `20 Bike Detail` | PNG has bike photo and bottom `Transfer` + `Sell Bike` buttons | Neutral bike placeholder (`Photos not synced in R1`) and zero write buttons |
+| `20 Bike Detail` | PNG has bike photo and bottom `Transfer` + `Sell Bike` buttons | Bike illustration with `View photos on your showroom computer` and read-only details |
 | `27 Installments` | PNG has `Collect` button on each contract card | Remove `Collect` button; card displays status badge + chevron and opens `28` |
 | `28 Contract Detail` | PNG shows 3 of 6 EMIs and `Collect Payment · Rs 15,000` CTA | Render **full** 6-EMI schedule, customer/bike links, payment history & terms; replace bottom CTA with `Download PDF`. `28 · Collect Payment.png` sheet is excluded |
 | `31 Customer Profile` | PNG has active-looking `CNIC & Sale Agreement` row and omits `Download PDF` | Replace CNIC row with clear unavailable PC-guidance card (`Not synced in R1 · View on Windows PC`), keep simulated `Call` preview feedback, add `Download PDF` |
@@ -381,7 +380,7 @@ Every screen test uses `test/helpers/pump_app.dart` (`AppStateScope` + configura
 | `home/owner_home_test.dart` | Computed KPIs, `Updated from PC`, Demo banner, pull-to-refresh, stale >1d / offline cached / offline no-cache / Cloud off / online copy deleted / grace banners |
 | `alerts/alerts_test.dart` | Date groups, unread count, `Mark all read`, individual seen/unseen toggle, EMI tap → `28`, back preserves list, empty state |
 | `reports/reports_test.dart` | Range switch updates Sales/Profit/Tax/Chart values, chart ↔ table toggle, `Download PDF` passes selected range/report to `P1` |
-| `more/more_test.dart` | All 6 authorized links (`19`, `27`, `30`, `44`, `15`, `16`), `Owner · R1` identity, `Exit Demo` resets Demo and returns to `02` |
+| `more/more_test.dart` | All 6 authorized links (`19`, `27`, `30`, `44`, `15`, `16`), `Owner` and `Demo` labels, and `Exit Demo` returning to `02` |
 | `settings/settings_test.dart` | All 8 `CloudPlanKind` states, `1 / 5` phones, `Renew on your Windows PC: Settings → Cloud`, zero prices/Pay buttons, Due EMI toggle, confirmed Sign Out → `02` |
 | `settings/account_privacy_test.dart` | Public Policy mode vs authorized mode, Clear cache confirm + updated MB, deletion confirm + failure/retry + preserved business data |
 | `stock/stock_test.dart` & `bike_detail_test.dart` | Search (maker/variant/engine/chassis), status & condition filters, neutral placeholders, no `Add Bike`/`In Transit`/`Transfer`/`Sell Bike`, back preserves filters & scroll |

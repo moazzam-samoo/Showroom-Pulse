@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/navigation/sp_workspace_navigator.dart';
@@ -8,7 +7,6 @@ import '../../core/theme/sp_typography.dart';
 import '../../core/utils/sp_formatters.dart';
 import '../../core/widgets/sp_amount_text.dart';
 import '../../core/widgets/sp_app_bar.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_kpi_card.dart';
 import '../../core/widgets/sp_list_row.dart';
 import '../../core/widgets/sp_state_view.dart';
@@ -31,8 +29,7 @@ class OwnerHomeScreen extends StatelessWidget {
     final ws = controller.currentWorkspace;
     final ds = ws.dataset;
     final sync = controller.syncScenario;
-    final isDeleted = sync == SyncScenario.onlineCopyDeleted ||
-        (!controller.isDemo && controller.cloudPlanKind == CloudPlanKind.deleted);
+    final isDeleted = controller.isOnlineCopyDeleted;
     final needsPlanAttention = !controller.isDemo &&
         (controller.cloudPlanKind == CloudPlanKind.expired ||
             controller.cloudPlanKind == CloudPlanKind.unpaid);
@@ -62,7 +59,7 @@ class OwnerHomeScreen extends StatelessWidget {
                   )
                 : (
                     Icons.cloud_done_outlined,
-                    'Synced',
+                    controller.isDemo ? 'Sample data' : 'Updated',
                     SpColors.successText,
                     SpColors.successText,
                     SpFormatters.formatShortDateTime(ws.lastUpdated),
@@ -93,7 +90,7 @@ class OwnerHomeScreen extends StatelessWidget {
                 'Needs attention',
                 SpColors.errorText,
                 SpColors.errorText,
-                'No snapshot',
+                'No saved data',
               ),
             SyncScenario.onlineCopyDeleted => (
                 Icons.error_outline_rounded,
@@ -107,14 +104,14 @@ class OwnerHomeScreen extends StatelessWidget {
                 null,
                 null,
                 SpColors.textSecondary,
-                'Refreshing snapshot...',
+                'Updating showroom data...',
               ),
             SyncScenario.errorRetry => (
                 Icons.error_outline_rounded,
                 'Needs attention',
                 SpColors.errorText,
                 SpColors.errorText,
-                'Sync failed',
+                'Update failed',
               ),
           };
 
@@ -157,12 +154,6 @@ class OwnerHomeScreen extends StatelessWidget {
                 ),
             ],
           ),
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Preview Scenarios',
-              onPressed: () => SpDebugSheet.show(context),
-              icon: const Icon(Icons.tune_rounded),
-            ),
         ],
       ),
       body: _buildBody(
@@ -182,12 +173,13 @@ class OwnerHomeScreen extends StatelessWidget {
   }) {
     final sync = controller.syncScenario;
 
-    if (sync == SyncScenario.loading) {
+    if (sync == SyncScenario.loading ||
+        (sync == SyncScenario.errorRetry && controller.isRefreshing)) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(SpTokens.space16),
           child: SpStateView.loading(
-            message: 'Refreshing ${ds.showroomName} snapshot...',
+            message: 'Updating ${ds.showroomName}...',
           ),
         ),
       );
@@ -201,7 +193,7 @@ class OwnerHomeScreen extends StatelessWidget {
             icon: Icons.cloud_off_rounded,
             title: 'Online copy deleted',
             message:
-                'The online backup for ${ds.showroomName} was deleted. Open Windows: Settings → Cloud → Go Online on your branch PC to upload a fresh snapshot.',
+                'The online backup for ${ds.showroomName} was deleted. Open Windows: Settings → Cloud → Go Online on your branch PC to send the latest showroom data.',
             actionLabel: 'Check Again',
             onAction: controller.pullToRefresh,
           ),
@@ -214,7 +206,7 @@ class OwnerHomeScreen extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(SpTokens.space16),
           child: SpStateView.error(
-            title: 'Offline · No saved snapshot',
+            title: 'Offline: No saved data',
             message:
                 'Connect to the internet at least once to load ${ds.showroomName} data onto this phone.',
             onRetry: controller.pullToRefresh,
@@ -228,9 +220,9 @@ class OwnerHomeScreen extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(SpTokens.space16),
           child: SpStateView.error(
-            title: 'Could not refresh snapshot',
+            title: 'Could not update showroom data',
             message:
-                'Unable to reach Cloud sync right now. Check your connection and retry.',
+                'Check your internet connection and try again.',
             onRetry: controller.pullToRefresh,
           ),
         ),
@@ -419,7 +411,7 @@ class OwnerHomeScreen extends StatelessWidget {
         banners.add(
           SpStatusBanner(
             message:
-                'Offline preview — showing cached snapshot from ${SpFormatters.formatShortDateTime(controller.currentWorkspace.lastUpdated)}.',
+                'Offline. Showing information saved on ${SpFormatters.formatShortDateTime(controller.currentWorkspace.lastUpdated)}.',
             icon: Icons.cloud_off_rounded,
             tone: SpBannerTone.warning,
           ),
@@ -437,7 +429,7 @@ class OwnerHomeScreen extends StatelessWidget {
         banners.add(
           const SpStatusBanner(
             message:
-                'Cloud turned off on the PC. Showing your last synced read-only snapshot.',
+                'Cloud is off on your computer. Showing the last saved information.',
             icon: Icons.cloud_off_outlined,
             tone: SpBannerTone.warning,
           ),
@@ -513,7 +505,7 @@ class OwnerHomeScreen extends StatelessWidget {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                'Cash invoice ${sale.invoiceNumber} · read-only preview (invoices open in Windows PC).',
+                'Open invoice ${sale.invoiceNumber} on your showroom computer.',
               ),
             ),
           );

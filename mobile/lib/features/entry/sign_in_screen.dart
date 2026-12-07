@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/navigation/sp_routes.dart';
@@ -7,7 +6,6 @@ import '../../core/theme/sp_tokens.dart';
 import '../../core/theme/sp_typography.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_buttons.dart';
-import '../../core/widgets/sp_debug_sheet.dart';
 import '../../core/widgets/sp_labeled_field.dart';
 import '../../core/widgets/sp_logo.dart';
 import '../../core/widgets/sp_status_banner.dart';
@@ -111,14 +109,6 @@ class _SignInScreenState extends State<SignInScreen> {
       appBar: SpAppBar(
         title: 'Sign In',
         showBack: true,
-        actions: [
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Preview Scenarios',
-              onPressed: () => SpDebugSheet.show(context),
-              icon: const Icon(Icons.tune_rounded),
-            ),
-        ],
       ),
       body: Column(
         children: [
@@ -140,7 +130,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   ),
                   const SizedBox(height: SpTokens.space4),
                   Text(
-                    'Cloud owner sign-in',
+                    'Use your showroom email and password',
                     textAlign: TextAlign.center,
                     style: SpTypography.bodyMd.copyWith(
                       color: SpColors.textSecondary,

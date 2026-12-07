@@ -6,7 +6,7 @@ import 'package:showroom_pulse_mobile/state/app_scenarios.dart';
 import 'package:showroom_pulse_mobile/state/mock_app_controller.dart';
 
 void main() {
-  testWidgets('08 Choose Workspace shows single showroom and opens App Lock Setup',
+  testWidgets('08 Choose Showroom shows single showroom and opens App Lock Setup',
       (tester) async {
     final controller = MockAppController()
       ..setWorkspaceScenario(WorkspaceAccessScenario.assignedSingle);
@@ -19,11 +19,11 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Choose Workspace'), findsOneWidget);
+    expect(find.text('Choose Showroom'), findsOneWidget);
     expect(find.text('1 showroom'), findsOneWidget);
     expect(find.text('Sample Motors'), findsOneWidget);
     expect(find.text('Saddar · Owner'), findsOneWidget);
-    expect(find.text('Synced · 10 Dec 2026'), findsOneWidget);
+    expect(find.text('Updated · 10 Dec 2026'), findsOneWidget);
     expect(find.textContaining('Manager'), findsNothing);
     expect(find.text('2 showrooms'), findsNothing);
 
@@ -34,7 +34,7 @@ void main() {
     expect(find.text('Set 4-digit App PIN'), findsOneWidget);
   });
 
-  testWidgets('08 Choose Workspace routes to Unlock when PIN already set and supports pairing link',
+  testWidgets('08 Choose Showroom routes to Unlock when PIN already set and supports pairing link',
       (tester) async {
     final controller = MockAppController()
       ..configurePin('2580')
@@ -69,7 +69,7 @@ void main() {
     expect(find.text('Unlock Showroom Pulse'), findsOneWidget);
   });
 
-  testWidgets('08 Choose Workspace renders unassigned state with zero business amounts',
+  testWidgets('08 Choose Showroom renders unassigned state with zero business amounts',
       (tester) async {
     final controller = MockAppController()
       ..setWorkspaceScenario(WorkspaceAccessScenario.unassigned);
@@ -105,7 +105,7 @@ void main() {
     expect(find.text('Sign in to Showroom Pulse'), findsOneWidget);
   });
 
-  testWidgets('08 Choose Workspace opens cached offline snapshot through App Lock',
+  testWidgets('08 Choose Showroom opens cached offline snapshot through App Lock',
       (tester) async {
     final controller = MockAppController()
       ..configurePin('1234')
@@ -121,10 +121,10 @@ void main() {
 
     expect(find.text('Sample Motors'), findsOneWidget);
     expect(find.text('Saddar · Owner'), findsOneWidget);
-    expect(find.text('Cached snapshot · 10 Dec 2026'), findsOneWidget);
-    expect(find.textContaining('Offline preview'), findsOneWidget);
+    expect(find.text('Saved on 10 Dec 2026'), findsOneWidget);
+    expect(find.textContaining('Offline. Showing'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Open Cached Snapshot'));
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Open Saved Showroom'));
     await tester.pumpAndSettle();
 
     expect(controller.syncScenario, SyncScenario.offlineCached);
@@ -133,7 +133,7 @@ void main() {
     expect(find.text('Unlock Showroom Pulse'), findsOneWidget);
   });
 
-  testWidgets('08 Choose Workspace handles offlineNoCache retry and revoked state',
+  testWidgets('08 Choose Showroom handles offlineNoCache retry and revoked state',
       (tester) async {
     final controller = MockAppController()
       ..setWorkspaceScenario(WorkspaceAccessScenario.offlineNoCache);
@@ -146,7 +146,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Offline · No saved snapshot'), findsOneWidget);
+    expect(find.text('Offline: No saved data'), findsOneWidget);
     await tester.tap(find.widgetWithText(ElevatedButton, 'Retry Check'));
     await tester.pump();
     expect(
@@ -169,7 +169,7 @@ void main() {
     expect(find.text('Sign in to Showroom Pulse'), findsOneWidget);
   });
 
-  testWidgets('08 Choose Workspace handles 360dp width, large text, and reduced motion',
+  testWidgets('08 Choose Showroom handles 360dp width, large text, and reduced motion',
       (tester) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(360, 800);

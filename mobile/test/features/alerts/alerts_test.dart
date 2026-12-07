@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:showroom_pulse_mobile/app.dart';
 import 'package:showroom_pulse_mobile/core/navigation/sp_routes.dart';
+import 'package:showroom_pulse_mobile/data/models/subscription_info.dart';
 import 'package:showroom_pulse_mobile/features/installments/contract_detail_screen.dart';
+import 'package:showroom_pulse_mobile/state/app_scenarios.dart';
 import 'package:showroom_pulse_mobile/state/mock_app_controller.dart';
 
 void main() {
@@ -26,7 +28,7 @@ void main() {
     expect(find.text('Earlier'), findsOneWidget);
     expect(find.text('Due EMI · Ali Demo'), findsOneWidget);
     expect(find.text('Overdue EMI · Sara Demo'), findsOneWidget);
-    expect(find.text('Daily backup & Cloud sync completed'), findsOneWidget);
+    expect(find.text('Showroom backup completed'), findsOneWidget);
     expect(find.text('Rs 15,000'), findsNWidgets(2));
 
     // Toggle unread on Sara alert -> marks read (2 unread) then unread again (3 unread)
@@ -60,7 +62,46 @@ void main() {
     expect(find.text('All caught up'), findsOneWidget);
   });
 
-  testWidgets('12 Alerts handles 360dp width and 1.4x text scale without overflow',
+  testWidgets('12 open Alerts hides deleted or missing snapshots',
+      (tester) async {
+    final controller = MockAppController()..startOwnerSession();
+    await tester.pumpWidget(
+      ShowroomPulseApp(controller: controller, initialRoute: SpRoutes.shell),
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('Alerts'));
+    await tester.pumpAndSettle();
+
+    final alert = find.text('Due EMI · Ali Demo');
+    controller.setSyncScenario(SyncScenario.offlineCached);
+    await tester.pump();
+    expect(alert, findsOneWidget);
+
+    controller.setSyncScenario(SyncScenario.onlineCopyDeleted);
+    await tester.pump();
+    expect(find.text('Online copy deleted'), findsOneWidget);
+    expect(alert, findsNothing);
+    expect(find.text('Saddar · 3 unread'), findsNothing);
+    expect(find.text('Mark all read'), findsNothing);
+
+    controller.setSyncScenario(SyncScenario.offlineNoCache);
+    await tester.pump();
+    expect(find.text('Offline: No saved data'), findsOneWidget);
+    expect(alert, findsNothing);
+
+    controller.setSyncScenario(SyncScenario.synced);
+    controller.setCloudPlanKind(CloudPlanKind.deleted);
+    await tester.pump();
+    expect(find.text('Online copy deleted'), findsOneWidget);
+    expect(alert, findsNothing);
+
+    controller.setCloudPlanKind(CloudPlanKind.active);
+    await tester.pump();
+    expect(alert, findsOneWidget);
+  });
+
+  testWidgets(
+      '12 Alerts handles 360dp width and 1.4x text scale without overflow',
       (tester) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(360, 800);
