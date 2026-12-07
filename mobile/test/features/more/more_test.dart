@@ -130,7 +130,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(controller.isDemo, isFalse);
-    expect(find.text('Sign In'), findsOneWidget);
+    expect(find.text('Enter Pairing Code'), findsOneWidget);
   });
 
   testWidgets(

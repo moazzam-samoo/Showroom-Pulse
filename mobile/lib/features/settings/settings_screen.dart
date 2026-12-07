@@ -35,7 +35,7 @@ class SettingsScreen extends StatelessWidget {
       context,
       title: 'Sign out?',
       message:
-          'You can sign in again on this phone anytime.',
+          'You can pair this phone again anytime.',
       confirmLabel: 'Sign Out',
       icon: Icons.logout_rounded,
     );

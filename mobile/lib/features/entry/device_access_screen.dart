@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/navigation/sp_routes.dart';
 import '../../core/theme/sp_colors.dart';
 import '../../core/theme/sp_tokens.dart';
 import '../../core/theme/sp_typography.dart';
+import '../../core/utils/sp_formatters.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_buttons.dart';
 import '../../core/widgets/sp_status_badge.dart';
@@ -28,16 +31,46 @@ class _DeviceAccessScreenState extends State<DeviceAccessScreen> {
   bool _isChecking = false;
   String? _bannerError;
 
-  Future<void> _handleCheckStatus(MockAppController controller) async {
-    if (controller.syncScenario == SyncScenario.offlineNoCache ||
-        controller.syncScenario == SyncScenario.offlineCached) {
-      setState(() {
-        _bannerError =
-            'No internet connection. Connect and check status again.';
-      });
-      return;
-    }
+  /// Reads the code every 3 s for 2 minutes, then every 10 s, while
+  /// Pending; stops when this screen is left. No 10-minute cutoff: once the
+  /// PC has the request it waits for Allow / Deny.
+  Timer? _poll;
+  Duration _waited = Duration.zero;
+  bool _polling = false;
+  static const fastFor = Duration(minutes: 2);
+  static const fast = Duration(seconds: 3);
+  static const slow = Duration(seconds: 10);
 
+  @override
+  void initState() {
+    super.initState();
+    _schedulePoll();
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  void _schedulePoll() {
+    _poll?.cancel();
+    final interval = _waited < fastFor ? fast : slow;
+    _poll = Timer(interval, () async {
+      if (!mounted) return;
+      _waited += interval;
+      final controller = AppStateScope.read(context);
+      if (controller.pairingStatus != PairingStatus.waiting) return;
+      if (!_polling && !_isChecking) {
+        _polling = true;
+        await controller.checkPairingStatus();
+        _polling = false;
+      }
+      if (mounted && controller.pairingStatus == PairingStatus.waiting) _schedulePoll();
+    });
+  }
+
+  Future<void> _handleCheckStatus(MockAppController controller) async {
     setState(() {
       _bannerError = null;
       _isChecking = true;
@@ -46,26 +79,28 @@ class _DeviceAccessScreenState extends State<DeviceAccessScreen> {
     await Future<void>.delayed(widget.checkDelay);
     if (!mounted) return;
 
-    controller.checkPairingStatus();
-    setState(() => _isChecking = false);
+    final error = await controller.checkPairingStatus();
+    if (!mounted) return;
+    setState(() {
+      _isChecking = false;
+      _bannerError = error;
+    });
   }
 
-  void _continueToAppLock(BuildContext context, MockAppController controller) {
+  Future<void> _continueToAppLock(BuildContext context, MockAppController controller) async {
     controller.startOwnerSession(requireLock: controller.isPinConfigured);
     final nextRoute =
         controller.isPinConfigured ? SpRoutes.appLock : SpRoutes.appLockSetup;
     Navigator.of(context).pushReplacementNamed(nextRoute);
   }
 
-  void _restartEntry(
-    BuildContext context,
-    MockAppController controller,
-    String route,
-  ) {
+  Future<void> _newCode(BuildContext context, MockAppController controller) async {
+    final nav = Navigator.of(context, rootNavigator: true);
+    await controller.startNewPairing();
     controller.signOut();
-    Navigator.of(context, rootNavigator: true)
+    nav
       ..pushNamedAndRemoveUntil(SpRoutes.welcome, (_) => false)
-      ..pushNamed(route);
+      ..pushNamed(SpRoutes.pairing);
   }
 
   @override
@@ -95,9 +130,9 @@ class _DeviceAccessScreenState extends State<DeviceAccessScreen> {
                     ),
                     const SizedBox(height: SpTokens.space16),
                   ],
-                  _buildHeroCard(status, phoneName),
+                  _buildHeroCard(status, phoneName, controller.pairingShowroom),
                   const SizedBox(height: SpTokens.space16),
-                  _buildDeviceSummaryCard(status, phoneName),
+                  _buildDeviceSummaryCard(status, phoneName, controller),
                 ],
               ),
             ),
@@ -108,7 +143,8 @@ class _DeviceAccessScreenState extends State<DeviceAccessScreen> {
     );
   }
 
-  Widget _buildHeroCard(PairingStatus status, String phoneName) {
+  Widget _buildHeroCard(PairingStatus status, String phoneName, String? showroom) {
+    final place = (showroom == null || showroom.isEmpty) ? 'your showroom' : showroom;
     final (
       IconData icon,
       String badgeLabel,
@@ -125,7 +161,7 @@ class _DeviceAccessScreenState extends State<DeviceAccessScreen> {
           true,
           false,
           'Phone approved',
-          'Your showroom Windows PC allowed $phoneName. Set up or unlock App Lock to open Sample Motors.',
+          'Your showroom Windows PC allowed $phoneName. Set up or unlock App Lock to open $place.',
           SpColors.surfaceKpiCyan,
           SpColors.navy,
         ),
@@ -135,7 +171,7 @@ class _DeviceAccessScreenState extends State<DeviceAccessScreen> {
           false,
           true,
           'The PC denied this phone',
-          'Approval for $phoneName was declined on your branch PC. Generate a fresh code on the PC to try again.',
+          'Approval for $phoneName was declined on your branch PC. Make a new code on the PC to try again.',
           SpColors.errorSurface,
           SpColors.errorText.withValues(alpha: 0.35),
         ),
@@ -149,13 +185,23 @@ class _DeviceAccessScreenState extends State<DeviceAccessScreen> {
           SpColors.errorSurface,
           SpColors.errorText.withValues(alpha: 0.35),
         ),
+      PairingStatus.closed => (
+          Icons.timer_off_outlined,
+          'Closed',
+          false,
+          true,
+          'Pairing closed',
+          MockAppController.closedText,
+          SpColors.errorSurface,
+          SpColors.errorText.withValues(alpha: 0.35),
+        ),
       PairingStatus.waiting || PairingStatus.idle => (
           Icons.devices_outlined,
           'Pending approval',
           false,
           false,
           'Waiting for the PC to Allow',
-          'On your branch PC, open Settings → Cloud → Paired phones and click Allow for $phoneName.',
+          'On your PC\'s Pair a phone screen, click Allow for $phoneName. This screen updates by itself.',
           SpColors.surfaceCard,
           null,
         ),
@@ -211,15 +257,24 @@ class _DeviceAccessScreenState extends State<DeviceAccessScreen> {
     );
   }
 
-  Widget _buildDeviceSummaryCard(PairingStatus status, String phoneName) {
+  Widget _buildDeviceSummaryCard(
+    PairingStatus status,
+    String phoneName,
+    MockAppController controller,
+  ) {
+    final at = controller.pairedAt;
     final statusNote = switch (status) {
-      PairingStatus.approved => 'Allowed by Windows PC · 10 Dec 2026',
+      PairingStatus.approved => at == null
+          ? 'Allowed by Windows PC'
+          : 'Allowed by Windows PC · ${SpFormatters.formatShortDateTime(at)}',
       PairingStatus.denied => 'Declined on Windows PC',
       PairingStatus.revoked => 'Removed on Windows PC',
+      PairingStatus.closed => 'Closed on Windows PC',
       PairingStatus.waiting ||
       PairingStatus.idle =>
-        'Check again after clicking Allow',
+        'Waiting for the PC to Allow',
     };
+    final showroom = controller.pairingShowroom;
 
     return Container(
       padding: const EdgeInsets.all(SpTokens.space16),
@@ -232,9 +287,9 @@ class _DeviceAccessScreenState extends State<DeviceAccessScreen> {
         children: [
           _SummaryRow(label: 'Phone name', value: phoneName),
           const Divider(height: SpTokens.space24),
-          const _SummaryRow(
+          _SummaryRow(
             label: 'Showroom',
-            value: 'Sample Motors · Saddar',
+            value: (showroom == null || showroom.isEmpty) ? '—' : showroom,
           ),
           const Divider(height: SpTokens.space24),
           _SummaryRow(label: 'Device status', value: statusNote),
@@ -253,13 +308,13 @@ class _DeviceAccessScreenState extends State<DeviceAccessScreen> {
           label: 'Continue to App Lock',
           onPressed: () => _continueToAppLock(context, controller),
         ),
-      PairingStatus.denied => SpPrimaryButton(
+      PairingStatus.denied || PairingStatus.closed => SpPrimaryButton(
           label: 'Enter New Pairing Code',
-          onPressed: () => _restartEntry(context, controller, SpRoutes.pairing),
+          onPressed: () => _newCode(context, controller),
         ),
       PairingStatus.revoked => SpPrimaryButton(
           label: 'Pair This Phone Again',
-          onPressed: () => _restartEntry(context, controller, SpRoutes.pairing),
+          onPressed: () => _newCode(context, controller),
         ),
       PairingStatus.waiting || PairingStatus.idle => SpPrimaryButton(
           label: 'Check status',
@@ -280,16 +335,7 @@ class _DeviceAccessScreenState extends State<DeviceAccessScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            primaryButton,
-            const SizedBox(height: SpTokens.space8),
-            SpSecondaryButton(
-              label: 'Switch account',
-              onPressed: _isChecking
-                  ? null
-                  : () => _restartEntry(context, controller, SpRoutes.signIn),
-            ),
-          ],
+          children: [primaryButton],
         ),
       ),
     );

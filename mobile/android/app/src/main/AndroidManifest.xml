@@ -2,6 +2,8 @@
     <!-- Firebase and Firestore. Only the debug/profile manifests had it,
          so a release build could not reach the cloud. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Scan the PC's pairing QR (asked only when Scan QR is tapped) -->
+    <uses-permission android:name="android.permission.CAMERA"/>
     <application
         android:label="Showroom Pulse"
         android:name="${applicationName}"

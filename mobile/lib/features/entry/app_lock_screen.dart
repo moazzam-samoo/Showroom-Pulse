@@ -55,7 +55,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
         _entered = '';
         _failedAttempts += 1;
         _inlineError = _failedAttempts >= 3
-            ? 'Incorrect PIN. Try again or sign in again.'
+            ? 'Incorrect PIN. Try again or use Forgot PIN.'
             : (controller.pinError ?? 'Incorrect PIN. Try again.');
       });
     }
@@ -84,7 +84,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
   void _forgotPin(MockAppController controller) {
     controller.resetPinAndSignOut();
     Navigator.of(context, rootNavigator: true).pushNamedAndRemoveUntil(
-      SpRoutes.signIn,
+      SpRoutes.welcome,
       (_) => false,
     );
   }
@@ -210,7 +210,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: SpTokens.space16),
                 child: SpTextAction(
-                  label: 'Forgot PIN? Sign in again',
+                  label: 'Forgot PIN? Pair again',
                   underlined: true,
                   onPressed: () => _forgotPin(controller),
                 ),

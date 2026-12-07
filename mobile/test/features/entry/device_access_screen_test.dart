@@ -9,7 +9,7 @@ void main() {
   testWidgets('09 Device Access shows waiting phone, handles offline check, approves to App Lock Setup',
       (tester) async {
     final controller = MockAppController();
-    controller.submitPairingCode('482910', phoneName: 'Saddar Owner Phone');
+    await controller.submitPairingCode('482910', phoneName: 'Saddar Owner Phone');
 
     await tester.pumpWidget(
       ShowroomPulseApp(
@@ -20,13 +20,16 @@ void main() {
     await tester.pump();
 
     expect(find.text('Device Access'), findsOneWidget);
-    expect(find.text('Waiting for the PC to Allow'), findsOneWidget);
+    expect(find.text('Waiting for the PC to Allow'), findsWidgets);
+    expect(find.text('Sample Motors · Saddar'), findsOneWidget);
+    expect(find.text('Switch account'), findsNothing);
     expect(find.text('Saddar Owner Phone'), findsOneWidget);
     expect(find.text('Pending approval'), findsOneWidget);
 
     // Offline check fails cleanly without approving
     controller.setSyncScenario(SyncScenario.offlineNoCache);
     await tester.tap(find.widgetWithText(ElevatedButton, 'Check status'));
+    await tester.pump(const Duration(milliseconds: 220));
     await tester.pump();
     expect(
       find.text('No internet connection. Connect and check status again.'),
@@ -56,7 +59,7 @@ void main() {
   testWidgets('09 Device Access handles denied flow from code 444555',
       (tester) async {
     final controller = MockAppController();
-    controller.submitPairingCode('444555', phoneName: 'Denied Test Phone');
+    await controller.submitPairingCode('444555', phoneName: 'Denied Test Phone');
 
     await tester.pumpWidget(
       ShowroomPulseApp(
@@ -81,7 +84,7 @@ void main() {
     expect(find.text('Enter Pairing Code'), findsOneWidget);
   });
 
-  testWidgets('09 Device Access handles revoked state, clears owner session, and switches account',
+  testWidgets('09 Device Access handles revoked state, clears owner session, and pairs again',
       (tester) async {
     final controller = MockAppController()..startOwnerSession();
     controller.setPairingStatus(PairingStatus.revoked);
@@ -100,9 +103,10 @@ void main() {
     expect(find.text('Phone removed'), findsOneWidget);
     expect(find.textContaining('Rs '), findsNothing);
 
-    await tester.tap(find.text('Switch account'));
+    expect(find.text('Switch account'), findsNothing);
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Pair This Phone Again'));
     await tester.pumpAndSettle();
-    expect(find.text('Sign in to Showroom Pulse'), findsOneWidget);
+    expect(find.text('Six-digit pairing code'), findsOneWidget);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.text('View Demo'), findsOneWidget);
@@ -115,7 +119,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     final controller = MockAppController();
-    controller.submitPairingCode('482910', phoneName: 'Owner Compact Phone');
+    await controller.submitPairingCode('482910', phoneName: 'Owner Compact Phone');
 
     await tester.pumpWidget(
       MediaQuery(

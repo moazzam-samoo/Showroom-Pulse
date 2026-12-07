@@ -256,7 +256,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.isLocked, isFalse);
 
-    // Forgot PIN resets PIN & returns to Sign In
+    // Forgot PIN resets PIN & returns to Welcome (pairing only, M1)
     controller.lockNow();
     await tester.pumpWidget(
       ShowroomPulseApp(
@@ -266,11 +266,11 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.text('Forgot PIN? Sign in again'));
+    await tester.tap(find.text('Forgot PIN? Pair again'));
     await tester.pumpAndSettle();
     expect(controller.isPinConfigured, isFalse);
     expect(controller.isOwner, isFalse);
-    expect(find.text('Sign in to Showroom Pulse'), findsOneWidget);
+    expect(find.widgetWithText(ElevatedButton, 'Enter Pairing Code'), findsOneWidget);
   });
 
   testWidgets('10 App Lock auto-locks owner session on resume, keeps Demo unlocked',

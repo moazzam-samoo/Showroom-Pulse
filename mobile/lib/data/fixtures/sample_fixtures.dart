@@ -13,15 +13,6 @@ import '../models/tax_record.dart';
 import 'fixture_clock.dart';
 import 'fixture_ledger_builder.dart';
 
-enum PairingCodeOutcome {
-  valid,
-  expired,
-  alreadyUsed,
-  phoneLimitReached,
-  willDeny,
-  invalid,
-}
-
 abstract final class SampleFixtures {
   static const String ownerEmail = 'owner@samplemotors.example.test';
   static const String ownerPassword = 'DemoPass123!';
@@ -32,44 +23,6 @@ abstract final class SampleFixtures {
   static const String defaultReturningPin = '1234';
   static const String defaultPhoneName = 'Owner Phone (Android)';
   static const String sampleQrPayload = 'showroompulse://pair?code=482910';
-
-  static String? parsePairingQrCode(String payload) {
-    final uri = Uri.tryParse(payload.trim());
-    if (uri == null ||
-        uri.scheme != 'showroompulse' ||
-        uri.host != 'pair') {
-      return null;
-    }
-    final code = uri.queryParameters['code']?.trim() ?? '';
-    return RegExp(r'^\d{6}$').hasMatch(code) ? code : null;
-  }
-
-  static PairingCodeOutcome classifyPairingCode(
-    String code, {
-    required Set<String> usedCodes,
-  }) {
-    final trimmed = code.trim();
-    if (trimmed.length != 6 || int.tryParse(trimmed) == null) {
-      return PairingCodeOutcome.invalid;
-    }
-    if (usedCodes.contains(trimmed)) {
-      return PairingCodeOutcome.alreadyUsed;
-    }
-    switch (trimmed) {
-      case '482910':
-        return PairingCodeOutcome.valid;
-      case '111222':
-        return PairingCodeOutcome.expired;
-      case '222333':
-        return PairingCodeOutcome.alreadyUsed;
-      case '333444':
-        return PairingCodeOutcome.phoneLimitReached;
-      case '444555':
-        return PairingCodeOutcome.willDeny;
-      default:
-        return PairingCodeOutcome.invalid;
-    }
-  }
 
   static SubscriptionInfo subscriptionPreset(CloudPlanKind kind) {
     switch (kind) {

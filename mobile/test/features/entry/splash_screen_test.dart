@@ -29,10 +29,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
 
-    expect(find.text('Sign In'), findsOneWidget);
     expect(find.text('Enter Pairing Code'), findsOneWidget);
     expect(find.byTooltip('Preview Scenarios'), findsNothing);
-    final rootNavigator = Navigator.of(tester.element(find.text('Sign In')));
+    final rootNavigator = Navigator.of(tester.element(find.text('Enter Pairing Code')));
     expect(rootNavigator.canPop(), isFalse);
     expect(tester.takeException(), isNull);
   });
@@ -99,7 +98,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
 
-    expect(find.text('Sign In'), findsOneWidget);
+    expect(find.text('Enter Pairing Code'), findsOneWidget);
   });
 
   testWidgets('01 Splash handles compact 360dp width, large text, and reduced motion',

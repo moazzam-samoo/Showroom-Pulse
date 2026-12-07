@@ -181,7 +181,7 @@ class PdfPreviewScreen extends StatelessWidget {
                           tone: SpBannerTone.info,
                           icon: Icons.info_outline_rounded,
                           message:
-                              'You can view this sample PDF here. Sign in to see the save and share options.',
+                              'You can view this sample PDF here. Pair this phone to see the save and share options.',
                         ),
                         const SizedBox(height: SpTokens.space12),
                       ] else if (controller.pdfSaveState ==

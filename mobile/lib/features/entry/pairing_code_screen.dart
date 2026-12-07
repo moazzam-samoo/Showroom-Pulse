@@ -10,8 +10,9 @@ import '../../core/widgets/sp_buttons.dart';
 import '../../core/widgets/sp_kpi_card.dart';
 import '../../core/widgets/sp_labeled_field.dart';
 import '../../core/widgets/sp_status_banner.dart';
-import '../../data/fixtures/sample_fixtures.dart';
+import '../../data/cloud/pairing_client.dart';
 import '../../state/app_state_scope.dart';
+import 'qr_scanner.dart';
 
 class PairingCodeScreen extends StatefulWidget {
   const PairingCodeScreen({
@@ -26,16 +27,25 @@ class PairingCodeScreen extends StatefulWidget {
 }
 
 class _PairingCodeScreenState extends State<PairingCodeScreen> {
-  late final TextEditingController _phoneNameController = TextEditingController(
-    text: SampleFixtures.defaultPhoneName,
-  );
+  final TextEditingController _phoneNameController = TextEditingController();
   final TextEditingController _codeController = TextEditingController();
 
   bool _scanTab = false;
   bool _isVerifying = false;
+  bool _isScanning = false;
   String? _phoneNameError;
   String? _errorBanner;
   String? _scanBanner;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final model = await AppStateScope.read(context).deviceModel();
+      if (mounted && _phoneNameController.text.isEmpty) _phoneNameController.text = model;
+    });
+  }
 
   @override
   void dispose() {
@@ -64,10 +74,11 @@ class _PairingCodeScreenState extends State<PairingCodeScreen> {
     if (!mounted) return;
 
     final controller = AppStateScope.read(context);
-    final err = controller.submitPairingCode(
+    final err = await controller.submitPairingCode(
       _codeController.text,
       phoneName: phoneName,
     );
+    if (!mounted) return;
 
     setState(() => _isVerifying = false);
     if (err != null) {
@@ -78,15 +89,31 @@ class _PairingCodeScreenState extends State<PairingCodeScreen> {
     Navigator.of(context).pushReplacementNamed(SpRoutes.deviceAccess);
   }
 
-  void _simulateQrScan() {
-    final parsed =
-        SampleFixtures.parsePairingQrCode(SampleFixtures.sampleQrPayload);
-    if (parsed == null) return;
-    _codeController.text = parsed;
+  Future<void> _scanQr() async {
+    setState(() => _isScanning = true);
+    final result = await AppStateScope.read(context).qrScanner.scan(context);
+    if (!mounted) return;
     setState(() {
-      _scanTab = false;
-      _errorBanner = null;
-      _scanBanner = 'QR code read: $parsed. Tap Verify Pairing Code to continue.';
+      _isScanning = false;
+      switch (result) {
+        case QrRead(:final payload):
+          final code = PairingQr.codeOf(payload);
+          if (code == null) {
+            _errorBanner = 'This is not a Showroom Pulse pairing code.';
+            _scanBanner = null;
+          } else {
+            _codeController.text = code;
+            _errorBanner = null;
+            _scanBanner = 'QR code read: $code. Tap Verify Pairing Code to continue.';
+          }
+          _scanTab = false;
+        case QrCameraDenied():
+          _errorBanner = 'Camera not allowed. Type the 6 digits instead.';
+          _scanBanner = null;
+          _scanTab = false;
+        case QrCancelled():
+          break;
+      }
     });
   }
 
@@ -118,7 +145,7 @@ class _PairingCodeScreenState extends State<PairingCodeScreen> {
                       const SizedBox(width: SpTokens.space8),
                       Expanded(
                         child: _ModeTabButton(
-                          label: 'Try QR Code',
+                          label: 'Scan QR',
                           icon: Icons.qr_code_scanner_rounded,
                           selected: _scanTab,
                           onTap: () => setState(() => _scanTab = true),
@@ -166,7 +193,7 @@ class _PairingCodeScreenState extends State<PairingCodeScreen> {
                     SpLabeledField(
                       label: 'Phone name',
                       controller: _phoneNameController,
-                      hintText: SampleFixtures.defaultPhoneName,
+                      hintText: 'Owner Phone',
                       errorText: _phoneNameError,
                       textInputAction: TextInputAction.next,
                       enabled: !_isVerifying,
@@ -238,23 +265,25 @@ class _PairingCodeScreenState extends State<PairingCodeScreen> {
                           ),
                           const SizedBox(height: SpTokens.space12),
                           const Text(
-                            'Example QR Code',
+                            'Scan the QR on your PC',
                             style: SpTypography.headlineMd,
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: SpTokens.space8),
                           Text(
-                            'Use the example QR code to see how connecting a phone works.',
+                            'On your PC open Settings → Cloud → Pair a phone, then point the camera at the QR code.',
                             textAlign: TextAlign.center,
                             style: SpTypography.bodyMd.copyWith(
                               color: SpColors.textSecondary,
                             ),
                           ),
                           const SizedBox(height: SpTokens.space16),
-                          SpSecondaryButton(
-                            label: 'Use Sample Code',
-                            icon: Icons.qr_code_2_rounded,
-                            onPressed: _simulateQrScan,
+                          SpPrimaryButton(
+                            label: 'Open Camera',
+                            icon: Icons.photo_camera_outlined,
+                            isLoading: _isScanning,
+                            loadingLabel: 'Opening camera...',
+                            onPressed: _scanQr,
                           ),
                           const SizedBox(height: SpTokens.space8),
                           SpTextAction(
@@ -291,16 +320,6 @@ class _PairingCodeScreenState extends State<PairingCodeScreen> {
                     isLoading: _isVerifying,
                     loadingLabel: 'Verifying...',
                     onPressed: _scanTab ? null : _verify,
-                  ),
-                  const SizedBox(height: SpTokens.space8),
-                  Center(
-                    child: SpTextAction(
-                      label: 'Sign in instead',
-                      onPressed: _isVerifying
-                          ? null
-                          : () => Navigator.of(context)
-                              .pushReplacementNamed(SpRoutes.signIn),
-                    ),
                   ),
                 ],
               ),

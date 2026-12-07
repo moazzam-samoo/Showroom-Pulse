@@ -25,27 +25,16 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Privacy'), findsOneWidget);
-    expect(find.text('Sign In'), findsOneWidget);
+    expect(find.text('Sign In'), findsNothing);
     expect(find.text('Enter Pairing Code'), findsOneWidget);
     expect(find.text('View Demo'), findsOneWidget);
 
     expect(
-      tester.getSize(find.widgetWithText(ElevatedButton, 'Sign In')).height,
-      greaterThanOrEqualTo(48),
-    );
-    expect(
       tester
-          .getSize(find.widgetWithText(OutlinedButton, 'Enter Pairing Code'))
+          .getSize(find.widgetWithText(ElevatedButton, 'Enter Pairing Code'))
           .height,
       greaterThanOrEqualTo(48),
     );
-
-    await tester.tap(find.text('Sign In'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Sign In'), findsWidgets);
-
-    await tester.pageBack();
-    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Enter Pairing Code'));
     await tester.pumpAndSettle();

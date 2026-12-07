@@ -51,10 +51,23 @@ class _SplashScreenState extends State<SplashScreen> {
     _timer = Timer(widget.checkDelay, _completeCheck);
   }
 
-  void _completeCheck() {
+  Future<void> _completeCheck() async {
     if (!mounted) return;
     final controller = AppStateScope.read(context);
     final nav = Navigator.of(context);
+    // A paired phone, or a pairing the app was closed during (plan Task 2).
+    final String? resume;
+    try {
+      resume = await controller.resumeAtStart();
+    } catch (_) {
+      if (mounted) setState(() => _hasError = true);
+      return;
+    }
+    if (!mounted) return;
+    if (resume != null) {
+      nav.pushReplacementNamed(resume);
+      return;
+    }
     switch (controller.startupScenario) {
       case StartupScenario.firstLaunch:
         nav.pushReplacementNamed(SpRoutes.welcome);

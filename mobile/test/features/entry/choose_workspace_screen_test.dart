@@ -100,9 +100,7 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.text('Sign In with Another Account'));
-    await tester.pumpAndSettle();
-    expect(find.text('Sign in to Showroom Pulse'), findsOneWidget);
+    expect(find.text('Sign In with Another Account'), findsNothing);
   });
 
   testWidgets('08 Choose Showroom opens cached offline snapshot through App Lock',
@@ -164,9 +162,10 @@ void main() {
     expect(find.text('No showroom access'), findsOneWidget);
     expect(find.textContaining('Rs '), findsNothing);
 
-    await tester.tap(find.text('Sign In Again'));
+    expect(find.text('Sign In Again'), findsNothing);
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Enter Pairing Code'));
     await tester.pumpAndSettle();
-    expect(find.text('Sign in to Showroom Pulse'), findsOneWidget);
+    expect(find.text('Six-digit pairing code'), findsOneWidget);
   });
 
   testWidgets('08 Choose Showroom handles 360dp width, large text, and reduced motion',

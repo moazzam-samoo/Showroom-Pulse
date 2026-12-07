@@ -99,12 +99,6 @@ class WelcomeScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   SpPrimaryButton(
-                    label: 'Sign In',
-                    onPressed: () =>
-                        Navigator.of(context).pushNamed(SpRoutes.signIn),
-                  ),
-                  const SizedBox(height: SpTokens.space12),
-                  SpSecondaryButton(
                     label: 'Enter Pairing Code',
                     icon: Icons.qr_code_scanner_rounded,
                     onPressed: () =>

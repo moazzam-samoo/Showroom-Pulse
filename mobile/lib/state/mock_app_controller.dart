@@ -1,7 +1,12 @@
 import 'package:flutter/foundation.dart';
 
+import '../core/navigation/sp_routes.dart';
 import '../data/app_clock.dart';
+import '../data/cloud/pairing_client.dart';
 import '../data/fixtures/sample_fixtures.dart';
+import '../data/fixtures/sample_pairing_client.dart';
+import '../data/session_store.dart';
+import '../features/entry/qr_scanner.dart';
 import '../data/models/subscription_info.dart';
 import '../data/workspace_source.dart';
 import 'app_scenarios.dart';
@@ -21,8 +26,14 @@ class MockAppController extends ChangeNotifier {
     this.firebaseReady = true,
     WorkspaceSource? owner,
     AppClock? clock,
+    PairingClient? pairing,
+    SessionStore? sessions,
+    Future<String?> Function()? deviceModel,
+    this.qrScanner = const SampleQrScanner(),
   })  : clock = clock ?? AppClock.fixture,
         ownerSource = owner,
+        sessions = sessions ?? SessionStore.memory(),
+        _deviceModel = deviceModel,
         _ownerSession = WorkspaceSessionState(
           dataset: SampleFixtures.buildOwnerWorkspace()
               .withClock(clock ?? AppClock.fixture),
@@ -31,7 +42,32 @@ class MockAppController extends ChangeNotifier {
         _demoSession = WorkspaceSessionState(
           dataset: SampleFixtures.buildDemoWorkspace(),
           cachedDocsMb: 4.2,
-        );
+        ) {
+    this.pairing = pairing ?? SamplePairingClient(isOffline: () => _offline);
+  }
+
+  /// Pairing with the owner's PC (sample codes when none is given).
+  late final PairingClient pairing;
+
+  /// What survives an app kill: the pending pairing and the saved session.
+  final SessionStore sessions;
+
+  /// The camera for the PC's pairing QR.
+  final QrScanner qrScanner;
+
+  final Future<String?> Function()? _deviceModel;
+
+  bool get _offline =>
+      syncScenario == SyncScenario.offlineNoCache || syncScenario == SyncScenario.offlineCached;
+
+  /// The phone's model for the Phone name field (03).
+  Future<String> deviceModel() async {
+    try {
+      final name = (await _deviceModel?.call())?.trim() ?? '';
+      if (name.isNotEmpty) return name.length > 60 ? name.substring(0, 60) : name;
+    } catch (_) {}
+    return SampleFixtures.defaultPhoneName;
+  }
 
   /// False when Firebase did not start; the owner flows (Tasks 2–3) then
   /// show "Unable to verify access". Demo never needs it.
@@ -66,10 +102,14 @@ class MockAppController extends ChangeNotifier {
       WorkspaceAccessScenario.assignedSingle;
 
   PairingStatus pairingStatus = PairingStatus.idle;
-  bool _willDenyPendingPairing = false;
   String pendingPhoneName = SampleFixtures.defaultPhoneName;
   String? pairingError;
-  final Set<String> usedPairingCodes = <String>{};
+
+  /// The showroom named on the code (09 Showroom row).
+  String? pairingShowroom;
+
+  /// When the PC allowed this phone (the member doc's `pairedAt`).
+  DateTime? pairedAt;
 
   bool isPinConfigured = false;
   bool isLocked = false;
@@ -129,7 +169,6 @@ class MockAppController extends ChangeNotifier {
     isLocked = false;
     pinError = null;
     pairingStatus = PairingStatus.idle;
-    _willDenyPendingPairing = false;
     notifyListeners();
   }
 
@@ -157,66 +196,163 @@ class MockAppController extends ChangeNotifier {
     }
     if (email == SampleFixtures.pendingEmail) {
       pairingStatus = PairingStatus.waiting;
-      _willDenyPendingPairing = false;
       notifyListeners();
       return SignInResult.pendingDevice;
     }
     return SignInResult.invalidCredentials;
   }
 
-  // Pairing flow
-  String? submitPairingCode(String rawCode, {required String phoneName}) {
-    final cleanPhone = phoneName.trim().isEmpty
-        ? SampleFixtures.defaultPhoneName
-        : phoneName.trim();
-    pendingPhoneName = cleanPhone;
+  // Pairing flow (plan Task 2)
+  static const unknownCodeText = 'Enter a valid 6-digit pairing code from your branch PC.';
+  static const usedOrExpiredText = 'This code was already used or has expired. Make a new code on the PC.';
+  static const offlinePairText = 'No internet connection. Connect to pair this phone.';
+  static const offlineCheckText = 'No internet connection. Connect and check status again.';
+  static const closedText = 'The PC closed pairing without a decision. Make a new code on the PC.';
 
-    if (syncScenario == SyncScenario.offlineNoCache ||
-        syncScenario == SyncScenario.offlineCached) {
-      pairingError = 'No internet connection. Connect to pair this phone.';
-      notifyListeners();
-      return pairingError;
-    }
+  /// Asks the PC on [rawCode]. Null when the PC got the request (then 09
+  /// waits for Allow / Deny); otherwise the error to show on 03.
+  Future<String?> submitPairingCode(String rawCode, {required String phoneName}) async {
+    final code = rawCode.trim();
+    var name = phoneName.trim();
+    if (name.isEmpty) name = SampleFixtures.defaultPhoneName;
+    if (name.length > 60) name = name.substring(0, 60);
+    pendingPhoneName = name;
+    if (!PairingQr.isCode(code)) return _pairingFailed(unknownCodeText);
 
-    final outcome = SampleFixtures.classifyPairingCode(
-      rawCode,
-      usedCodes: usedPairingCodes,
-    );
-    switch (outcome) {
-      case PairingCodeOutcome.valid:
-        usedPairingCodes.add(rawCode.trim());
+    // Saved first: if the app dies while the PC decides, the next start
+    // picks it up again.
+    final pending = PendingPairing(code: code, phoneName: name, askedAt: clock.now());
+    await sessions.setPendingPairing(pending);
+    final result = await pairing.ask(code, name);
+    switch (result) {
+      case AskSent(:final ws, :final showroom):
+        await sessions.setPendingPairing(pending.withShowroom(ws, showroom));
+        pairingShowroom = showroom;
+        pairedAt = null;
         pairingStatus = PairingStatus.waiting;
-        _willDenyPendingPairing = false;
         pairingError = null;
         notifyListeners();
         return null;
-      case PairingCodeOutcome.willDeny:
-        usedPairingCodes.add(rawCode.trim());
-        pairingStatus = PairingStatus.waiting;
-        _willDenyPendingPairing = true;
-        pairingError = null;
-        notifyListeners();
-        return null;
-      case PairingCodeOutcome.expired:
-        pairingError = 'This pairing code has expired. Generate a new code on the PC.';
-      case PairingCodeOutcome.alreadyUsed:
-        pairingError = 'This code was already used. Generate a new code on the PC.';
-      case PairingCodeOutcome.phoneLimitReached:
-        pairingError = 'All phones on your plan are in use. Remove one on the PC.';
-      case PairingCodeOutcome.invalid:
-        pairingError = 'Enter a valid 6-digit pairing code from your branch PC.';
+      case AskUnknownCode():
+        await sessions.setPendingPairing(null);
+        return _pairingFailed(unknownCodeText);
+      case AskUsedOrExpired():
+        await sessions.setPendingPairing(null);
+        return _pairingFailed(usedOrExpiredText);
+      case AskOffline():
+        await sessions.setPendingPairing(null);
+        return _pairingFailed(offlinePairText);
+      case AskFailed(:final message):
+        await sessions.setPendingPairing(null);
+        return _pairingFailed(message == UnavailablePairingClient.message
+            ? message
+            : 'Could not reach the server. Try again.');
     }
-    notifyListeners();
-    return pairingError;
   }
 
-  void checkPairingStatus() {
-    if (pairingStatus == PairingStatus.waiting) {
-      pairingStatus = _willDenyPendingPairing
-          ? PairingStatus.denied
-          : PairingStatus.approved;
+  String _pairingFailed(String message) {
+    pairingError = message;
+    notifyListeners();
+    return message;
+  }
+
+  /// Reads the PC's decision once. Returns an error to show, or null.
+  Future<String?> checkPairingStatus() async {
+    final pending = sessions.pendingPairing;
+    if (pending == null || pairingStatus != PairingStatus.waiting) return null;
+    final d = await pairing.decision(pending.code);
+    switch (d) {
+      case DecisionWaiting():
+        return null;
+      case DecisionOffline():
+        return offlineCheckText;
+      case DecisionPaired(:final ws, :final showroom):
+        return _confirmMember(pending.withShowroom(ws, showroom), onMissing: PairingStatus.waiting);
+      case DecisionDenied():
+        await sessions.setPendingPairing(null);
+        _setPairing(PairingStatus.denied);
+        return null;
+      case DecisionClosed():
+        // The PC may have allowed it and cleaned up the code since.
+        if (pending.ws != null) return _confirmMember(pending, onMissing: PairingStatus.closed);
+        await sessions.setPendingPairing(null);
+        _setPairing(PairingStatus.closed);
+        return null;
+    }
+  }
+
+  /// The member doc decides: active saves the session before Approved shows.
+  Future<String?> _confirmMember(PendingPairing pending, {required PairingStatus onMissing}) async {
+    final m = await pairing.member(pending.ws!);
+    switch (m) {
+      case MemberActive(pairedAt: final at):
+        await sessions.setSession(
+            SavedSession(ws: pending.ws!, showroom: pending.showroom ?? '', phoneName: pending.phoneName));
+        await sessions.setPendingPairing(null);
+        pairedAt = at;
+        _setPairing(PairingStatus.approved);
+        return null;
+      case MemberRevoked():
+        await sessions.setPendingPairing(null);
+        _setPairing(PairingStatus.revoked);
+        return null;
+      case MemberMissing():
+        if (onMissing != PairingStatus.waiting) {
+          await sessions.setPendingPairing(null);
+          _setPairing(onMissing);
+        }
+        return null;
+      case MemberOffline():
+        return offlineCheckText;
+    }
+  }
+
+  void _setPairing(PairingStatus status) {
+    pairingStatus = status;
+    pairingError = null;
+    notifyListeners();
+  }
+
+  /// Enter New Pairing Code: forget the old request.
+  Future<void> startNewPairing() async {
+    await sessions.setPendingPairing(null);
+    pairingShowroom = null;
+    pairedAt = null;
+    _setPairing(PairingStatus.idle);
+  }
+
+  /// 01 Splash, before anything else: a saved session or a pairing the app
+  /// was closed during. Returns the route to open, or null for the usual start.
+  Future<String?> resumeAtStart() async {
+    if (sessions.session != null && !isPinConfigured) {
+      startOwnerSession();
+      return SpRoutes.appLockSetup;
+    }
+    final pending = sessions.pendingPairing;
+    if (pending == null) return null;
+    pendingPhoneName = pending.phoneName;
+    pairingShowroom = pending.showroom;
+    pairingStatus = PairingStatus.waiting;
+    if (pending.ws != null) {
+      final m = await pairing.member(pending.ws!);
+      switch (m) {
+        case MemberActive(pairedAt: final at):
+          await sessions.setSession(
+              SavedSession(ws: pending.ws!, showroom: pending.showroom ?? '', phoneName: pending.phoneName));
+          await sessions.setPendingPairing(null);
+          pairedAt = at;
+          pairingStatus = PairingStatus.approved;
+          startOwnerSession();
+          return SpRoutes.appLockSetup;
+        case MemberRevoked():
+          await sessions.setPendingPairing(null);
+          pairingStatus = PairingStatus.revoked;
+        case MemberMissing() || MemberOffline():
+          break; // 09 polls the code
+      }
     }
     notifyListeners();
+    return SpRoutes.deviceAccess;
   }
 
   // App Lock

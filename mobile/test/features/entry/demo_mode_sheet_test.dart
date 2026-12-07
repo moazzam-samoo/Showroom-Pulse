@@ -39,7 +39,7 @@ void main() {
     await tester.tap(find.text('Back to Welcome'));
     await tester.pumpAndSettle();
     expect(controller.sessionMode, SessionMode.signedOut);
-    expect(find.text('Sign In'), findsOneWidget);
+    expect(find.text('Enter Pairing Code'), findsOneWidget);
 
     // Open again and Start Demo
     await tester.tap(find.text('View Demo'));
@@ -58,7 +58,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(controller.sessionMode, SessionMode.signedOut);
-    expect(find.text('Sign In'), findsOneWidget);
+    expect(find.text('Enter Pairing Code'), findsOneWidget);
 
     // Owner session remained untouched
     controller.startOwnerSession();
@@ -113,7 +113,7 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
-    expect(find.text('Sign In'), findsOneWidget);
+    expect(find.text('Enter Pairing Code'), findsOneWidget);
   });
 }
 // Authored by: Moazzam Samoo

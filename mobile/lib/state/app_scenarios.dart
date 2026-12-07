@@ -7,7 +7,7 @@ enum StartupScenario {
   startupError,
 }
 
-enum PairingStatus { idle, waiting, approved, denied, revoked }
+enum PairingStatus { idle, waiting, approved, denied, revoked, closed }
 
 enum SyncScenario {
   synced,

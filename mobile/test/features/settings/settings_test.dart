@@ -124,7 +124,7 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Sign Out'));
     await tester.pumpAndSettle();
     expect(controller.isOwner, isFalse);
-    expect(find.text('Sign In'), findsOneWidget);
+    expect(find.text('Enter Pairing Code'), findsOneWidget);
   });
 
   testWidgets('15 Settings handles 360dp width and 1.4x text scale without overflow',

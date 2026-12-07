@@ -209,7 +209,7 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
               icon: Icons.lock_person_outlined,
               title: 'No showroom access',
               message:
-                  'Pair this phone again from Windows: Settings → Cloud → Pair a phone, or sign in with another owner account.',
+                  'Pair this phone again from Windows: Settings → Cloud → Pair a phone, then enter the new code.',
             ),
           ],
         );
@@ -264,14 +264,7 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
             onPressed: () =>
                 Navigator.of(context).pushReplacementNamed(SpRoutes.pairing),
           ),
-          const SizedBox(height: SpTokens.space8),
-          SpSecondaryButton(
-            label: 'Sign In with Another Account',
-            onPressed: () {
-              controller.signOut();
-              Navigator.of(context).pushReplacementNamed(SpRoutes.signIn);
-            },
-          ),
+
         ];
       case WorkspaceAccessScenario.offlineNoCache:
         buttons = [
@@ -281,10 +274,10 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
           ),
           const SizedBox(height: SpTokens.space8),
           SpSecondaryButton(
-            label: 'Sign In Again',
+            label: 'Enter Pairing Code',
             onPressed: () {
               controller.signOut();
-              Navigator.of(context).pushReplacementNamed(SpRoutes.signIn);
+              Navigator.of(context).pushReplacementNamed(SpRoutes.pairing);
             },
           ),
         ];
@@ -295,14 +288,6 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
             onPressed: () {
               controller.signOut();
               Navigator.of(context).pushReplacementNamed(SpRoutes.pairing);
-            },
-          ),
-          const SizedBox(height: SpTokens.space8),
-          SpSecondaryButton(
-            label: 'Sign In Again',
-            onPressed: () {
-              controller.signOut();
-              Navigator.of(context).pushReplacementNamed(SpRoutes.signIn);
             },
           ),
         ];
