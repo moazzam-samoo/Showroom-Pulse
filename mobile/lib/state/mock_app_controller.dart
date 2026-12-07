@@ -16,7 +16,7 @@ enum SignInResult {
 }
 
 class MockAppController extends ChangeNotifier {
-  MockAppController()
+  MockAppController({this.firebaseReady = true})
       : _ownerSession = WorkspaceSessionState(
           dataset: SampleFixtures.buildOwnerWorkspace(),
           cachedDocsMb: 12.4,
@@ -25,6 +25,10 @@ class MockAppController extends ChangeNotifier {
           dataset: SampleFixtures.buildDemoWorkspace(),
           cachedDocsMb: 4.2,
         );
+
+  /// False when Firebase did not start; the owner flows (Tasks 2–3) then
+  /// show "Unable to verify access". Demo never needs it.
+  final bool firebaseReady;
 
   SessionMode _sessionMode = SessionMode.signedOut;
   WorkspaceSessionState _ownerSession;

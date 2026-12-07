@@ -27,9 +27,14 @@ class ShowroomPulseApp extends StatefulWidget {
     this.controller,
     this.initialRoute = SpRoutes.splash,
     this.splashDelay = const Duration(milliseconds: 900),
+    this.firebaseReady = true,
   });
 
   final MockAppController? controller;
+
+  /// Whether Firebase started (see `FirebaseBootstrap`); used when the app
+  /// makes its own controller.
+  final bool firebaseReady;
   final String initialRoute;
   final Duration splashDelay;
 
@@ -40,7 +45,7 @@ class ShowroomPulseApp extends StatefulWidget {
 class _ShowroomPulseAppState extends State<ShowroomPulseApp>
     with WidgetsBindingObserver {
   late final MockAppController _controller =
-      widget.controller ?? MockAppController();
+      widget.controller ?? MockAppController(firebaseReady: widget.firebaseReady);
 
   @override
   void initState() {
