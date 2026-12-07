@@ -9,6 +9,7 @@ import '../models/investment_record.dart';
 import '../models/payment_record.dart';
 import '../models/sale_record.dart';
 import '../models/tax_record.dart';
+import '../app_clock.dart';
 import 'fixture_clock.dart';
 
 class WorkspaceDataset {
@@ -30,6 +31,8 @@ class WorkspaceDataset {
     required this.taxReceipts,
     required this.taxRemittances,
     required this.alerts,
+    this.taxEnabled = true,
+    this.clock = AppClock.fixture,
   });
 
   final String workspaceUid;
@@ -50,7 +53,48 @@ class WorkspaceDataset {
   final List<TaxRemittanceRecord> taxRemittances;
   final List<AlertRecord> alerts;
 
-  DateTime get _now => FixtureClock.now;
+  /// Sales tax is switched on on the PC (`taxConfig.enabled`).
+  final bool taxEnabled;
+
+  /// "Now" for every derived figure (due today, this month...).
+  final AppClock clock;
+
+  DateTime get _now => clock.now();
+
+  WorkspaceDataset withClock(AppClock clock) => copyWith(clock: clock);
+
+  WorkspaceDataset copyWith({
+    List<CustomerRecord>? customers,
+    List<BikeRecord>? bikes,
+    List<ContractRecord>? contracts,
+    List<PaymentRecord>? payments,
+    List<SaleRecord>? sales,
+    List<ExpenseRecord>? expenses,
+    List<AlertRecord>? alerts,
+    DateTime? lastSyncedAt,
+    AppClock? clock,
+  }) =>
+      WorkspaceDataset(
+        workspaceUid: workspaceUid,
+        showroomName: showroomName,
+        branchUid: branchUid,
+        branchName: branchName,
+        branchCode: branchCode,
+        ownerName: ownerName,
+        lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
+        customers: customers ?? this.customers,
+        bikes: bikes ?? this.bikes,
+        contracts: contracts ?? this.contracts,
+        payments: payments ?? this.payments,
+        sales: sales ?? this.sales,
+        expenses: expenses ?? this.expenses,
+        poolSummaries: poolSummaries,
+        taxReceipts: taxReceipts,
+        taxRemittances: taxRemittances,
+        alerts: alerts ?? this.alerts,
+        taxEnabled: taxEnabled,
+        clock: clock ?? this.clock,
+      );
 
   List<BikeRecord> get availableBikes =>
       bikes.where((b) => b.status == BikeStatus.available).toList();
@@ -65,9 +109,11 @@ class WorkspaceDataset {
         (sum, b) => sum + b.cashSalePricePaisa,
       );
 
-  List<ContractRecord> get activeContracts => contracts
-      .where((c) => c.derivedStatus(_now) != ContractStatusEnum.completed)
-      .toList();
+  /// Open contracts, as the PC counts them (not completed, not defaulted).
+  List<ContractRecord> get activeContracts => contracts.where((c) {
+        final s = c.derivedStatus(_now);
+        return s != ContractStatusEnum.completed && s != ContractStatusEnum.defaulted;
+      }).toList();
 
   List<ContractRecord> get contractsDueToday {
     final today = DateTime(_now.year, _now.month, _now.day);
@@ -107,18 +153,29 @@ class WorkspaceDataset {
   int get totalVerifiedRemainingPaisa =>
       activeContracts.fold<int>(0, (sum, c) => sum + c.remainingPaisa);
 
-  List<SaleRecord> get todayCashSales {
+  /// Every sale dated today, cash and installment, like the PC's Dashboard
+  /// (`SalesService.calculateDashboardStats`).
+  List<SaleRecord> get todaySales {
     final today = DateTime(_now.year, _now.month, _now.day);
     return sales.where((s) {
       final d = DateTime(s.saleDate.year, s.saleDate.month, s.saleDate.day);
-      return s.saleType == SaleType.cash && d == today;
+      return d == today;
     }).toList();
   }
 
-  int get todaySalesCount => todayCashSales.length;
+  int get todaySalesCount => todaySales.length;
 
+  /// What was received today (an installment sale counts its down payment).
   int get todaySalesPaisa =>
-      todayCashSales.fold<int>(0, (sum, s) => sum + s.netAmountPaisa);
+      todaySales.fold<int>(0, (sum, s) => sum + s.receivedPaisa);
+
+  List<SaleRecord> get thisMonthSales => sales
+      .where((s) =>
+          s.saleDate.year == _now.year && s.saleDate.month == _now.month)
+      .toList();
+
+  int get thisMonthSalesPaisa =>
+      thisMonthSales.fold<int>(0, (sum, s) => sum + s.receivedPaisa);
 
   List<SaleRecord> get thisMonthCashSales {
     return sales.where((s) {

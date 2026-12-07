@@ -1,8 +1,9 @@
 import 'package:flutter/foundation.dart';
 
-import '../data/fixtures/fixture_clock.dart';
+import '../data/app_clock.dart';
 import '../data/fixtures/sample_fixtures.dart';
 import '../data/models/subscription_info.dart';
+import '../data/workspace_source.dart';
 import 'app_scenarios.dart';
 import 'workspace_session_state.dart';
 
@@ -16,9 +17,15 @@ enum SignInResult {
 }
 
 class MockAppController extends ChangeNotifier {
-  MockAppController({this.firebaseReady = true})
-      : _ownerSession = WorkspaceSessionState(
-          dataset: SampleFixtures.buildOwnerWorkspace(),
+  MockAppController({
+    this.firebaseReady = true,
+    WorkspaceSource? owner,
+    AppClock? clock,
+  })  : clock = clock ?? AppClock.fixture,
+        ownerSource = owner,
+        _ownerSession = WorkspaceSessionState(
+          dataset: SampleFixtures.buildOwnerWorkspace()
+              .withClock(clock ?? AppClock.fixture),
           cachedDocsMb: 12.4,
         ),
         _demoSession = WorkspaceSessionState(
@@ -29,6 +36,24 @@ class MockAppController extends ChangeNotifier {
   /// False when Firebase did not start; the owner flows (Tasks 2–3) then
   /// show "Unable to verify access". Demo never needs it.
   final bool firebaseReady;
+
+  /// "Now" for the owner session (Pakistan time; fixed in tests and previews).
+  final AppClock clock;
+
+  /// Where the owner's showroom comes from. Null: the sample data (tests,
+  /// previews) until Tasks 2–4 wire the cloud source.
+  final WorkspaceSource? ownerSource;
+
+  /// Shows the owner source's last complete copy, if it has one.
+  Future<void> loadOwnerFromSource() async {
+    final dataset = await ownerSource?.cached();
+    if (dataset == null) return;
+    _ownerSession = WorkspaceSessionState(
+      dataset: dataset.withClock(clock),
+      cachedDocsMb: _ownerSession.cachedDocsMb,
+    );
+    notifyListeners();
+  }
 
   SessionMode _sessionMode = SessionMode.signedOut;
   WorkspaceSessionState _ownerSession;
@@ -354,7 +379,7 @@ class MockAppController extends ChangeNotifier {
         syncScenario = SyncScenario.synced;
       }
       if (syncScenario == SyncScenario.synced) {
-        workspace.lastUpdated = FixtureClock.now;
+        workspace.lastUpdated = workspace.dataset.clock.now();
       }
     }
     notifyListeners();

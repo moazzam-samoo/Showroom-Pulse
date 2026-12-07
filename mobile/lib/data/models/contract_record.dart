@@ -38,6 +38,7 @@ class ContractRecord {
     required this.lastInstallmentPaisa,
     required this.totalPaidPaisa,
     required this.status,
+    this.isWaived = false,
   });
 
   final String uid;
@@ -58,11 +59,14 @@ class ContractRecord {
   final int lastInstallmentPaisa;
   final int totalPaidPaisa;
   final ContractStatusEnum status;
+  final bool isWaived;
 
   int get grossPaisa => totalAmountPaisa + taxPaisa;
   int get upfrontPaisa => downPaymentPaisa + taxPaisa;
-  int get remainingPaisa =>
-      (totalAmountPaisa - totalPaidPaisa).clamp(0, totalAmountPaisa);
+  /// Nothing is left on a completed or waived contract.
+  int get remainingPaisa => status == ContractStatusEnum.completed || isWaived
+      ? 0
+      : (totalAmountPaisa - totalPaidPaisa).clamp(0, totalAmountPaisa);
 
   ContractSnapshot toContractSnapshot() => ContractSnapshot(
         totalAmount: totalAmountPaisa / 100.0,

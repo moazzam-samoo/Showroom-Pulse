@@ -14,7 +14,6 @@ import '../../core/widgets/sp_list_row.dart';
 import '../../core/widgets/sp_state_view.dart';
 import '../../core/widgets/sp_status_badge.dart';
 import '../../core/widgets/sp_status_banner.dart';
-import '../../data/fixtures/fixture_clock.dart';
 import '../../data/models/bike_record.dart';
 import '../../data/models/contract_record.dart';
 import '../../data/models/customer_record.dart';
@@ -149,7 +148,7 @@ class ContractDetailScreen extends StatelessWidget {
       );
     }
 
-    final now = FixtureClock.now;
+    final now = ds.clock.now();
     final customer = ds.customerByUid(contract.customerUid);
     final bike = ds.bikeByUid(contract.bikeUid);
     final status = contract.derivedStatus(now);

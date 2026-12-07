@@ -60,7 +60,7 @@ class FirestoreSyncStore implements SyncStore {
       throw SyncNetworkException('$what: timed out');
     }
     if (const {429, 500, 502, 503, 504}.contains(r.statusCode)) {
-      throw SyncNetworkException('$what: HTTP ${r.statusCode}');
+      throw SyncNetworkException.http('$what: HTTP ${r.statusCode}', r.statusCode);
     }
     return r;
   }

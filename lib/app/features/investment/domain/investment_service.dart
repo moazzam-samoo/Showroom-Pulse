@@ -37,12 +37,18 @@ class CategoryFinancials {
   final double injected;
   final double available;
   final double earnedProfit;
+  final double withdrawn;
+  final double allocated; // Σ bike.fundedBy<pool>
+  final double returned; // sale and installment revenue back to the pool
 
   CategoryFinancials({
     required this.category,
     required this.injected,
     required this.available,
     this.earnedProfit = 0.0,
+    this.withdrawn = 0.0,
+    this.allocated = 0.0,
+    this.returned = 0.0,
   });
 }
 
@@ -640,6 +646,9 @@ class InvestmentService extends GetxService {
         injected: injected, // Represents raw cash initially put into business
         available: available, // Represents perfectly tracked balance at this exact second
         earnedProfit: earnedProfit,
+        withdrawn: withdrawn,
+        allocated: bikePurchases,
+        returned: returns,
       ));
     }
 

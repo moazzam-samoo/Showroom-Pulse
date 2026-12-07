@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:isar_community/isar.dart';
 import 'package:showroom_sync/showroom_sync.dart';
 import 'package:tahir_showroom/app/data/models/app_settings.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
@@ -129,6 +130,18 @@ void main() {
     expect(sale.data['customerUid'], customer.uid);
     expect(sale.data['contractUid'], contract.uid);
     expect(sale.data['saleType'], 'installment');
+  });
+
+  test('contract and sale records carry number = the local id', () async {
+    final bike = await env.addBike();
+    final customer = await env.addCustomer();
+    final contract = await env.addContract(bike: bike, customer: customer);
+    final all = await snapshot();
+    final c = all.singleWhere((r) => r.type == 'contract');
+    final s = all.singleWhere((r) => r.type == 'sale');
+    expect(c.data['number'], contract.id);
+    final sale = await env.isar.sales.where().findFirst();
+    expect(s.data['number'], sale!.id);
   });
 
   test('a purchase batch points to its supplier; an investment row to what it paid for', () async {

@@ -69,7 +69,7 @@ class InstallmentCalculator {
     // balance after the last month and the contract never closed.
     double monthlyEMI = _roundUpEmi(loanAmount, months);
     double lastInstallment =
-        months == 1 ? loanAmount : loanAmount - monthlyEMI * (months - 1);
+        lastInstallmentFor(loan: loanAmount, monthlyEMI: monthlyEMI, months: months);
     if (loanAmount <= 0) {
       monthlyEMI = 0;
       lastInstallment = 0;
@@ -83,6 +83,14 @@ class InstallmentCalculator {
       monthlyEMI: monthlyEMI,
       lastInstallment: lastInstallment,
     );
+  }
+
+  /// The final installment: the loan less the other months' EMIs (the whole
+  /// loan for a one-month plan, 0 when nothing is owed).
+  static double lastInstallmentFor(
+      {required double loan, required double monthlyEMI, required int months}) {
+    if (loan <= 0) return 0;
+    return months <= 1 ? loan : loan - monthlyEMI * (months - 1);
   }
 
   /// Largest of the "nice" steps (100, 50, 10, 1) whose rounded-up EMI still

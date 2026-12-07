@@ -1,4 +1,4 @@
-import '../../data/fixtures/fixture_clock.dart';
+import '../../data/app_clock.dart';
 import '../../data/fixtures/fixture_ledger_builder.dart';
 import '../../data/models/expense_record.dart';
 import '../../data/models/pdf_document_spec.dart';
@@ -88,8 +88,8 @@ abstract final class ReportsCalculator {
     WorkspaceDataset ds,
     ReportRangeFilter range,
   ) {
-    final now = FixtureClock.now;
-    final today = FixtureClock.today;
+    final now = ds.clock.now();
+    final today = ds.clock.today();
     final weekStart = today.subtract(const Duration(days: 6));
 
     bool inRange(DateTime dt) {

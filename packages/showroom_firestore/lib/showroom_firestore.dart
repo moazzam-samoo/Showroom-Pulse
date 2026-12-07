@@ -3,6 +3,7 @@
 library;
 
 export 'src/codec.dart';
+export 'src/firestore_docs.dart';
 export 'src/firestore_sync_store.dart';
 export 'src/id_token_client.dart';
 // Authored by: Moazzam Samoo

@@ -10,7 +10,6 @@ import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_search_field.dart';
 import '../../core/widgets/sp_state_view.dart';
 import '../../core/widgets/sp_status_banner.dart';
-import '../../data/fixtures/fixture_clock.dart';
 import '../../data/models/customer_record.dart';
 import '../../data/models/subscription_info.dart';
 import '../../state/app_scenarios.dart';
@@ -73,7 +72,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
     final filtered = isBlocked
         ? const <CustomerRecord>[]
         : _filterCustomers(ds.customers, ws.customersQuery);
-    final now = FixtureClock.now;
+    final now = ds.clock.now();
 
     return Scaffold(
       appBar: SpAppBar(

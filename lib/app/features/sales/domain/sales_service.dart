@@ -214,9 +214,10 @@ class SalesService {
   }
 
   /// Calculate dashboard statistics
-  Future<Map<String, dynamic>> calculateDashboardStats() async {
+  /// [now] is for tests (the parity fixture); the app passes nothing.
+  Future<Map<String, dynamic>> calculateDashboardStats({DateTime? now}) async {
     final isar = _isarService.isar;
-    final now = DateTime.now();
+    now ??= DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final yesterday = today.subtract(const Duration(days: 1));
     final firstDayOfMonth = DateTime(now.year, now.month, 1);

@@ -12,7 +12,7 @@ import '../../core/widgets/sp_list_row.dart';
 import '../../core/widgets/sp_state_view.dart';
 import '../../core/widgets/sp_status_banner.dart';
 import '../../core/widgets/sp_sync_subtitle.dart';
-import '../../data/fixtures/fixture_clock.dart';
+import '../../data/app_clock.dart';
 import '../../data/fixtures/fixture_ledger_builder.dart';
 import '../../data/models/sale_record.dart';
 import '../../data/models/subscription_info.dart';
@@ -271,7 +271,7 @@ class OwnerHomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: SpTokens.space4),
                 Text(
-                  '${ds.todaySalesCount} ${ds.todaySalesCount == 1 ? 'bike' : 'bikes'} · ${SpFormatters.formatDate(FixtureClock.today)}',
+                  '${ds.todaySalesCount} ${ds.todaySalesCount == 1 ? 'bike' : 'bikes'} · ${SpFormatters.formatDate(ds.clock.today())}',
                   style: SpTypography.tabular(SpTypography.labelSm),
                 ),
               ],

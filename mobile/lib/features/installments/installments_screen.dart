@@ -12,7 +12,6 @@ import '../../core/widgets/sp_filter_pills.dart';
 import '../../core/widgets/sp_state_view.dart';
 import '../../core/widgets/sp_status_badge.dart';
 import '../../core/widgets/sp_status_banner.dart';
-import '../../data/fixtures/fixture_clock.dart';
 import '../../data/models/contract_record.dart';
 import '../../data/models/subscription_info.dart';
 import '../../state/app_scenarios.dart';
@@ -207,7 +206,7 @@ class _ContractSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = FixtureClock.now;
+    final now = AppStateScope.of(context).currentWorkspace.dataset.clock.now();
     final today = DateTime(now.year, now.month, now.day);
     final status = contract.derivedStatus(now);
     final nextDue = contract.nextDueDate(now);

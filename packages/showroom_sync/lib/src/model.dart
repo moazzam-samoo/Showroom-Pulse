@@ -96,8 +96,16 @@ class CommandOutcome {
 /// The network or Firestore could not be reached. Nothing is lost: the
 /// caller retries later.
 class SyncNetworkException implements Exception {
-  const SyncNetworkException([this.message = 'Network unavailable']);
+  const SyncNetworkException([this.message = 'Network unavailable']) : status = null;
+
+  /// The server answered but was busy or failing (429, 5xx).
+  const SyncNetworkException.http(this.message, int this.status);
+
   final String message;
+
+  /// The HTTP status when the server answered but was busy (429, 5xx); null
+  /// when it could not be reached at all (no connection, timeout).
+  final int? status;
   @override
   String toString() => 'SyncNetworkException: $message';
 }

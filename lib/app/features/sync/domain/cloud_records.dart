@@ -159,6 +159,7 @@ abstract final class CloudRecords {
         }
         for (final c in contracts) {
           out.add(rec('contract', c, {
+            'number': c.id, // shown as "Contract #12", like the PC
             'bikeUid': bikeUid[c.bikeId],
             'customerUid': customerUid[c.customerId],
             'cashPricePaisa': paisa(c.cashPrice),
@@ -211,6 +212,7 @@ abstract final class CloudRecords {
         }
         for (final s in sales) {
           out.add(rec('sale', s, {
+            'number': s.id, // shown as "Invoice #34", like the PC
             'saleType': s.saleType.name,
             'saleDate': _date(s.saleDate),
             'bikeUid': bikeUid[s.bikeId],
