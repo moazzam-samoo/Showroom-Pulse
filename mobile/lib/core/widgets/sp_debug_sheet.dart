@@ -203,6 +203,12 @@ class _DebugScenarioSheetBody extends StatelessWidget {
             const SizedBox(height: SpTokens.space16),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
+              title: const Text('Simulate empty alerts (12)'),
+              value: controller.simulateEmptyAlerts,
+              onChanged: controller.setSimulateEmptyAlerts,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
               title: const Text('Simulate PDF save failure'),
               value: controller.simulatePdfSaveFailure,
               onChanged: controller.setSimulatePdfSaveFailure,

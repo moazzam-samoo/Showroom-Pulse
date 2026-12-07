@@ -28,6 +28,8 @@ abstract final class SpColors {
   static const Color accentSelected = cyan;
 
   static const Color overlayScrim = Color(0x520F172A); // 32% navy scrim
+  static const Color successText = Color(0xFF15803D);
+  static const Color warningText = Color(0xFFC2410C);
   static const Color errorText = Color(0xFFB3261E);
   static const Color errorSurface = Color(0xFFFDF2F2);
 }

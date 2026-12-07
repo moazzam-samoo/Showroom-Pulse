@@ -1,20 +1,9 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'core/navigation/sp_routes.dart';
 import 'core/theme/sp_theme.dart';
-import 'core/theme/sp_tokens.dart';
-import 'core/theme/sp_typography.dart';
-import 'core/utils/sp_formatters.dart';
 import 'core/utils/sp_motion.dart';
-import 'core/widgets/sp_amount_text.dart';
-import 'core/widgets/sp_app_bar.dart';
 import 'core/widgets/sp_bottom_nav_shell.dart';
-import 'core/widgets/sp_buttons.dart';
-import 'core/widgets/sp_debug_sheet.dart';
-import 'core/widgets/sp_kpi_card.dart';
-import 'core/widgets/sp_logo.dart';
-import 'core/widgets/sp_sync_subtitle.dart';
 import 'features/entry/app_lock_screen.dart';
 import 'features/entry/app_lock_setup_screen.dart';
 import 'features/entry/choose_workspace_screen.dart';
@@ -25,6 +14,9 @@ import 'features/entry/password_recovery_screen.dart';
 import 'features/entry/sign_in_screen.dart';
 import 'features/entry/splash_screen.dart';
 import 'features/entry/welcome_screen.dart';
+import 'features/home/owner_home_screen.dart';
+import 'features/more/more_screen.dart';
+import 'features/reports/reports_screen.dart';
 import 'state/app_scenarios.dart';
 import 'state/app_state_scope.dart';
 import 'state/mock_app_controller.dart';
@@ -187,163 +179,10 @@ class FoundationShellHost extends StatelessWidget {
     }
     return SpBottomNavShell(
       onExitDemo: () => _handleExitDemo(context, controller),
-      homeBuilder: (_) => const _FoundationHomeTab(),
-      reportsBuilder: (_) => const _FoundationPlaceholderTab(
-        title: 'Reports',
-        summary: 'Reports screen (13) will be built in Phase 2.',
-      ),
-      moreBuilder: (_) => const _FoundationPlaceholderTab(
-        title: 'More',
-        summary: 'More menu (14) will be built in Phase 2.',
-      ),
-    );
-  }
-}
-
-class _FoundationHomeTab extends StatelessWidget {
-  const _FoundationHomeTab();
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = AppStateScope.of(context);
-    final ws = controller.currentWorkspace;
-    final ds = ws.dataset;
-
-    return Scaffold(
-      appBar: SpAppBar(
-        title: ds.showroomName,
-        subtitleWidget: SpSyncSubtitle(
-          branchName: ds.branchName,
-          statusText:
-              'Updated from PC · ${SpFormatters.formatShortDateTime(ws.lastUpdated)}',
-        ),
-        actions: [
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Preview Scenarios',
-              onPressed: () => SpDebugSheet.show(context),
-              icon: const Icon(Icons.tune_rounded),
-            ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(SpTokens.space16),
-        children: [
-          const Center(child: SpLogo(size: 64)),
-          const SizedBox(height: SpTokens.space12),
-          Text(
-            '${controller.isDemo ? 'Demo' : 'Owner'} Workspace · ${controller.subscription.title}',
-            textAlign: TextAlign.center,
-            style: SpTypography.labelSm,
-          ),
-          const SizedBox(height: SpTokens.space16),
-          SpKpiCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text("Today's Sales", style: SpTypography.bodyStrong),
-                const SizedBox(height: SpTokens.space4),
-                SpAmountText(
-                  SpFormatters.formatPkr(ds.todaySalesPaisa),
-                  style: SpTypography.displayLg,
-                  textAlign: TextAlign.start,
-                ),
-                const SizedBox(height: SpTokens.space4),
-                Text(
-                  '${ds.todaySalesCount} bikes · ${SpFormatters.formatDate(ws.lastUpdated)}',
-                  style: SpTypography.labelSm,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: SpTokens.space12),
-          Row(
-            children: [
-              Expanded(
-                child: SpKpiCard(
-                  cyanTint: true,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Available Cash', style: SpTypography.labelSm),
-                      const SizedBox(height: SpTokens.space4),
-                      SpAmountText(
-                        SpFormatters.formatPkr(ds.availableCashPaisa),
-                        style: SpTypography.headlineMd,
-                        textAlign: TextAlign.start,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: SpTokens.space12),
-              Expanded(
-                child: SpKpiCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Due EMIs', style: SpTypography.labelSm),
-                      const SizedBox(height: SpTokens.space4),
-                      SpAmountText(
-                        '${ds.dueTodayAndOverdueCount} due · ${SpFormatters.formatPkr(ds.dueTodayAndOverduePaisa)}',
-                        style: SpTypography.headlineMd,
-                        textAlign: TextAlign.start,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: SpTokens.space16),
-          if (controller.isDemo)
-            SpPrimaryButton(
-              label: 'Exit Demo Session',
-              onPressed: () {
-                controller.exitDemo();
-                Navigator.of(context, rootNavigator: true)
-                    .pushNamedAndRemoveUntil(SpRoutes.welcome, (_) => false);
-              },
-            ),
-          if (kDebugMode) ...[
-            const SizedBox(height: SpTokens.space8),
-            SpSecondaryButton(
-              label: 'Open Debug Scenario Sheet',
-              onPressed: () => SpDebugSheet.show(context),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _FoundationPlaceholderTab extends StatelessWidget {
-  const _FoundationPlaceholderTab({
-    required this.title,
-    required this.summary,
-  });
-
-  final String title;
-  final String summary;
-
-  @override
-  Widget build(BuildContext context) {
-    final ds = AppStateScope.of(context).currentWorkspace.dataset;
-    return Scaffold(
-      appBar: SpAppBar(
-        title: title,
-        subtitle: '${ds.showroomName} · ${ds.branchName}',
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(SpTokens.space16),
-        child: Center(
-          child: Text(
-            summary,
-            textAlign: TextAlign.center,
-            style: SpTypography.bodyMd,
-          ),
-        ),
+      homeBuilder: (_) => const OwnerHomeScreen(),
+      reportsBuilder: (_) => const ReportsScreen(),
+      moreBuilder: (_) => MoreScreen(
+        onExitDemo: () => _handleExitDemo(context, controller),
       ),
     );
   }

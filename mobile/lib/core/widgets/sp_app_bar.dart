@@ -23,7 +23,7 @@ class SpAppBar extends StatelessWidget implements PreferredSizeWidget {
   final List<Widget>? actions;
 
   @override
-  Size get preferredSize => const Size.fromHeight(SpTokens.appBarHeight + 8);
+  Size get preferredSize => const Size.fromHeight(SpTokens.appBarHeight + 12);
 
   @override
   Widget build(BuildContext context) {
@@ -35,6 +35,7 @@ class SpAppBar extends StatelessWidget implements PreferredSizeWidget {
         ),
       ),
       child: AppBar(
+        toolbarHeight: SpTokens.appBarHeight + 12,
         automaticallyImplyLeading: false,
         leading: showBack
             ? IconButton(

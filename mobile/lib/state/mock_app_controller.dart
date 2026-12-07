@@ -50,6 +50,7 @@ class MockAppController extends ChangeNotifier {
   String? pinError;
 
   bool isRefreshing = false;
+  bool simulateEmptyAlerts = false;
   bool simulateDeletionFailure = false;
   bool simulatePdfSaveFailure = false;
   MockPdfSaveState pdfSaveState = MockPdfSaveState.idle;
@@ -427,6 +428,11 @@ class MockAppController extends ChangeNotifier {
 
   void setSimulateDeletionFailure(bool value) {
     simulateDeletionFailure = value;
+    notifyListeners();
+  }
+
+  void setSimulateEmptyAlerts(bool value) {
+    simulateEmptyAlerts = value;
     notifyListeners();
   }
 

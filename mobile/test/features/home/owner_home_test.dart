@@ -1,0 +1,249 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:showroom_pulse_mobile/app.dart';
+import 'package:showroom_pulse_mobile/core/navigation/sp_routes.dart';
+import 'package:showroom_pulse_mobile/core/theme/sp_colors.dart';
+import 'package:showroom_pulse_mobile/core/widgets/sp_sync_subtitle.dart';
+import 'package:showroom_pulse_mobile/data/models/subscription_info.dart';
+import 'package:showroom_pulse_mobile/state/app_scenarios.dart';
+import 'package:showroom_pulse_mobile/state/mock_app_controller.dart';
+
+void main() {
+  testWidgets('11 Owner Home displays reconciled KPIs, shortcuts, activity, and navigation',
+      (tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = const Size(390, 884);
+    addTearDown(tester.view.reset);
+
+    final controller = MockAppController()..startOwnerSession();
+    await tester.pumpWidget(
+      ShowroomPulseApp(
+        controller: controller,
+        initialRoute: SpRoutes.shell,
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Sample Motors'), findsOneWidget);
+    expect(find.textContaining('Saddar'), findsWidgets);
+    expect(find.textContaining('Synced · 10 Dec, 4:12 pm'), findsOneWidget);
+    final syncIcon = tester.widget<Icon>(
+      find.descendant(
+        of: find.byType(SpSyncSubtitle),
+        matching: find.byIcon(Icons.cloud_done_outlined),
+      ),
+    );
+    expect(syncIcon.color, SpColors.successText);
+    final syncText = tester.widget<Text>(
+      find.descendant(
+        of: find.byType(SpSyncSubtitle),
+        matching: find.byType(Text),
+      ),
+    );
+    final hasGreenSyncedSpan = (syncText.textSpan as TextSpan?)?.children?.any(
+          (span) =>
+              span is TextSpan &&
+              (span.text?.contains('Synced') ?? false) &&
+              span.style?.color == SpColors.successText,
+        ) ??
+        false;
+    expect(hasGreenSyncedSpan, isTrue);
+    expect(find.byTooltip('Alerts'), findsOneWidget);
+
+    // Reconciled KPIs
+    expect(find.text("Today's Sales"), findsOneWidget);
+    expect(find.text('Rs 3,10,000'), findsOneWidget);
+    expect(find.text('2 bikes · 10 Dec 2026'), findsOneWidget);
+    expect(find.text('Available Cash'), findsOneWidget);
+    expect(find.text('Rs 15,73,000'), findsOneWidget);
+    expect(find.text('Due EMIs'), findsOneWidget);
+    expect(find.text('3 due'), findsOneWidget);
+    expect(find.text('Rs 50,000'), findsOneWidget);
+
+    // Showroom shortcuts
+    expect(find.text('Showroom'), findsOneWidget);
+    expect(find.text('Stock'), findsOneWidget);
+    expect(find.text('Installments'), findsOneWidget);
+    expect(find.text('5'), findsNWidgets(2));
+
+    // Recent activity & navigation
+    expect(find.text('Recent Activity'), findsOneWidget);
+
+    // Tap Today's Sales -> Reports tab
+    await tester.tap(find.text("Today's Sales"));
+    await tester.pump();
+    expect(controller.currentWorkspace.activeTabIndex, 1);
+
+    // Switch back to Home and tap Bell -> 12 Alerts
+    controller.setTabIndex(0);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Alerts'));
+    await tester.pumpAndSettle();
+    expect(find.text('Alerts'), findsOneWidget);
+    expect(find.text('Saddar · 3 unread'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sample Motors'), findsOneWidget);
+
+    // Scroll to installment activity row and tap -> Contract Detail preview
+    final aliActivity = find.textContaining('Ali Demo');
+    await tester.scrollUntilVisible(aliActivity, 150);
+    expect(aliActivity, findsWidgets);
+    await tester.tap(aliActivity.first);
+    await tester.pumpAndSettle();
+    expect(find.text('Contract Detail'), findsWidgets);
+  });
+
+  testWidgets('11 Owner Home handles stale, offline cached, cloud off, deleted, loading, and plan banners',
+      (tester) async {
+    final controller = MockAppController()..startOwnerSession();
+    await tester.pumpWidget(
+      ShowroomPulseApp(
+        controller: controller,
+        initialRoute: SpRoutes.shell,
+      ),
+    );
+    await tester.pump();
+
+    // Stale > 1 day keeps KPIs readable
+    controller.setSyncScenario(SyncScenario.staleOverOneDay);
+    await tester.pump();
+    expect(
+      find.textContaining('The PC has not sent updates since'),
+      findsOneWidget,
+    );
+    expect(find.text('Rs 3,10,000'), findsOneWidget);
+
+    // Cloud turned off keeps KPIs readable
+    controller.setSyncScenario(SyncScenario.cloudTurnedOff);
+    await tester.pump();
+    expect(
+      find.textContaining('Cloud turned off on the PC'),
+      findsOneWidget,
+    );
+    expect(find.text('Rs 15,73,000'), findsOneWidget);
+
+    // Offline cached keeps KPIs readable and renders Orange Offline state
+    controller.setSyncScenario(SyncScenario.offlineCached);
+    await tester.pump();
+    expect(find.textContaining('Offline preview'), findsOneWidget);
+    expect(find.text('Rs 3,10,000'), findsOneWidget);
+    expect(find.textContaining('Offline · 10 Dec, 4:12 pm'), findsOneWidget);
+    final offlineIcon = tester.widget<Icon>(
+      find.descendant(
+        of: find.byType(SpSyncSubtitle),
+        matching: find.byIcon(Icons.cloud_off_rounded),
+      ),
+    );
+    expect(offlineIcon.color, SpColors.warningText);
+    final offlineText = tester.widget<Text>(
+      find.descendant(
+        of: find.byType(SpSyncSubtitle),
+        matching: find.byType(Text),
+      ),
+    );
+    final hasOrangeOfflineSpan = (offlineText.textSpan as TextSpan?)
+            ?.children
+            ?.any(
+              (span) =>
+                  span is TextSpan &&
+                  (span.text?.contains('Offline') ?? false) &&
+                  span.style?.color == SpColors.warningText,
+            ) ??
+        false;
+    expect(hasOrangeOfflineSpan, isTrue);
+
+    // Subscription grace shows safe PC renewal guidance
+    controller.setSyncScenario(SyncScenario.synced);
+    controller.setCloudPlanKind(CloudPlanKind.grace);
+    await tester.pump();
+    expect(
+      find.textContaining('Renew on your Windows PC: Settings → Cloud'),
+      findsOneWidget,
+    );
+    controller.setCloudPlanKind(CloudPlanKind.active);
+
+    // Online copy deleted hides business KPIs and shows Red Needs attention
+    controller.setSyncScenario(SyncScenario.onlineCopyDeleted);
+    await tester.pump();
+    expect(find.text('Online copy deleted'), findsWidgets);
+    expect(find.textContaining('Needs attention'), findsOneWidget);
+    expect(find.text('Rs 3,10,000'), findsNothing);
+
+    // Sync error retry shows Red Needs attention
+    controller.setSyncScenario(SyncScenario.errorRetry);
+    await tester.pump();
+    expect(find.textContaining('Needs attention · Sync failed'), findsOneWidget);
+    final errorIcon = tester.widget<Icon>(
+      find.descendant(
+        of: find.byType(SpSyncSubtitle),
+        matching: find.byIcon(Icons.error_outline_rounded),
+      ),
+    );
+    expect(errorIcon.color, SpColors.errorText);
+    final errorText = tester.widget<Text>(
+      find.descendant(
+        of: find.byType(SpSyncSubtitle),
+        matching: find.byType(Text),
+      ),
+    );
+    final hasRedAttentionSpan = (errorText.textSpan as TextSpan?)
+            ?.children
+            ?.any(
+              (span) =>
+                  span is TextSpan &&
+                  (span.text?.contains('Needs attention') ?? false) &&
+                  span.style?.color == SpColors.errorText,
+            ) ??
+        false;
+    expect(hasRedAttentionSpan, isTrue);
+
+    // Offline no-cache & retry
+    controller.setSyncScenario(SyncScenario.offlineNoCache);
+    await tester.pump();
+    expect(find.text('Offline · No saved snapshot'), findsWidgets);
+    expect(find.text('Rs 3,10,000'), findsNothing);
+    expect(find.text('Retry'), findsOneWidget);
+
+    // Loading state
+    controller.setSyncScenario(SyncScenario.loading);
+    await tester.pump();
+    expect(find.text('Loading'), findsOneWidget);
+    expect(find.text('Rs 3,10,000'), findsNothing);
+  });
+
+  testWidgets('11 Owner Home adapts cleanly to 360dp width and 1.4x text scale',
+      (tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+
+    final controller = MockAppController()
+      ..startOwnerSession()
+      ..setSyncScenario(SyncScenario.staleOverOneDay);
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(
+          size: Size(360, 800),
+          textScaler: TextScaler.linear(1.4),
+          disableAnimations: true,
+        ),
+        child: ShowroomPulseApp(
+          controller: controller,
+          initialRoute: SpRoutes.shell,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('08 Dec, 4:12 pm'), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    controller.setSyncScenario(SyncScenario.synced);
+    await tester.pump();
+    expect(find.textContaining('10 Dec, 4:12 pm'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
+// Authored by: Moazzam Samoo
