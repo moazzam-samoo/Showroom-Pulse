@@ -12,7 +12,7 @@ import 'codec.dart';
 /// docs/plans/spike-s3-sync.md:
 ///
 /// ```
-/// {root}/workspaces/{wid}                      changeSeq
+/// {root}/workspaces/{wid}                      changeSeq, publishedSeq, pcSeenAt, pcCloudOn, proofState, proofAt
 /// {root}/workspaces/{wid}/commands/{uid}       create-only, status
 /// {root}/workspaces/{wid}/records/{type}_{uid} seq, deleted, data
 /// ```
@@ -20,12 +20,16 @@ import 'codec.dart';
 /// [root] is empty in production and `sync_spike/<run>` for the spike, so
 /// tests never touch real data. Reads and writes are counted for the cost
 /// estimate.
-class FirestoreSyncStore implements SyncStore {
-  FirestoreSyncStore(this._client, {required this.projectId, this.root = ''});
+class FirestoreSyncStore implements SyncStore, WorkspaceStatusWriter {
+  FirestoreSyncStore(this._client,
+      {required this.projectId, this.root = '', this.host = 'https://firestore.googleapis.com'});
 
   final http.Client _client;
   final String projectId;
   final String root;
+
+  /// `http://127.0.0.1:8085` for the emulator (tests only).
+  final String host;
 
   /// Billed document reads and writes since the store was made.
   int reads = 0;
@@ -46,7 +50,7 @@ class FirestoreSyncStore implements SyncStore {
   }
 
   Uri _url(String name, [String verb = '']) =>
-      Uri.parse('https://firestore.googleapis.com/v1/$name$verb');
+      Uri.parse('$host/v1/$name$verb');
 
   Future<http.Response> _call(Future<http.Response> Function() send, String what) async {
     final http.Response r;
@@ -347,6 +351,50 @@ class FirestoreSyncStore implements SyncStore {
       throw SeqConflictException(await changeSeq(workspace));
     }
     _fail(commit, 'publish');
+  }
+
+  // ---- R1: heartbeat and status for the phone ----
+
+  @override
+  Future<void> writeHeartbeat(String workspace, {required int? publishedSeq}) => _writeWorkspace(
+        workspace,
+        {'pcCloudOn': true, if (publishedSeq != null) 'publishedSeq': publishedSeq},
+        serverTime: 'pcSeenAt',
+        what: 'heartbeat',
+      );
+
+  @override
+  Future<void> writeStatus(String workspace, {bool? cloudOn, String? proofState}) {
+    if (proofState != null && !WorkspaceStatusWriter.proofStates.contains(proofState)) {
+      throw ArgumentError.value(proofState, 'proofState');
+    }
+    return _writeWorkspace(
+      workspace,
+      {if (cloudOn != null) 'pcCloudOn': cloudOn, if (proofState != null) 'proofState': proofState},
+      serverTime: proofState == null ? null : 'proofAt',
+      what: 'status',
+    );
+  }
+
+  /// Updates only [fields] (and [serverTime]) of an existing workspace
+  /// document: the rules allow its create with `changeSeq` only.
+  Future<void> _writeWorkspace(String workspace, Map<String, Object?> fields,
+      {String? serverTime, required String what}) async {
+    final r = await _post(_db, ':commit', {
+      'writes': [
+        {
+          'update': {'name': docName(workspace, ''), 'fields': FirestoreCodec.encodeFields(fields)},
+          'updateMask': {'fieldPaths': fields.keys.toList()},
+          if (serverTime != null)
+            'updateTransforms': [
+              {'fieldPath': serverTime, 'setToServerValue': 'REQUEST_TIME'},
+            ],
+          'currentDocument': {'exists': true},
+        },
+      ],
+    }, what);
+    if (r.statusCode != 200) _fail(r, what);
+    writes++;
   }
 
   // ---- pull ----

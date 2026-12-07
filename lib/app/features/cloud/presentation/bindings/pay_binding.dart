@@ -9,6 +9,7 @@ import '../../data/firebase_cloud.dart';
 import '../../domain/cloud_account.dart';
 import '../../domain/cloud_offer.dart';
 import '../../domain/cloud_status_service.dart';
+import '../../domain/workspace_status.dart';
 import '../controllers/pay_controller.dart';
 
 /// Pay / Renew (screen 3) with the real Firebase pieces.
@@ -21,6 +22,7 @@ class PayBinding {
         pickImage: pickReceipt,
         initialPlanId: planId,
         initialPeriod: period,
+        workspaceStatus: WorkspaceStatus(CloudConnection.statusWriter()),
         subscription: () =>
             Get.isRegistered<CloudStatusService>() ? Get.find<CloudStatusService>().subscription.value : null,
         onSent: () {

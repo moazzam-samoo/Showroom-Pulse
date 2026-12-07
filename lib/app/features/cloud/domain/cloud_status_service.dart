@@ -9,13 +9,18 @@ import 'package:showroom_firestore/showroom_firestore.dart';
 import 'cloud_subscription.dart';
 import 'cloud_sync_service.dart';
 import 'payment_proof.dart';
+import 'workspace_status.dart';
 
 /// The online showroom's trial or plan (`subscriptions/<ws>`), for screen 5
 /// and the banner. Read at start, every [every] and when Settings → Cloud
 /// opens; the last one read is kept, so offline still shows it.
 class CloudStatusService extends GetxService {
   CloudStatusService(
-      {required this.read, this.readProof, this.every = const Duration(hours: 6), DateTime Function()? clock})
+      {required this.read,
+      this.readProof,
+      this.workspaceStatus,
+      this.every = const Duration(hours: 6),
+      DateTime Function()? clock})
       : clock = clock ?? DateTime.now;
 
   /// `subscriptions/<ws>`, or null.
@@ -23,6 +28,9 @@ class CloudStatusService extends GetxService {
 
   /// `payment_proofs/<ws>` (screen 3), or null; a failure keeps the last one.
   final Future<ProofState?> Function(String workspace)? readProof;
+
+  /// Writes the payment state the phone shows when it changed (plan Task 1b).
+  final WorkspaceStatus? workspaceStatus;
   final Duration? every;
   final DateTime Function() clock;
 
@@ -79,15 +87,18 @@ class CloudStatusService extends GetxService {
       final d = await read(ws);
       final before = subscription.value?.proof;
       ProofState? proof = before;
+      var proofRead = false;
       final rp = readProof;
       if (rp != null && d != null) {
         try {
           proof = await rp(ws);
+          proofRead = true;
         } catch (e) {
           debugPrint('Payment proof not read: $e');
         }
       }
       if (await stale()) return;
+      if (proofRead) await workspaceStatus?.proof(ws, proof);
       final updated = d == null ? null : CloudSubscription.fromDoc(d).withProof(proof);
       subscription.value = updated;
       offline.value = false;

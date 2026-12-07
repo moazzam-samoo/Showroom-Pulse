@@ -38,4 +38,20 @@ abstract interface class SyncStore {
   /// conflict, and the caller re-checks what the cloud holds.
   Future<int> publish(String workspace, List<SyncRecord> records, {required int afterSeq});
 }
+
+/// R1: what the branch PC tells the owner's phone on `workspaces/<ws>`,
+/// next to `changeSeq` (plan Task 1b). Never the records themselves.
+abstract interface class WorkspaceStatusWriter {
+  /// The payment states the phone shows.
+  static const proofStates = {'none', 'waiting', 'rejected'};
+
+  /// After a publish run that ended synced: `pcSeenAt` (server time),
+  /// `pcCloudOn: true` and, when given, `publishedSeq` (the `changeSeq` of a
+  /// complete round). Needs sync to be allowed.
+  Future<void> writeHeartbeat(String workspace, {required int? publishedSeq});
+
+  /// `pcCloudOn` (false when Cloud is turned off) and/or `proofState` (with
+  /// `proofAt` as server time). Allowed also after sync stopped.
+  Future<void> writeStatus(String workspace, {bool? cloudOn, String? proofState});
+}
 // Authored by: Moazzam Samoo

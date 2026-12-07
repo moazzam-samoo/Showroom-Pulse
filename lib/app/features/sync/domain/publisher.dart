@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:isar_community/isar.dart';
 import 'package:showroom_sync/showroom_sync.dart';
 import 'package:tahir_showroom/app/data/models/publish_state.dart';
@@ -57,7 +58,9 @@ class PublishRun {
 /// it never skips a change and never sends one twice. Records go in chunks;
 /// each sent chunk is remembered at once, so a cut connection resumes.
 class Publisher {
-  Publisher(this.isar, this.store, {required this.workspace, this.chunkSize = 400, this.holdMarker});
+  Publisher(this.isar, this.store,
+      {required this.workspace, this.chunkSize = 400, this.holdMarker, WorkspaceStatusWriter? heartbeat})
+      : heartbeat = heartbeat ?? (store is WorkspaceStatusWriter ? store as WorkspaceStatusWriter : null);
 
   final Isar isar;
   final SyncStore store;
@@ -68,6 +71,9 @@ class Publisher {
 
   /// `FileService.cloudPublishHoldMarker`: present after a restore or reset.
   final File? holdMarker;
+
+  /// Where the heartbeat goes (plan Task 1b): the store itself when it can.
+  final WorkspaceStatusWriter? heartbeat;
 
   /// One run at a time per database and workspace: a second run waits, so
   /// an older snapshot can never land after a newer one.
@@ -114,6 +120,7 @@ class Publisher {
       for (var attempt = 0; attempt < 2; attempt++) {
         try {
           final r = await _round();
+          await _beat();
           return PublishRun(
               published: published + r.published, deleted: deleted + r.deleted, status: PublishStatus.synced);
         } on _Partial catch (p) {
@@ -193,6 +200,19 @@ class Publisher {
     }
     assert(sentTombstones == tombstones);
     return (published: sent, deleted: sentTombstones);
+  }
+
+  /// After a complete round: the phone applies copies up to `publishedSeq`
+  /// only. A failed heartbeat never fails the publish; the next run writes it.
+  Future<void> _beat() async {
+    final h = heartbeat;
+    if (h == null) return;
+    try {
+      final seq = (await isar.publishStates.get(1))?.lastSeq;
+      await h.writeHeartbeat(workspace, publishedSeq: seq == null || seq < 0 ? null : seq);
+    } on Object catch (e) {
+      debugPrint('Cloud heartbeat not written: $e');
+    }
   }
 
   /// Replaces the local publish state with what the cloud holds now.

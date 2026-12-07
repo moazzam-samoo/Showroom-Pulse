@@ -30,6 +30,17 @@ void main() {
         root: 'sync_spike/run-1',
       );
 
+  test('host points the store at the emulator', () async {
+    final log = <http.Request>[];
+    final s = FirestoreSyncStore(MockClient((r) async {
+      log.add(r);
+      return http.Response('{"error":{"code":404}}', 404);
+    }), projectId: 'demo-showroom', host: 'http://127.0.0.1:8085');
+    expect(await s.changeSeq('ws-1'), 0);
+    expect(log.single.url.toString(),
+        'http://127.0.0.1:8085/v1/projects/demo-showroom/databases/(default)/documents/workspaces/ws-1');
+  });
+
   test('paths live under the scratch root', () {
     final s = storeWith((_) async => http.Response('{}', 200));
     expect(s.docName('ws-1', 'commands/c1'),
@@ -158,6 +169,74 @@ void main() {
       final writes = (commit['writes'] as List).cast<Map<String, dynamic>>();
       expect(writes[1]['currentDocument'], {'updateTime': '2026-12-06T10:00:01Z'});
       expect(writes[2]['currentDocument'], {'updateTime': '2026-12-06T10:00:00.123456Z'});
+    });
+  });
+
+  group('heartbeat and status (the phone reads them)', () {
+    const ws = 'projects/p/databases/(default)/documents/sync_spike/run-1/workspaces/ws-1';
+    Future<Map<String, dynamic>> oneWrite(Future<void> Function(FirestoreSyncStore s) call) async {
+      final log = <http.Request>[];
+      await call(storeWith((r) async => http.Response('{"writeResults":[{}]}', 200), log: log));
+      expect(log.single.url.path, endsWith(':commit'));
+      return ((jsonDecode(log.single.body) as Map)['writes'] as List).single as Map<String, dynamic>;
+    }
+
+    test('heartbeat: pcCloudOn true and publishedSeq, pcSeenAt as server time, only on an existing workspace',
+        () async {
+      final w = await oneWrite((s) => s.writeHeartbeat('ws-1', publishedSeq: 12));
+      expect(w['update']['name'], ws);
+      expect(w['update']['fields'], {
+        'pcCloudOn': {'booleanValue': true},
+        'publishedSeq': {'integerValue': '12'},
+      });
+      expect(w['updateMask'], {
+        'fieldPaths': ['pcCloudOn', 'publishedSeq'],
+      });
+      expect(w['updateTransforms'], [
+        {'fieldPath': 'pcSeenAt', 'setToServerValue': 'REQUEST_TIME'},
+      ]);
+      expect(w['currentDocument'], {'exists': true});
+    });
+
+    test('heartbeat without publishedSeq leaves it alone', () async {
+      final w = await oneWrite((s) => s.writeHeartbeat('ws-1', publishedSeq: null));
+      expect(w['updateMask'], {
+        'fieldPaths': ['pcCloudOn'],
+      });
+    });
+
+    test('status: Cloud off, no data fields', () async {
+      final w = await oneWrite((s) => s.writeStatus('ws-1', cloudOn: false));
+      expect(w['update']['fields'], {
+        'pcCloudOn': {'booleanValue': false},
+      });
+      expect(w['updateMask'], {
+        'fieldPaths': ['pcCloudOn'],
+      });
+      expect(w.containsKey('updateTransforms'), isFalse);
+    });
+
+    test('status: the payment state with proofAt as server time, never the TID or amount', () async {
+      final w = await oneWrite((s) => s.writeStatus('ws-1', proofState: 'waiting'));
+      expect(w['update']['fields'], {
+        'proofState': {'stringValue': 'waiting'},
+      });
+      expect(w['updateTransforms'], [
+        {'fieldPath': 'proofAt', 'setToServerValue': 'REQUEST_TIME'},
+      ]);
+      expect(() => storeWith((_) async => http.Response('{}', 200)).writeStatus('ws-1', proofState: 'paid'),
+          throwsArgumentError);
+    });
+
+    test('a refused write is an error; no connection is a network error', () async {
+      await expectLater(
+          storeWith((_) async => http.Response('{"error":{"code":403,"status":"PERMISSION_DENIED"}}', 403))
+              .writeHeartbeat('ws-1', publishedSeq: 1),
+          throwsA(isA<FirestoreException>()));
+      await expectLater(
+          FirestoreSyncStore(MockClient((_) async => throw http.ClientException('reset')), projectId: 'p')
+              .writeStatus('ws-1', cloudOn: false),
+          throwsA(isA<SyncNetworkException>()));
     });
   });
 }

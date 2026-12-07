@@ -16,6 +16,7 @@ import '../../features/cloud/domain/cloud_sync_service.dart';
 import 'package:tahir_showroom/app/features/sync/domain/cloud_records.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/widgets/release_restore_dialog.dart';
 import '../../features/cloud/domain/cloud_status_service.dart';
+import '../../features/cloud/domain/workspace_status.dart';
 import '../../features/cloud/domain/cloud_account.dart';
 import '../../features/cloud/domain/cloud_approval_watcher.dart';
 import '../../features/cloud/data/firebase_cloud.dart';
@@ -131,8 +132,12 @@ Future<bool> initializeAsyncServices() async {
     if (reason != null && Get.currentRoute == '/dashboard') ReleaseRestoreDialog.maybePrompt();
   });
   cloudSync.syncNow();
-  final cloudStatus = Get.put(CloudStatusService(
-      read: CloudConnection.subscriptionReader(), readProof: CloudConnection.paymentProofs().read), permanent: true);
+  final cloudStatus = Get.put(
+      CloudStatusService(
+          read: CloudConnection.subscriptionReader(),
+          readProof: CloudConnection.paymentProofs().read,
+          workspaceStatus: WorkspaceStatus(CloudConnection.statusWriter())),
+      permanent: true);
   cloudStatus.refresh();
 
   // Go Online: the approval (or rejection) is told by a Windows

@@ -106,13 +106,33 @@
 
       // ---- Sync (spike S3) ----
       match /workspaces/{wid} {
+        // request.resource.data is the whole document after the write, so each
+        // field is checked only when this write changes it.
+        function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+        function newData() { return request.resource.data; }
+        function oldData() { return resource.data; }
+
         allow read: if canRead(wid);
-        // changeSeq only, only upward, only by a branch PC while sync is allowed
+        // created with changeSeq only, by a branch PC while sync is allowed
         allow create: if authority(wid) && canSync(wid)
           && request.resource.data.keys().hasOnly(['changeSeq']);
+        // (a) Sync and heartbeat (plan M2): a branch PC while sync is allowed.
+        //     A changeSeq-only update (PC on the old build) still matches.
         allow update: if authority(wid) && canSync(wid)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['changeSeq'])
-          && request.resource.data.changeSeq > resource.data.changeSeq;
+          && changed().hasOnly(['changeSeq', 'pcSeenAt', 'pcCloudOn', 'publishedSeq'])
+          && (!('changeSeq' in changed())    || newData().changeSeq > oldData().changeSeq)
+          && (!('pcSeenAt' in changed())     || newData().pcSeenAt == request.time)
+          && (!('pcCloudOn' in changed())    || newData().pcCloudOn is bool)
+          && (!('publishedSeq' in changed()) || (newData().publishedSeq is int
+                                                 && newData().publishedSeq <= newData().changeSeq
+                                                 && newData().publishedSeq >= oldData().get('publishedSeq', 0)));
+        // (b) Status: the PC, also after sync stopped (an expired trial must
+        //     still show "Cloud off" and "payment being checked"). No data fields.
+        allow update: if authority(wid)
+          && changed().hasOnly(['pcCloudOn', 'proofState', 'proofAt'])
+          && (!('pcCloudOn' in changed())  || newData().pcCloudOn is bool)
+          && (!('proofState' in changed()) || newData().proofState in ['none', 'waiting', 'rejected'])
+          && (!('proofAt' in changed())    || newData().proofAt == request.time);
         allow delete: if false;
 
         match /commands/{uid} {
@@ -149,6 +169,14 @@
             && resource.data.status == 'active'
             && request.resource.data.status == 'revoked'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+          // the phone removes itself (M8: Sign Out, Forgot PIN, Remove this
+          // phone), also after sync stopped
+          allow update: if signedIn() && request.auth.uid == uid
+            && resource.data.status == 'active'
+            && request.resource.data.status == 'revoked'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'revokedAt', 'revokedBy'])
+            && request.resource.data.revokedAt == request.time
+            && request.resource.data.revokedBy == 'phone';
           allow delete: if false;
         }
 

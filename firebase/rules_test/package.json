@@ -1,0 +1,15 @@
+{
+  "name": "showroom-pulse-rules-test",
+  "private": true,
+  "description": "Tests firebase/firestore.rules on the Firestore emulator (never on the live project).",
+  "scripts": {
+    "test": "firebase emulators:exec --project demo-showroom --config ../firebase.emulator.json --only firestore \"mocha --timeout 20000 rules.test.js\"",
+    "test:sync": "firebase emulators:exec --project demo-showroom --config ../firebase.emulator.json --only firestore \"cd ../../tools/sync_spike && dart test test/live_firestore_test.dart\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.4.0",
+    "firebase-tools": "^15.38.1",
+    "mocha": "^12.0.3"
+  }
+}

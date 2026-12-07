@@ -12,6 +12,7 @@ import '../../domain/cloud_offer.dart';
 import '../../domain/cloud_account.dart';
 import '../../domain/cloud_status_service.dart';
 import '../../domain/cloud_sync_service.dart';
+import '../../domain/workspace_status.dart';
 import '../controllers/cloud_subscription_controller.dart';
 import '../controllers/upgrade_cloud_controller.dart';
 import '../widgets/cloud_subscription_panel.dart';
@@ -42,7 +43,9 @@ class CloudSettingsView extends StatelessWidget {
       ? Get.find<CloudStatusService>()
       : Get.put(
           CloudStatusService(
-              read: CloudConnection.subscriptionReader(), readProof: CloudConnection.paymentProofs().read),
+              read: CloudConnection.subscriptionReader(),
+              readProof: CloudConnection.paymentProofs().read,
+              workspaceStatus: WorkspaceStatus(CloudConnection.statusWriter())),
           permanent: true);
 
   static void _subscription(CloudStatusService status, UpgradeCloudController upgrade) {
@@ -68,8 +71,10 @@ class CloudSettingsView extends StatelessWidget {
               email: account.auth.currentUser?.email ?? '');
         }
         // The upload of this workspace stays checked: signing in again
-        // later goes straight to Connected, no setup again.
-        await account.signOut(keepUploadApproval: true);
+        // later goes straight to Connected, no setup again. The phone is
+        // told "Cloud off" first, while the login can still write.
+        await WorkspaceStatus.turnOff(WorkspaceStatus(CloudConnection.statusWriter()),
+            await CloudSyncService.connectedWorkspace(), () => account.signOut(keepUploadApproval: true));
         await status.forget();
         if (Get.isRegistered<CloudSyncService>()) await Get.find<CloudSyncService>().syncNow();
       },

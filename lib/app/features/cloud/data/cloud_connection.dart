@@ -26,6 +26,10 @@ abstract final class CloudConnection {
   static SyncStore storeWith(IdTokenSource token, {http.Client? client}) =>
       FirestoreSyncStore(IdTokenClient(client ?? http.Client(), token: token), projectId: projectId);
 
+  /// Heartbeat and status on `workspaces/<ws>` for the phone (plan Task 1b).
+  static WorkspaceStatusWriter statusWriter([FirebaseAuth? auth]) =>
+      FirestoreSyncStore(IdTokenClient(http.Client(), token: _owner(auth)), projectId: projectId);
+
   static IdTokenSource _owner([FirebaseAuth? auth]) {
     final a = auth ?? FirebaseAuth.instance;
     return ({bool refresh = false}) async =>

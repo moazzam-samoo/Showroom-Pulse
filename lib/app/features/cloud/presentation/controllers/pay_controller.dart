@@ -8,6 +8,7 @@ import 'package:tahir_showroom/app/core/utils/price_formatter.dart';
 import '../../domain/cloud_offer.dart';
 import '../../domain/cloud_subscription.dart';
 import '../../domain/payment_proof.dart';
+import '../../domain/workspace_status.dart';
 
 /// Screen 3, Pay / Renew (plan §4.6, W2b): choose a plan, pay by JazzCash,
 /// EasyPaisa or bank outside the app, then send the TID (and a picture of
@@ -24,6 +25,7 @@ class PayController extends GetxController {
     this.initialPlanId,
     this.initialPeriod,
     this.subscription,
+    this.workspaceStatus,
     DateTime Function()? clock,
   })  : clock = clock ?? DateTime.now,
         shrink = shrink ?? ((b) => compute(ReceiptImage.shrink, b));
@@ -47,6 +49,9 @@ class PayController extends GetxController {
   /// renews, a higher one is an upgrade with the credit, a lower one waits.
   final CloudSubscription? Function()? subscription;
   final DateTime Function() clock;
+
+  /// Tells the phone "payment being checked" (plan Task 1b).
+  final WorkspaceStatus? workspaceStatus;
 
   /// After a proof is sent (refreshes the banner).
   final void Function()? onSent;
@@ -240,6 +245,7 @@ class PayController extends GetxController {
             image: image.value,
           ));
       proof.value = ProofState(status: ProofStatus.sent, tid: tid.value.trim(), amountPkr: price);
+      await workspaceStatus?.proof(ws, const ProofState(status: ProofStatus.sent));
       onSent?.call();
     } catch (e) {
       debugPrint('Payment proof not sent: $e');

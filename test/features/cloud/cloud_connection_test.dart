@@ -113,5 +113,26 @@ void main() {
           offline.read('u1'), throwsA(isA<CloudAuthError>().having((e) => e.kind, 'kind', CloudAuthErrorKind.network)));
     });
   });
+
+  test('Revoke a phone sets its member doc to revoked and never deletes it (plan Task 1b)', () async {
+    final log = <http.Request>[];
+    final pairings = CloudConnection.pairingsWith(({bool refresh = false}) async => 't',
+        client: MockClient((r) async {
+      log.add(r);
+      return http.Response('{"writeResults":[{}]}', 200);
+    }));
+    await pairings.revoke('ws-1', 'phone-1');
+    expect(log.map((r) => r.method), ['POST']);
+    expect(log.single.url.path, endsWith(':commit'));
+    final w = ((jsonDecode(log.single.body) as Map)['writes'] as List).single as Map;
+    expect(w.containsKey('delete'), isFalse);
+    expect((w['update'] as Map)['name'], endsWith('/workspaces/ws-1/members/phone-1'));
+    expect((w['update'] as Map)['fields'], {
+      'status': {'stringValue': 'revoked'},
+    });
+    expect(w['updateMask'], {
+      'fieldPaths': ['status'],
+    });
+  });
 }
 // Authored by: Moazzam Samoo

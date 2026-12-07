@@ -1,0 +1,191 @@
+// Tests firebase/firestore.rules on the Firestore emulator (plan Task 1b).
+// Run: npm test (see README.md). Never touches the live project.
+const fs = require('fs');
+const path = require('path');
+const {
+  initializeTestEnvironment,
+  assertSucceeds,
+  assertFails,
+} = require('@firebase/rules-unit-testing');
+const { doc, setDoc, updateDoc, serverTimestamp, Timestamp } = require('firebase/firestore');
+
+const DAY = 24 * 60 * 60 * 1000;
+let env;
+
+// Tokens shaped like the real ones (custom claims set by the License Manager).
+const pc = (ws = 'ws-1') =>
+  env.authenticatedContext(`owner-${ws}`, {
+    ws, role: 'authority', branch: 'branch-main', device: 'pc-1', email_verified: true,
+  }).firestore();
+const phone = (uid) => env.authenticatedContext(uid, { firebase: { sign_in_provider: 'anonymous' } }).firestore();
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-showroom',
+    firestore: {
+      host: '127.0.0.1',
+      port: 8085,
+      rules: fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8'),
+    },
+  });
+});
+
+after(async () => env && env.cleanup());
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const future = Timestamp.fromMillis(Date.now() + 30 * DAY);
+    const past = Timestamp.fromMillis(Date.now() - DAY);
+    await setDoc(doc(db, 'subscriptions/ws-1'), { syncUntil: future });
+    await setDoc(doc(db, 'subscriptions/ws-2'), { syncUntil: past }); // sync stopped
+    await setDoc(doc(db, 'workspaces/ws-1'), {
+      changeSeq: 10, publishedSeq: 8, pcSeenAt: Timestamp.fromMillis(Date.now() - 60000), pcCloudOn: true,
+    });
+    await setDoc(doc(db, 'workspaces/ws-2'), { changeSeq: 5 });
+    const member = (status) => ({
+      name: 'SM-A175F', role: 'ownerPhone', status, code: '123456', pairedAt: Timestamp.now(),
+    });
+    await setDoc(doc(db, 'workspaces/ws-1/members/phone-1'), member('active'));
+    await setDoc(doc(db, 'workspaces/ws-1/members/phone-2'), member('active'));
+    await setDoc(doc(db, 'workspaces/ws-1/members/phone-3'), member('revoked'));
+  });
+});
+
+describe('workspace (a): sync heartbeat', () => {
+  it('PC on the old build: changeSeq-only update still allowed when pcSeenAt already exists', async () => {
+    await assertSucceeds(updateDoc(doc(pc(), 'workspaces/ws-1'), { changeSeq: 11 }));
+  });
+
+  it('heartbeat with pcSeenAt = request.time allowed', async () => {
+    await assertSucceeds(updateDoc(doc(pc(), 'workspaces/ws-1'), {
+      pcSeenAt: serverTimestamp(), pcCloudOn: true, publishedSeq: 10,
+    }));
+  });
+
+  it('heartbeat together with a new changeSeq allowed', async () => {
+    await assertSucceeds(updateDoc(doc(pc(), 'workspaces/ws-1'), {
+      changeSeq: 12, pcSeenAt: serverTimestamp(), publishedSeq: 12,
+    }));
+  });
+
+  it('pcSeenAt set to another time refused', async () => {
+    await assertFails(updateDoc(doc(pc(), 'workspaces/ws-1'), {
+      pcSeenAt: Timestamp.fromMillis(Date.now() + DAY),
+    }));
+  });
+
+  it('changeSeq going down refused', async () => {
+    await assertFails(updateDoc(doc(pc(), 'workspaces/ws-1'), { changeSeq: 9 }));
+  });
+
+  it('publishedSeq above changeSeq refused', async () => {
+    await assertFails(updateDoc(doc(pc(), 'workspaces/ws-1'), { publishedSeq: 11 }));
+  });
+
+  it('publishedSeq going down refused', async () => {
+    await assertFails(updateDoc(doc(pc(), 'workspaces/ws-1'), { publishedSeq: 7 }));
+  });
+
+  it("sync fields refused when the subscription's syncUntil has passed", async () => {
+    await assertFails(updateDoc(doc(pc('ws-2'), 'workspaces/ws-2'), {
+      pcSeenAt: serverTimestamp(), publishedSeq: 5,
+    }));
+    await assertFails(updateDoc(doc(pc('ws-2'), 'workspaces/ws-2'), { changeSeq: 6 }));
+  });
+
+  it('a phone (member) cannot write any field', async () => {
+    const db = phone('phone-1');
+    await assertFails(updateDoc(doc(db, 'workspaces/ws-1'), { pcCloudOn: false }));
+    await assertFails(updateDoc(doc(db, 'workspaces/ws-1'), { changeSeq: 11 }));
+    await assertFails(updateDoc(doc(db, 'workspaces/ws-1'), { proofState: 'none', proofAt: serverTimestamp() }));
+  });
+
+  it('an owner token of another workspace cannot write', async () => {
+    await assertFails(updateDoc(doc(pc('ws-9'), 'workspaces/ws-1'), {
+      pcSeenAt: serverTimestamp(), pcCloudOn: true,
+    }));
+    await assertFails(updateDoc(doc(pc('ws-9'), 'workspaces/ws-1'), { pcCloudOn: false }));
+  });
+
+  it('the PC can still create its workspace with changeSeq only', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'subscriptions/ws-3'), { syncUntil: Timestamp.fromMillis(Date.now() + DAY) });
+    });
+    await assertSucceeds(setDoc(doc(pc('ws-3'), 'workspaces/ws-3'), { changeSeq: 1 }));
+  });
+});
+
+describe('workspace (b): status', () => {
+  it('proofState waiting allowed after syncUntil has passed', async () => {
+    await assertSucceeds(updateDoc(doc(pc('ws-2'), 'workspaces/ws-2'), {
+      proofState: 'waiting', proofAt: serverTimestamp(),
+    }));
+  });
+
+  it('pcCloudOn false allowed after syncUntil has passed', async () => {
+    await assertSucceeds(updateDoc(doc(pc('ws-2'), 'workspaces/ws-2'), { pcCloudOn: false }));
+  });
+
+  it('proofState with an unknown value refused', async () => {
+    await assertFails(updateDoc(doc(pc(), 'workspaces/ws-1'), { proofState: 'paid', proofAt: serverTimestamp() }));
+  });
+
+  it('proofAt set to another time refused', async () => {
+    await assertFails(updateDoc(doc(pc('ws-2'), 'workspaces/ws-2'), {
+      proofState: 'waiting', proofAt: Timestamp.fromMillis(Date.now() - DAY),
+    }));
+  });
+
+  it('(b) cannot touch changeSeq or publishedSeq', async () => {
+    await assertFails(updateDoc(doc(pc('ws-2'), 'workspaces/ws-2'), { pcCloudOn: false, changeSeq: 6 }));
+    await assertFails(updateDoc(doc(pc('ws-2'), 'workspaces/ws-2'), { pcCloudOn: false, publishedSeq: 5 }));
+  });
+});
+
+describe('members', () => {
+  const revokeSelf = { status: 'revoked', revokedBy: 'phone', revokedAt: serverTimestamp() };
+
+  it('a phone revokes itself with revokedBy phone and revokedAt = request.time', async () => {
+    await assertSucceeds(updateDoc(doc(phone('phone-1'), 'workspaces/ws-1/members/phone-1'), revokeSelf));
+  });
+
+  it('the self revoke works after sync stopped', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'workspaces/ws-2/members/phone-9'), {
+        name: 'A', role: 'ownerPhone', status: 'active', code: '1', pairedAt: Timestamp.now(),
+      });
+    });
+    await assertSucceeds(updateDoc(doc(phone('phone-9'), 'workspaces/ws-2/members/phone-9'), revokeSelf));
+  });
+
+  it('a self revoke with another time or another revokedBy is refused', async () => {
+    const db = phone('phone-1');
+    await assertFails(updateDoc(doc(db, 'workspaces/ws-1/members/phone-1'), {
+      status: 'revoked', revokedBy: 'phone', revokedAt: Timestamp.fromMillis(Date.now() - DAY),
+    }));
+    await assertFails(updateDoc(doc(db, 'workspaces/ws-1/members/phone-1'), {
+      status: 'revoked', revokedBy: 'pc', revokedAt: serverTimestamp(),
+    }));
+  });
+
+  it('a phone cannot revoke another phone', async () => {
+    await assertFails(updateDoc(doc(phone('phone-1'), 'workspaces/ws-1/members/phone-2'), revokeSelf));
+  });
+
+  it('cannot set itself active again', async () => {
+    await assertFails(updateDoc(doc(phone('phone-3'), 'workspaces/ws-1/members/phone-3'), { status: 'active' }));
+  });
+
+  it('cannot change its name or role', async () => {
+    const db = phone('phone-1');
+    await assertFails(updateDoc(doc(db, 'workspaces/ws-1/members/phone-1'), { ...revokeSelf, name: 'Other' }));
+    await assertFails(updateDoc(doc(db, 'workspaces/ws-1/members/phone-1'), { ...revokeSelf, role: 'authority' }));
+    await assertFails(updateDoc(doc(db, 'workspaces/ws-1/members/phone-1'), { name: 'Other' }));
+  });
+
+  it("the PC's revoke still works", async () => {
+    await assertSucceeds(updateDoc(doc(pc(), 'workspaces/ws-1/members/phone-2'), { status: 'revoked' }));
+  });
+});

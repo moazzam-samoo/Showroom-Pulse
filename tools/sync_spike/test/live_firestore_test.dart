@@ -11,7 +11,8 @@ import 'package:test/test.dart';
 /// The same rules as the in-memory store, on the real Firestore project,
 /// in a scratch area (`sync_spike/<run>`) that is deleted afterwards.
 /// Runs only with SYNC_SPIKE_LIVE=1 and the service account in
-/// %USERPROFILE%\.showroom_pulse\firebase-admin.json.
+/// %USERPROFILE%\.showroom_pulse\firebase-admin.json, or on the emulator
+/// with FIRESTORE_EMULATOR_HOST as well (see firebase/rules_test/README.md).
 void main() {
   final enabled = Platform.environment['SYNC_SPIKE_LIVE'] == '1';
   late LiveRun run;
@@ -88,6 +89,24 @@ void main() {
     expect(await store.publish(w, [rec('bike', 'p1')], afterSeq: 2), 3);
     expect((await store.changesAfter(w, 0)).map((r) => (r.key, r.seq)), [('bike_p2', 2), ('bike_p1', 3)]);
     expect(await store.changeSeq(w), 3);
+  }, skip: !enabled);
+
+  test('R1 heartbeat and status: only on an existing workspace, next to changeSeq', () async {
+    const w = 'ws-beat';
+    await expectLater(store.writeHeartbeat(w, publishedSeq: 0), throwsA(isA<FirestoreException>()),
+        reason: 'the heartbeat never creates the workspace');
+    expect(await store.publish(w, [rec('bike', 'h1')], afterSeq: 0), 1);
+    await store.writeHeartbeat(w, publishedSeq: 1);
+    var f = await run.workspaceFields(w);
+    expect((f['changeSeq'], f['publishedSeq'], f['pcCloudOn']), (1, 1, true));
+    expect(f['pcSeenAt'], isA<DateTime>());
+
+    await store.writeStatus(w, proofState: 'waiting');
+    await store.writeStatus(w, cloudOn: false);
+    f = await run.workspaceFields(w);
+    expect((f['changeSeq'], f['publishedSeq'], f['pcCloudOn'], f['proofState']), (1, 1, false, 'waiting'));
+    expect(f['proofAt'], isA<DateTime>());
+    expect(await store.publish(w, [rec('bike', 'h2')], afterSeq: 1), 2, reason: 'publish keeps working after it');
   }, skip: !enabled);
 
   test('two devices: a payment from PC-A reaches PC-B once', () async {
