@@ -7,7 +7,6 @@ import 'core/widgets/sp_bottom_nav_shell.dart';
 import 'features/entry/app_lock_screen.dart';
 import 'features/entry/app_lock_setup_screen.dart';
 import 'features/entry/choose_workspace_screen.dart';
-import 'features/entry/coming_next_screen.dart';
 import 'features/entry/device_access_screen.dart';
 import 'features/entry/pairing_code_screen.dart';
 import 'features/entry/password_recovery_screen.dart';
@@ -17,6 +16,7 @@ import 'features/entry/welcome_screen.dart';
 import 'features/home/owner_home_screen.dart';
 import 'features/more/more_screen.dart';
 import 'features/reports/reports_screen.dart';
+import 'features/settings/account_privacy_screen.dart';
 import 'state/app_scenarios.dart';
 import 'state/app_state_scope.dart';
 import 'state/mock_app_controller.dart';
@@ -135,12 +135,7 @@ class _ShowroomPulseAppState extends State<ShowroomPulseApp>
             case SpRoutes.privacyPublic:
               return SpMotion.route<void>(
                 context,
-                builder: (_) => const ComingNextScreen(
-                  title: 'Account & Privacy',
-                  subtitle: 'Public Policy Preview (16)',
-                  description:
-                      'Showroom Pulse R1 displays read-only branch snapshots synced from your showroom Windows PC. No customer documents or passwords are stored on this device in preview mode.',
-                ),
+                builder: (_) => const AccountPrivacyScreen(publicOnly: true),
               );
             default:
               return SpMotion.route<void>(

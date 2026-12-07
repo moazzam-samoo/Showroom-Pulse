@@ -73,6 +73,26 @@ abstract final class SpTheme {
         bodyMedium: SpTypography.bodyMd,
         bodySmall: SpTypography.labelSm,
       ),
+      chipTheme: ChipThemeData(
+        backgroundColor: SpColors.white,
+        selectedColor: SpColors.navy.withValues(alpha: 0.12),
+        checkmarkColor: SpColors.navy,
+        shape: const StadiumBorder(),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.selected)
+                ? SpColors.navy.withValues(alpha: 0.35)
+                : SpColors.borderSubtle,
+          ),
+        ),
+        labelStyle: SpTypography.labelSm.copyWith(
+          color: SpColors.textPrimary,
+        ),
+        secondaryLabelStyle: SpTypography.labelSm.copyWith(
+          color: SpColors.navy,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 }

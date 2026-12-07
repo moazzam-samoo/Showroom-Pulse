@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../theme/sp_colors.dart';
-import '../theme/sp_tokens.dart';
 import '../theme/sp_typography.dart';
 
 class SpFilterPills<T> extends StatelessWidget {
@@ -25,7 +24,7 @@ class SpFilterPills<T> extends StatelessWidget {
       child: Row(
         children: [
           for (var i = 0; i < options.length; i++) ...[
-            if (i > 0) const SizedBox(width: SpTokens.space8),
+            if (i > 0) const SizedBox(width: 6),
             _FilterPillChip(
               label: labelBuilder(options[i]),
               selected: options[i] == selected,
@@ -55,44 +54,47 @@ class _FilterPillChip extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
-      child: Material(
-        color: selected ? SpColors.surfaceCard : SpColors.white,
-        shape: StadiumBorder(
-          side: BorderSide(
-            color: selected ? SpColors.navy : SpColors.borderControl,
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          customBorder: const StadiumBorder(),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minHeight: SpTokens.minTouchTarget,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Material(
+          color: selected ? SpColors.navy.withValues(alpha: 0.12) : SpColors.white,
+          shape: StadiumBorder(
+            side: BorderSide(
+              color: selected
+                  ? SpColors.navy.withValues(alpha: 0.35)
+                  : SpColors.borderSubtle,
+              width: 1,
             ),
+          ),
+          child: InkWell(
+            onTap: onTap,
+            customBorder: const StadiumBorder(),
             child: Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: SpTokens.space16,
-                vertical: SpTokens.space12,
+                horizontal: 11,
+                vertical: 6,
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (selected) ...[
                     Container(
-                      width: 8,
-                      height: 8,
+                      width: 6,
+                      height: 6,
                       decoration: const BoxDecoration(
                         color: SpColors.cyan,
                         shape: BoxShape.circle,
                       ),
                     ),
-                    const SizedBox(width: SpTokens.space8),
+                    const SizedBox(width: 6),
                   ],
                   Text(
                     label,
                     style: SpTypography.tabular(
-                      selected ? SpTypography.bodyStrong : SpTypography.bodyMd,
+                      SpTypography.labelSm.copyWith(
+                        color: selected ? SpColors.navy : SpColors.textPrimary,
+                        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      ),
                     ),
                   ),
                 ],

@@ -40,7 +40,7 @@ void main() {
     // Navigate into Stock and pop back
     await tester.tap(find.text('Stock'));
     await tester.pumpAndSettle();
-    expect(find.text('Next in build order (19)'), findsOneWidget);
+    expect(find.text('Saddar · 14 bikes'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
@@ -49,7 +49,7 @@ void main() {
     // Navigate into Settings and pop back
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
-    expect(find.text('Next in build order (15)'), findsOneWidget);
+    expect(find.text('Security & Device'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();

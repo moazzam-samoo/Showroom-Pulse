@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../features/alerts/alerts_screen.dart';
 import '../../features/entry/coming_next_screen.dart';
+import '../../features/settings/account_privacy_screen.dart';
+import '../../features/settings/settings_screen.dart';
+import '../../features/stock/bike_detail_screen.dart';
+import '../../features/stock/stock_screen.dart';
 import '../../data/models/pdf_document_spec.dart';
 import '../../state/app_state_scope.dart';
 import '../utils/sp_motion.dart';
@@ -20,12 +24,19 @@ abstract final class SpWorkspaceNavigator {
     return Navigator.of(context).push<void>(
       SpMotion.route<void>(
         context,
-        builder: (_) => const ComingNextScreen(
-          title: 'Stock',
-          subtitle: 'Next in build order (19)',
-          description:
-              'Screen 19 Stock (read-only) will list bikes, search filters, and stock PDF preview.',
-        ),
+        builder: (_) => const StockScreen(),
+      ),
+    );
+  }
+
+  static Future<void> openBikeDetail(
+    BuildContext context, {
+    required String bikeUid,
+  }) {
+    return Navigator.of(context).push<void>(
+      SpMotion.route<void>(
+        context,
+        builder: (_) => BikeDetailScreen(bikeUid: bikeUid),
       ),
     );
   }
@@ -101,12 +112,7 @@ abstract final class SpWorkspaceNavigator {
     return Navigator.of(context).push<void>(
       SpMotion.route<void>(
         context,
-        builder: (_) => const ComingNextScreen(
-          title: 'Settings',
-          subtitle: 'Next in build order (15)',
-          description:
-              'Screen 15 Settings will display workspace summary, all 8 Cloud states, and App Lock settings.',
-        ),
+        builder: (_) => const SettingsScreen(),
       ),
     );
   }
@@ -115,12 +121,7 @@ abstract final class SpWorkspaceNavigator {
     return Navigator.of(context).push<void>(
       SpMotion.route<void>(
         context,
-        builder: (_) => const ComingNextScreen(
-          title: 'Account & Privacy',
-          subtitle: 'Next in build order (16)',
-          description:
-              'Screen 16 Account & Privacy will manage cached documents and simulated deletion request.',
-        ),
+        builder: (_) => const AccountPrivacyScreen(),
       ),
     );
   }
