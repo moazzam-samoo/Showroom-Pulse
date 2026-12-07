@@ -4,6 +4,7 @@ import '../../core/navigation/sp_routes.dart';
 import '../../core/theme/sp_colors.dart';
 import '../../core/theme/sp_tokens.dart';
 import '../../core/theme/sp_typography.dart';
+import '../../core/utils/sp_formatters.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_buttons.dart';
 import '../../core/widgets/sp_state_view.dart';
@@ -22,11 +23,29 @@ class ChooseWorkspaceScreen extends StatefulWidget {
 class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
   String? _retryMessage;
 
+  bool get _real => AppStateScope.read(context).ownerSource != null;
+
+  @override
+  void initState() {
+    super.initState();
+    // Shown while the paired showroom's first pull has not finished.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final c = AppStateScope.read(context);
+      if (c.ownerSource != null && !c.ownerHasCopy) c.firstPull();
+    });
+  }
+
   void _openWorkspace(
     BuildContext context,
     MockAppController controller, {
     required bool offlineCached,
   }) {
+    if (_real) {
+      controller.startOwnerSession(requireLock: false);
+      Navigator.of(context).pushNamedAndRemoveUntil(SpRoutes.shell, (_) => false);
+      return;
+    }
     controller.setSyncScenario(
       offlineCached ? SyncScenario.offlineCached : SyncScenario.synced,
     );
@@ -37,7 +56,16 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
     Navigator.of(context).pushReplacementNamed(nextRoute);
   }
 
-  void _retryOfflineCheck(MockAppController controller) {
+  Future<void> _retryOfflineCheck(MockAppController controller) async {
+    if (_real) {
+      setState(() => _retryMessage = null);
+      await controller.firstPull();
+      if (!mounted) return;
+      if (!controller.ownerHasCopy) {
+        setState(() => _retryMessage = 'Still offline. Connect to the internet and try again.');
+      }
+      return;
+    }
     if (controller.workspaceScenario == WorkspaceAccessScenario.offlineNoCache) {
       setState(() {
         _retryMessage = 'Still offline. Connect to the internet and try again.';
@@ -51,6 +79,14 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
   Widget build(BuildContext context) {
     final controller = AppStateScope.of(context);
     final scenario = controller.workspaceScenario;
+    final saved = controller.savedSession;
+    final name = saved?.showroom ?? 'Sample Motors';
+    if (controller.ownerLoading || (_real && !controller.ownerHasCopy && scenario != WorkspaceAccessScenario.offlineNoCache)) {
+      return Scaffold(
+        appBar: const SpAppBar(title: 'Choose Showroom'),
+        body: SpStateView.loading(message: 'Loading $name data...'),
+      );
+    }
     final hasWorkspace = scenario == WorkspaceAccessScenario.assignedSingle ||
         scenario == WorkspaceAccessScenario.offlineCached;
     final countLabel = hasWorkspace ? '1 showroom' : '0 showrooms';
@@ -78,16 +114,18 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(SpTokens.space16),
-              child: _buildBody(scenario),
+              child: _buildBody(scenario, controller, name),
             ),
           ),
-          _buildBottomBar(context, controller, scenario),
+          _buildBottomBar(context, controller, scenario, name),
         ],
       ),
     );
   }
 
-  Widget _buildBody(WorkspaceAccessScenario scenario) {
+  Widget _buildBody(WorkspaceAccessScenario scenario, MockAppController controller, String name) {
+    final real = controller.savedSession != null;
+    final seen = controller.ownerHeartbeat?.pcSeenAt;
     switch (scenario) {
       case WorkspaceAccessScenario.assignedSingle:
       case WorkspaceAccessScenario.offlineCached:
@@ -96,9 +134,9 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (isOffline) ...[
-              const SpStatusBanner(
+              SpStatusBanner(
                 message:
-                    'Offline. Showing saved information for Sample Motors.',
+                    'Offline. Showing saved information for $name.',
                 icon: Icons.cloud_off_rounded,
                 tone: SpBannerTone.warning,
               ),
@@ -124,22 +162,25 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Sample Motors',
+                        Text(
+                          name,
                           style: SpTypography.headlineMd,
                         ),
                         const SizedBox(height: SpTokens.space4),
                         Text(
-                          'Saddar · Owner',
+                          real ? 'Main branch · Owner' : 'Saddar · Owner',
                           style: SpTypography.bodyMd.copyWith(
                             color: SpColors.textSecondary,
                           ),
                         ),
                         const SizedBox(height: SpTokens.space8),
                         Text(
-                          isOffline
-                              ? 'Saved on 10 Dec 2026'
-                              : 'Updated · 10 Dec 2026',
+                          real
+                              ? '${isOffline ? 'Cached snapshot' : 'Synced'}'
+                                  '${seen == null ? '' : ' · ${SpFormatters.formatShortDateTime(seen)}'}'
+                              : isOffline
+                                  ? 'Saved on 10 Dec 2026'
+                                  : 'Updated · 10 Dec 2026',
                           style: SpTypography.labelSm.copyWith(
                             color: SpColors.navy,
                             fontWeight: FontWeight.w600,
@@ -189,7 +230,7 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
               icon: Icons.cloud_off_rounded,
               title: 'Offline: No saved data',
               message:
-                  'Connect to the internet at least once to load Sample Motors data onto this phone.',
+                  'Connect to the internet at least once to load $name data onto this phone.',
             ),
           ],
         );
@@ -198,9 +239,9 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SpStatusBanner(
+            SpStatusBanner(
               message:
-                  'Access to Sample Motors was removed on your Windows PC.',
+                  'Access to $name was removed on your Windows PC.',
               icon: Icons.block_rounded,
               tone: SpBannerTone.error,
             ),
@@ -220,13 +261,14 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
     BuildContext context,
     MockAppController controller,
     WorkspaceAccessScenario scenario,
+    String name,
   ) {
     final List<Widget> buttons;
     switch (scenario) {
       case WorkspaceAccessScenario.assignedSingle:
         buttons = [
           SpPrimaryButton(
-            label: 'Open Sample Motors',
+            label: 'Open $name',
             onPressed: () =>
                 _openWorkspace(context, controller, offlineCached: false),
           ),
@@ -275,9 +317,17 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
           const SizedBox(height: SpTokens.space8),
           SpSecondaryButton(
             label: 'Enter Pairing Code',
-            onPressed: () {
+            onPressed: () async {
+              final nav = Navigator.of(context, rootNavigator: true);
+              if (controller.sessions.session != null) {
+                // Pairing again: this phone's slot is released first (M8),
+                // so the PC never shows it twice. The wipe ends on Welcome.
+                await controller.releaseThisPhone();
+                nav.pushNamed(SpRoutes.pairing);
+                return;
+              }
               controller.signOut();
-              Navigator.of(context).pushReplacementNamed(SpRoutes.pairing);
+              nav.pushReplacementNamed(SpRoutes.pairing);
             },
           ),
         ];

@@ -23,7 +23,7 @@ void main() {
         controller: controller, child: const OwnerHomeScreen());
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('05 Jan 2027'), findsOneWidget);
+    expect(find.text('0 bikes in Jan 2027'), findsOneWidget);
   });
 
   test('the owner session comes from the injected WorkspaceSource', () async {

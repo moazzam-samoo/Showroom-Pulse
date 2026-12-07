@@ -2,6 +2,9 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'cloud/pairing_client.dart';
+import 'local_wipe.dart';
+
 /// A pairing request saved before it is sent, so an app kill while the PC
 /// decides can be recovered (Task 2).
 class PendingPairing {
@@ -61,6 +64,8 @@ class SessionStore {
   static const _pairing = 'session.pendingPairing';
   static const _release = 'session.pendingRelease';
   static const _saved = 'session.saved';
+  static const _autoLock = 'lock.autoLock';
+  static const _pinSkipped = 'lock.pinSkipped';
 
   T? _read<T>(String key, T Function(Map<String, Object?>) from) {
     final text = _prefs.getString(key);
@@ -84,12 +89,72 @@ class SessionStore {
   SavedSession? get session => _read(_saved, SavedSession.fromJson);
   Future<void> setSession(SavedSession? value) => _write(_saved, value?.toJson());
 
+  /// App Lock's "Auto-lock after 1 minute" (on unless turned off).
+  bool get autoLock => _prefs.getString(_autoLock) != 'off';
+  Future<void> setAutoLock(bool on) => on ? _prefs.remove(_autoLock) : _prefs.setString(_autoLock, 'off');
+
+  /// The owner chose no PIN (Skip on App Lock setup): the app opens on Home.
+  bool get pinSkipped => _prefs.getString(_pinSkipped) == 'yes';
+  Future<void> setPinSkipped(bool skipped) =>
+      skipped ? _prefs.setString(_pinSkipped, 'yes') : _prefs.remove(_pinSkipped);
+
   /// The wipe's part: everything but [pendingRelease].
   Future<void> clearForWipe() async {
     await _prefs.remove(_pairing);
     await _prefs.remove(_saved);
+    await _prefs.remove(_pinSkipped);
   }
 }
+/// M8: Sign Out, Forgot PIN and Remove this phone give the phone's slot
+/// back to the PC, in an order that is safe at any app kill.
+class ReleaseSlot {
+  ReleaseSlot({
+    required this.sessions,
+    required this.pairing,
+    required this.deleteLogin,
+    required this.signOut,
+    Future<void> Function(WipeEnd end)? wipe,
+  }) : _wipe = wipe ?? ((end) => LocalWipe.all(end: end));
+
+  final SessionStore sessions;
+  final PairingClient pairing;
+  final Future<void> Function() deleteLogin;
+  final Future<void> Function() signOut;
+  final Future<void> Function(WipeEnd end) _wipe;
+
+  /// (1) note the slot to release, (2) wipe at once, (3) release if online.
+  Future<void> run(String ws) async {
+    await sessions.setPendingRelease(ws);
+    await _wipe(WipeEnd.signedOut);
+    await resume();
+  }
+
+  /// Finishes a release that is still pending. True when nothing is left.
+  /// Offline it keeps the login (only for this) and tries again later.
+  Future<bool> resume() async {
+    final ws = sessions.pendingRelease;
+    if (ws == null) return true;
+    bool done;
+    try {
+      done = await pairing.removeSelf(ws);
+    } catch (_) {
+      done = false;
+    }
+    if (!done) return false;
+    try {
+      await deleteLogin();
+    } catch (_) {
+      // requires-recent-login or similar: its member is revoked, so an
+      // orphan anonymous login is harmless.
+      try {
+        await signOut();
+      } catch (_) {}
+    }
+    await sessions.setPendingRelease(null);
+    return true;
+  }
+}
+
 abstract interface class _Prefs {
   String? getString(String key);
   Future<bool> setString(String key, String value);

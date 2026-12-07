@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:tahir_showroom/app/core/constants/app_spacing.dart';
@@ -90,6 +92,7 @@ class CloudSettingsView extends StatelessWidget {
         if (ws != null) await CloudConnection.pairings().revoke(ws, uid);
       },
       onPairPhone: CloudPane.pair,
+      phonesTimer: Timer.periodic,
       phoneLimit: PairPhoneBinding.phoneLimit,
       loadOffer: () => CloudOffer.load(FirestorePlanSource()),
       isLifetime: () => SignedLicense.current.value?.data?.plan == LicensePlan.offline,

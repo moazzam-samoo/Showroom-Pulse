@@ -16,6 +16,9 @@ class AppStateScope extends InheritedNotifier<MockAppController> {
     return scope!.notifier!;
   }
 
+  static MockAppController? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppStateScope>()?.notifier;
+
   static MockAppController read(BuildContext context) {
     final element =
         context.getElementForInheritedWidgetOfExactType<AppStateScope>();

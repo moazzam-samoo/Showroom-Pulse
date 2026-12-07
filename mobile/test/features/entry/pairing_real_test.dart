@@ -314,5 +314,8 @@ class _FakePc implements PairingClient {
     onMember?.call();
     return memberResult;
   }
+
+  @override
+  Future<bool> removeSelf(String ws) async => true;
 }
 // Authored by: Moazzam Samoo

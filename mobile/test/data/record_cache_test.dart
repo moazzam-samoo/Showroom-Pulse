@@ -47,7 +47,31 @@ void main() {
     expect(back.records.values.single.data['showroomName'], 'Parity Motors');
   });
 
-  test('the file on disk is not readable JSON', () async {
+  test('Firestore timestamps (DateTime) in the subscription and records are saved and come back', () async {
+    final s = RecordSamples.settings();
+    final at = DateTime.utc(2027, 12, 1, 19);
+    final rec = SyncRecord(
+        type: s.type, uid: s.uid, branchId: s.branchId, data: {...s.data, 'updatedAt': at}, seq: 3);
+    await RecordCache(file, keys).save(CacheSnapshot(
+      workspace: 'ws-1',
+      appliedSeq: 3,
+      heartbeat: Heartbeat(pcSeenAt: DateTime(2026, 12, 10, 17), pcCloudOn: true, publishedSeq: 3),
+      subscription: {
+        'planName': 'Max',
+        'syncUntil': at,
+        'history': [
+          {'at': at}
+        ],
+      },
+      records: {rec.key: rec},
+    ));
+    final back = (await RecordCache(file, keys).load())!;
+    expect(back.subscription!['syncUntil'], at);
+    expect(((back.subscription!['history'] as List).single as Map)['at'], at);
+    expect(back.records.values.single.data['updatedAt'], at);
+  });
+
+    test('the file on disk is not readable JSON', () async {
     await RecordCache(file, keys).save(snapshot(7));
     final bytes = file.readAsBytesSync();
     final text = utf8.decode(bytes, allowMalformed: true);

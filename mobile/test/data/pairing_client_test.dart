@@ -52,6 +52,9 @@ void main() {
               final write = ((jsonDecode(r.body) as Map)['writes'] as List).single as Map;
               final path = ((write['update'] as Map)['name'] as String).split('/documents/').last;
               if (denied.contains(path)) return refuse();
+              if ((write['currentDocument'] as Map?)?['exists'] == true && !docs.containsKey(path)) {
+                return http.Response('{"error":{"code":404,"status":"NOT_FOUND"}}', 404);
+              }
               docs[path] = {
                 ...?docs[path],
                 ...FirestoreCodec.decodeFields((write['update'] as Map)['fields'] as Map<String, dynamic>),
@@ -157,6 +160,48 @@ void main() {
     expect(await client().member('ws-1'), isA<MemberMissing>());
   });
 
+  test('member waits for the saved login instead of making a new one', () async {
+    docs['workspaces/ws-1/members/phone-1'] = {'status': 'active'};
+    login.restoredLate = true;
+    expect(await client().member('ws-1'), isA<MemberActive>());
+    expect(login.made, 0, reason: 'a new login would not be a member: the phone would wipe itself');
+  });
+
+  group('removeSelf (M8)', () {
+    const me = 'workspaces/ws-1/members/phone-1';
+    test('marks its own member doc revoked by the phone, at server time', () async {
+      docs[me] = {'name': 'SM-A175F', 'role': 'ownerPhone', 'status': 'active'};
+      expect(await client().removeSelf('ws-1'), isTrue);
+      final write = ((jsonDecode(log.single.body) as Map)['writes'] as List).single as Map;
+      expect((write['update'] as Map)['name'], endsWith(me));
+      expect((write['updateMask'] as Map)['fieldPaths'], ['status', 'revokedBy']);
+      expect(write['updateTransforms'], [
+        {'fieldPath': 'revokedAt', 'setToServerValue': 'REQUEST_TIME'}
+      ]);
+      expect(docs[me]!['status'], 'revoked');
+      expect(docs[me]!['revokedBy'], 'phone');
+      expect(login.fresh, 0, reason: 'the same login removes itself');
+    });
+
+    test('already revoked (refused) or missing counts as done', () async {
+      denied.add(me);
+      expect(await client().removeSelf('ws-1'), isTrue);
+      denied.clear();
+      expect(await client().removeSelf('ws-1'), isTrue, reason: 'missing');
+    });
+
+    test('offline is false', () async {
+      offline = true;
+      expect(await client().removeSelf('ws-1'), isFalse);
+    });
+
+    test('without a login there is nothing to release', () async {
+      login.signedIn = false;
+      expect(await client().removeSelf('ws-1'), isTrue);
+      expect(log, isEmpty);
+    });
+  });
+
   test('QR payloads: only showroompulse://pair with six digits', () {
     expect(PairingQr.codeOf('showroompulse://pair?code=482910'), '482910');
     expect(PairingQr.codeOf(' showroompulse://pair?code=482910 '), '482910');
@@ -168,8 +213,21 @@ void main() {
 
 class _Login implements PhoneLogin {
   int fresh = 0;
+  int made = 0;
+  bool signedIn = true;
+  bool restoredLate = false;
   @override
-  Future<String> ensureSignedIn() async => 'phone-1';
+  Future<String> ensureSignedIn() async {
+    if (restoredLate) made++;
+    return 'phone-1';
+  }
+
+  @override
+  Future<String?> restore() async {
+    restoredLate = false;
+    return signedIn ? 'phone-1' : null;
+  }
+
   @override
   Future<String> signInFresh() async {
     fresh++;
@@ -177,6 +235,6 @@ class _Login implements PhoneLogin {
   }
 
   @override
-  String? get uid => 'phone-1';
+  String? get uid => signedIn && !restoredLate ? 'phone-1' : null;
 }
 // Authored by: Moazzam Samoo

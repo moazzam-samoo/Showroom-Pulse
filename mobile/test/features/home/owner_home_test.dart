@@ -83,12 +83,24 @@ void main() {
     expect(hasGreenUpdatedSpan, isTrue);
     expect(find.byTooltip('Alerts'), findsOneWidget);
 
-    // Reconciled KPIs
+    // Reconciled KPIs, laid out like the PC Dashboard (owner, 2026-12-08):
+    // a big Monthly Sales card, then Capital Investment, Units in Stock,
+    // Installment Value and Due EMIs.
+    expect(find.text('Monthly Sales'), findsOneWidget);
+    expect(find.text('Rs 7,15,000'), findsOneWidget);
+    expect(find.text('4 bikes in Dec 2026'), findsOneWidget);
     expect(find.text("Today's Sales"), findsOneWidget);
     expect(find.text('Rs 3,10,000'), findsOneWidget);
-    expect(find.text('2 bikes · 10 Dec 2026'), findsOneWidget);
+    expect(find.text('2 bikes today'), findsOneWidget);
     expect(find.text('Available Cash'), findsOneWidget);
     expect(find.text('Rs 15,73,000'), findsOneWidget);
+    expect(find.text('Rs 29L capital · Rs 23.8L allocated'), findsOneWidget);
+    expect(find.text('Units in Stock'), findsOneWidget);
+    expect(find.text('5 units'), findsOneWidget);
+    expect(find.text('Rs 11,00,000 cost'), findsOneWidget);
+    expect(find.text('Installment Value'), findsOneWidget);
+    expect(find.text('Rs 4,40,000'), findsOneWidget);
+    expect(find.text('5 active contracts'), findsOneWidget);
     expect(find.text('Due EMIs'), findsOneWidget);
     expect(find.text('3 due'), findsOneWidget);
     expect(find.text('Rs 50,000'), findsOneWidget);

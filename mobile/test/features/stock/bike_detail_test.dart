@@ -25,7 +25,7 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.text('Stock'));
+    await tester.tap(find.text('Units in Stock'));
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining(bike.engineNumber).first);
     await tester.pumpAndSettle();
@@ -69,7 +69,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.text('Stock'));
+    await tester.tap(find.text('Units in Stock'));
     await tester.pumpAndSettle();
     final targetBike = find.textContaining(bike.engineNumber).first;
     await Scrollable.ensureVisible(

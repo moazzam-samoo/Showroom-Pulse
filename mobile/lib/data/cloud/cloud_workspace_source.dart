@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:showroom_firestore/showroom_firestore.dart';
 import 'package:showroom_sync/showroom_sync.dart';
 
@@ -69,12 +70,39 @@ class CloudWorkspaceSource implements WorkspaceSource {
     try {
       return await _refresh(generation, saved, cached);
     } on SyncNetworkException catch (e) {
+      debugPrint('Workspace refresh: ${e.message} (status ${e.status})');
       // A busy or failing server answered: that is not "offline" (§B 4a/6).
       return e.status == null ? Offline(cached) : Failed(e.message, cached);
     } on PermissionDeniedException {
       return const Revoked();
     } catch (e) {
+      debugPrint('Workspace refresh failed: $e');
       return Failed('$e', cached);
+    }
+  }
+
+  /// The PC heartbeat (`pcSeenAt`) that moved this much refreshes the chip.
+  static const heartbeatStep = Duration(minutes: 5);
+
+  @override
+  Future<bool> hasNews() async {
+    final saved = await _snapshot();
+    if (saved == null) return true;
+    try {
+      final doc = await _read(_wsPath);
+      if (doc == null) return true;
+      final now = Heartbeat.fromDoc(doc);
+      final was = saved.heartbeat;
+      final published = now.publishedSeq;
+      final seen = now.pcSeenAt, wasSeen = was.pcSeenAt;
+      return (published != null && published != saved.appliedSeq) ||
+          now.pcCloudOn != was.pcCloudOn ||
+          now.proofState != was.proofState ||
+          (seen != null && (wasSeen == null || seen.difference(wasSeen) >= heartbeatStep));
+    } on SyncNetworkException {
+      return false;
+    } catch (_) {
+      return true;
     }
   }
 

@@ -55,7 +55,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('App Lock'), findsOneWidget);
-    expect(find.text('Skip'), findsOneWidget);
+    expect(find.text('Skip'), findsOneWidget, reason: 'the PIN is optional (owner, 2026-12-08)');
     expect(find.text('Set 4-digit App PIN'), findsOneWidget);
     expect(find.text('Protect showroom cash'), findsNothing);
     expect(find.text('Fingerprint unlock'), findsNothing);
@@ -131,13 +131,13 @@ void main() {
     expect(find.text("Today's Sales"), findsOneWidget);
   });
 
-  testWidgets('10 App Lock Setup supports Skip and Settings edit mode',
+  testWidgets('10 App Lock Setup offers Skip first time, none in Settings edit mode',
       (tester) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
 
-    // Skip flow
+    // Skip on the first setup
     final skipCtrl = MockAppController();
     await tester.pumpWidget(
       ShowroomPulseApp(
@@ -146,11 +146,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.text('Skip'));
-    await tester.pumpAndSettle();
-    expect(skipCtrl.isOwner, isTrue);
-    expect(skipCtrl.isPinConfigured, isFalse);
-    expect(find.text("Today's Sales"), findsOneWidget);
+    expect(find.text('Skip'), findsOneWidget);
 
     // Settings mode from another route (args = true)
     final settingsCtrl = MockAppController()..configurePin('1234');
@@ -169,12 +165,8 @@ void main() {
 
     expect(find.text('App Lock'), findsOneWidget);
     expect(find.text('Skip'), findsNothing);
-    expect(find.text('Fingerprint unlock'), findsOneWidget);
+    expect(find.text('Fingerprint unlock'), findsNothing, reason: 'M5: PIN only');
     expect(find.text('Auto-lock after 1 minute'), findsOneWidget);
-
-    await tester.tap(find.text('Fingerprint unlock'));
-    await tester.pump();
-    expect(settingsCtrl.biometricsEnabled, isFalse);
 
     await tester.tap(find.text('Auto-lock after 1 minute'));
     await tester.pump();
@@ -192,7 +184,7 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Save App Lock'));
     await tester.pumpAndSettle();
 
-    expect(settingsCtrl.unlockWithPin('4321'), isTrue);
+    expect(await settingsCtrl.unlockWithPin('4321'), isTrue);
     expect(find.text('Showroom Pulse'), findsOneWidget);
   });
 
@@ -266,7 +258,9 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.text('Forgot PIN? Pair again'));
+    await tester.tap(find.text('Forgot PIN? Pair this phone again'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Remove and pair again'));
     await tester.pumpAndSettle();
     expect(controller.isPinConfigured, isFalse);
     expect(controller.isOwner, isFalse);
@@ -279,7 +273,8 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
 
-    final controller = MockAppController()
+    var away = Duration.zero;
+    final controller = MockAppController(uptime: () => away)
       ..configurePin('2580', autoLock: true)
       ..startOwnerSession(requireLock: false);
 
@@ -296,6 +291,7 @@ void main() {
     expect(controller.currentWorkspace.activeTabIndex, 1);
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    away += const Duration(minutes: 2);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
 

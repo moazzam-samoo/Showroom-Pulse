@@ -98,7 +98,8 @@ void main() {
     // App Lock link
     await tester.tap(find.text('App Lock'));
     await tester.pumpAndSettle();
-    expect(find.text('Fingerprint unlock'), findsOneWidget);
+    expect(find.text('Auto-lock after 1 minute'), findsOneWidget);
+    expect(find.text('Fingerprint unlock'), findsNothing);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);

@@ -26,7 +26,7 @@ void main() {
     await tester.pump();
 
     // Open Stock from Home shortcut
-    await tester.tap(find.text('Stock'));
+    await tester.tap(find.text('Units in Stock'));
     await tester.pumpAndSettle();
 
     expect(find.text('Saddar · 14 bikes'), findsOneWidget);
@@ -145,7 +145,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.text('Stock'));
+    await tester.tap(find.text('Units in Stock'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });

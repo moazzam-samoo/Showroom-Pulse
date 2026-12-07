@@ -214,6 +214,10 @@ class WorkspaceDataset {
   int get allTimeExpensesPaisa =>
       poolSummaries.fold<int>(0, (sum, p) => sum + p.withdrawnPaisa);
 
+  /// What the PC Dashboard calls Allocated: capital put into bikes plus
+  /// what was withdrawn (expenses and withdrawals).
+  int get capitalAllocatedPaisa => totalAllocatedCostPaisa + allTimeExpensesPaisa;
+
   int get availableCashPaisa =>
       poolSummaries.fold<int>(0, (sum, p) => sum + p.availablePaisa);
 

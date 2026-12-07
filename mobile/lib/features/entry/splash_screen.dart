@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../state/app_scenarios.dart';
 import '../../state/app_state_scope.dart';
+import '../../state/mock_app_controller.dart';
 import '../../core/navigation/sp_routes.dart';
 import '../../core/theme/sp_colors.dart';
 import '../../core/theme/sp_tokens.dart';
@@ -64,6 +65,7 @@ class _SplashScreenState extends State<SplashScreen> {
       return;
     }
     if (!mounted) return;
+    if (resume == MockAppController.alreadyRouted) return; // the wipe chose the screen
     if (resume != null) {
       nav.pushReplacementNamed(resume);
       return;

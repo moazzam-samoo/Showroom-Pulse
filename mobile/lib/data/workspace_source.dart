@@ -124,6 +124,11 @@ abstract interface class WorkspaceSource {
 
   /// One refresh in the §A order.
   Future<WorkspaceLoad> refresh();
+
+  /// The auto refresh's cheap check (one read): is there something a
+  /// [refresh] would change? Offline is false; anything else odd is true,
+  /// so the refresh tells why.
+  Future<bool> hasNews();
 }
 
 /// The sample data (Demo, tests, previews).
@@ -137,5 +142,8 @@ class FixtureWorkspaceSource implements WorkspaceSource {
 
   @override
   Future<WorkspaceLoad> refresh() async => Loaded(dataset, heartbeat, null);
+
+  @override
+  Future<bool> hasNews() async => false;
 }
 // Authored by: Moazzam Samoo

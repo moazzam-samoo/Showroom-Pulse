@@ -24,7 +24,7 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.text('Installments'));
+    await tester.tap(find.text('Installment Value'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ali Demo').first);
     await tester.pumpAndSettle();
@@ -123,7 +123,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.text('Installments'));
+    await tester.tap(find.text('Installment Value'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ali Demo').first);
     await tester.pumpAndSettle();

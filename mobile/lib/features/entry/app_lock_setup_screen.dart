@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../core/navigation/sp_routes.dart';
 import '../../core/theme/sp_colors.dart';
 import '../../core/theme/sp_tokens.dart';
 import '../../core/theme/sp_typography.dart';
@@ -143,18 +142,10 @@ class _AppLockSetupScreenState extends State<AppLockSetupScreen> {
     } else {
       controller.startOwnerSession(requireLock: false);
       Navigator.of(context, rootNavigator: true).pushNamedAndRemoveUntil(
-        SpRoutes.shell,
+        controller.ownerHomeRoute,
         (_) => false,
       );
     }
-  }
-
-  void _skip(MockAppController controller) {
-    controller.startOwnerSession(requireLock: false);
-    Navigator.of(context, rootNavigator: true).pushNamedAndRemoveUntil(
-      SpRoutes.shell,
-      (_) => false,
-    );
   }
 
   void _handleBack() {
@@ -178,20 +169,19 @@ class _AppLockSetupScreenState extends State<AppLockSetupScreen> {
         title: 'App Lock',
         showBack: widget.isFromSettings,
         onBack: widget.isFromSettings ? _handleBack : null,
-        actions: [
-          if (!widget.isFromSettings)
-            TextButton(
-              onPressed: () => _skip(controller),
-              style: TextButton.styleFrom(
-                foregroundColor: SpColors.navy,
-                minimumSize: const Size(
-                  SpTokens.minTouchTarget,
-                  SpTokens.minTouchTarget,
+        // The PIN is optional (owner, 2026-12-08): Skip on the first setup.
+        actions: widget.isFromSettings
+            ? null
+            : [
+                TextButton(
+                  onPressed: () async {
+                    final nav = Navigator.of(context, rootNavigator: true);
+                    await controller.skipPin();
+                    nav.pushNamedAndRemoveUntil(controller.ownerHomeRoute, (_) => false);
+                  },
+                  child: const Text('Skip'),
                 ),
-              ),
-              child: const Text('Skip', style: SpTypography.bodyStrong),
-            ),
-        ],
+              ],
       ),
       body: showSettingsPrefs
           ? _buildSettingsPrefsView(controller)
@@ -260,26 +250,6 @@ class _AppLockSetupScreenState extends State<AppLockSetupScreen> {
                   ),
                 ),
                 const SizedBox(height: SpTokens.space16),
-                const Divider(),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  activeTrackColor: SpColors.navy,
-                  title: const Text(
-                    'Fingerprint unlock',
-                    style: SpTypography.bodyStrong,
-                  ),
-                  subtitle: Text(
-                    'Try fingerprint unlock here. You can still use your PIN.',
-                    style: SpTypography.labelSm.copyWith(
-                      color: SpColors.textSecondary,
-                    ),
-                  ),
-                  value: _biometrics,
-                  onChanged: (value) {
-                    setState(() => _biometrics = value);
-                    controller.updateLockPreferences(biometrics: value);
-                  },
-                ),
                 const Divider(),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,

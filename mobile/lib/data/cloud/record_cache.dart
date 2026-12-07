@@ -110,6 +110,20 @@ class RecordCache {
   final Future<void> Function()? _beforeRename;
   static final _aes = AesGcm.with256bits();
 
+  /// Firestore timestamps arrive as [DateTime] (subscription `syncUntil`,
+  /// record fields); JSON has no date, so they are saved tagged.
+  static const _dateTag = r'$date';
+
+  static Object? _encode(Object? v) =>
+      v is DateTime ? {_dateTag: v.toUtc().toIso8601String()} : throw JsonUnsupportedObjectError(v);
+
+  static Object? _revive(Object? v) => switch (v) {
+        Map m when m.length == 1 && m[_dateTag] is String => DateTime.parse(m[_dateTag] as String),
+        Map m => {for (final e in m.entries) e.key: _revive(e.value)},
+        List l => [for (final e in l) _revive(e)],
+        _ => v,
+      };
+
   Future<CacheSnapshot?> load() async {
     if (!await file.exists()) return null;
     final key = await keys.read();
@@ -121,7 +135,7 @@ class RecordCache {
       final bytes = await file.readAsBytes();
       final box = SecretBox.fromConcatenation(bytes, nonceLength: 12, macLength: 16);
       final clear = await _aes.decrypt(box, secretKey: SecretKey(key));
-      return CacheSnapshot.fromJson((jsonDecode(utf8.decode(clear)) as Map).cast<String, Object?>());
+      return CacheSnapshot.fromJson((_revive(jsonDecode(utf8.decode(clear))) as Map).cast<String, Object?>());
     } catch (_) {
       await _drop();
       return null;
@@ -135,7 +149,7 @@ class RecordCache {
       key = List<int>.generate(32, (_) => random.nextInt(256));
       await keys.write(key);
     }
-    final box = await _aes.encrypt(utf8.encode(jsonEncode(snapshot.toJson())), secretKey: SecretKey(key));
+    final box = await _aes.encrypt(utf8.encode(jsonEncode(snapshot.toJson(), toEncodable: _encode)), secretKey: SecretKey(key));
     await file.parent.create(recursive: true);
     final temp = File('${file.path}.tmp');
     await temp.writeAsBytes(box.concatenation(), flush: true);

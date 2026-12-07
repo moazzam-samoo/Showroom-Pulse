@@ -34,13 +34,19 @@ class SettingsScreen extends StatelessWidget {
     final confirmed = await SpConfirmDialog.show(
       context,
       title: 'Sign out?',
-      message:
-          'You can pair this phone again anytime.',
+      message: controller.sessions.session != null
+          ? 'This phone will be removed from your showroom. Pair it again from the PC.'
+          : 'You can pair this phone again anytime.',
       confirmLabel: 'Sign Out',
       icon: Icons.logout_rounded,
     );
     if (!confirmed || !context.mounted) return;
 
+    if (controller.sessions.session != null) {
+      // M8: the wipe closes every screen and shows Welcome.
+      await controller.releaseThisPhone();
+      return;
+    }
     controller.signOut();
     Navigator.of(context, rootNavigator: true).pushNamedAndRemoveUntil(
       SpRoutes.welcome,

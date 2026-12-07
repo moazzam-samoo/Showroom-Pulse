@@ -26,7 +26,7 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.text('Installments'));
+    await tester.tap(find.text('Installment Value'));
     await tester.pumpAndSettle();
 
     expect(find.byType(InstallmentsScreen), findsOneWidget);
@@ -115,7 +115,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.text('Installments'));
+    await tester.tap(find.text('Installment Value'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });

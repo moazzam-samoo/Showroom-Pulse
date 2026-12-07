@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
@@ -23,8 +25,28 @@ class CloudSubscriptionController extends GetxController {
     this.loadOffer,
     this.isLifetime,
     this.onUpgrade,
+    this.phonesTimer,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
+
+  /// Reads the phones again every 30 s while Settings → Cloud is open, so a
+  /// phone that removed itself (Sign Out, Forgot PIN) goes from the list.
+  /// Null (tests): no timer.
+  final Timer Function(Duration, void Function(Timer))? phonesTimer;
+  Timer? _phonesTimer;
+
+  @override
+  void onInit() {
+    super.onInit();
+    final t = phonesTimer;
+    if (t != null && listPhones != null) _phonesTimer = t(const Duration(seconds: 30), (_) => loadPhones());
+  }
+
+  @override
+  void onClose() {
+    _phonesTimer?.cancel();
+    super.onClose();
+  }
 
   /// The categories and prices (`plans/*`) for the upgrades on Your plan.
   final Future<CloudOffer> Function()? loadOffer;

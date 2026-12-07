@@ -241,117 +241,43 @@ class OwnerHomeScreen extends StatelessWidget {
         padding: const EdgeInsets.all(SpTokens.space16),
         children: [
           ..._buildBanners(controller),
-          SpKpiCard(
-            onTap: () => controller.setTabIndex(1),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        "Today's Sales",
-                        style: SpTypography.bodyMd.copyWith(
-                          color: SpColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                    const Icon(
-                      Icons.point_of_sale_outlined,
-                      size: 20,
-                      color: SpColors.navy,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: SpTokens.space8),
-                SpAmountText(
-                  SpFormatters.formatPkr(ds.todaySalesPaisa),
-                  style: SpTypography.displayLg,
-                  textAlign: TextAlign.start,
-                ),
-                const SizedBox(height: SpTokens.space4),
-                Text(
-                  '${ds.todaySalesCount} ${ds.todaySalesCount == 1 ? 'bike' : 'bikes'} · ${SpFormatters.formatDate(ds.clock.today())}',
-                  style: SpTypography.tabular(SpTypography.labelSm),
-                ),
-              ],
+          _MonthlySalesCard(ds: ds, onTap: () => controller.setTabIndex(1)),
+          const SizedBox(height: SpTokens.space12),
+          _KpiPair(
+            left: _SmallKpi(
+              title: 'Available Cash',
+              icon: Icons.account_balance_wallet_outlined,
+              value: SpFormatters.formatPkr(ds.availableCashPaisa),
+              caption:
+                  '${SpFormatters.formatCompactLakhs(ds.totalInvestedPaisa)} capital · ${SpFormatters.formatCompactLakhs(ds.capitalAllocatedPaisa)} allocated',
+              cyanTint: true,
+              onTap: () => SpWorkspaceNavigator.openInvestment(context),
+            ),
+            right: _SmallKpi(
+              title: 'Units in Stock',
+              icon: Icons.two_wheeler_outlined,
+              value: '${ds.availableBikes.length} units',
+              caption:
+                  '${SpFormatters.formatPkr(ds.availableStockCostPaisa)} cost',
+              onTap: () => SpWorkspaceNavigator.openStock(context),
             ),
           ),
           const SizedBox(height: SpTokens.space12),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: SpKpiCard(
-                    cyanTint: true,
-                    onTap: () => SpWorkspaceNavigator.openInvestment(context),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Available Cash',
-                          style: SpTypography.labelSm.copyWith(
-                            color: SpColors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: SpTokens.space8),
-                        SpAmountText(
-                          SpFormatters.formatPkr(ds.availableCashPaisa),
-                          style: SpTypography.headlineMd,
-                          textAlign: TextAlign.start,
-                        ),
-                        const SizedBox(height: SpTokens.space4),
-                        Text(
-                          '${ds.branchName} drawer',
-                          style: SpTypography.labelSm,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: SpTokens.space12),
-                Expanded(
-                  child: SpKpiCard(
-                    onTap: () => SpWorkspaceNavigator.openInstallments(context),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Due EMIs',
-                                style: SpTypography.labelSm.copyWith(
-                                  color: SpColors.textSecondary,
-                                ),
-                              ),
-                            ),
-                            const Icon(
-                              Icons.chevron_right_rounded,
-                              size: 18,
-                              color: SpColors.textSecondary,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: SpTokens.space8),
-                        Text(
-                          '${ds.dueTodayAndOverdueCount} due',
-                          style: SpTypography.tabular(SpTypography.headlineMd),
-                        ),
-                        const SizedBox(height: SpTokens.space4),
-                        SpAmountText(
-                          SpFormatters.formatPkr(ds.dueTodayAndOverduePaisa),
-                          style: SpTypography.labelSm,
-                          textAlign: TextAlign.start,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+          _KpiPair(
+            left: _SmallKpi(
+              title: 'Installment Value',
+              icon: Icons.receipt_long_outlined,
+              value: SpFormatters.formatPkr(ds.totalVerifiedRemainingPaisa),
+              caption: '${ds.activeContracts.length} active '
+                  '${ds.activeContracts.length == 1 ? 'contract' : 'contracts'}',
+              onTap: () => SpWorkspaceNavigator.openInstallments(context),
+            ),
+            right: _SmallKpi(
+              title: 'Due EMIs',
+              icon: Icons.event_busy_outlined,
+              value: '${ds.dueTodayAndOverdueCount} due',
+              caption: SpFormatters.formatPkr(ds.dueTodayAndOverduePaisa),
+              onTap: () => SpWorkspaceNavigator.openInstallments(context),
             ),
           ),
           const SizedBox(height: SpTokens.space24),
@@ -570,6 +496,178 @@ class _ShortcutTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+/// The big card on top, like the PC Dashboard's Monthly Sales Revenue card:
+/// what was received this month, with today's figure under it.
+class _MonthlySalesCard extends StatelessWidget {
+  const _MonthlySalesCard({required this.ds, required this.onTap});
+
+  final WorkspaceDataset ds;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final month = ds.thisMonthSales.length;
+    final today = ds.todaySalesCount;
+    const onNavy = SpColors.white;
+    final soft = SpColors.white.withValues(alpha: 0.72);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(SpTokens.radiusCard),
+        child: Ink(
+          padding: const EdgeInsets.all(SpTokens.space16 + 4),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(SpTokens.radiusCard),
+            // Lighter than plain navy (owner, 2026-12-08): the navy shows
+            // through at 80%, so the white text stays readable.
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                const Color(0xFF1E3A5F).withValues(alpha: 0.82),
+                const Color(0xFF2E5A88).withValues(alpha: 0.78),
+              ],
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Monthly Sales',
+                      style: SpTypography.bodyMd.copyWith(color: soft),
+                    ),
+                  ),
+                  const Icon(Icons.trending_up_rounded,
+                      size: 22, color: SpColors.cyan),
+                ],
+              ),
+              const SizedBox(height: SpTokens.space8),
+              SpAmountText(
+                SpFormatters.formatPkr(ds.thisMonthSalesPaisa),
+                style: SpTypography.displayLg.copyWith(color: onNavy),
+                textAlign: TextAlign.start,
+              ),
+              const SizedBox(height: SpTokens.space4),
+              Text(
+                '$month ${month == 1 ? 'bike' : 'bikes'} in ${SpFormatters.formatMonthYear(ds.clock.today())}',
+                style: SpTypography.tabular(SpTypography.labelSm)
+                    .copyWith(color: soft),
+              ),
+              const SizedBox(height: SpTokens.space16),
+              Divider(height: 1, color: SpColors.white.withValues(alpha: 0.16)),
+              const SizedBox(height: SpTokens.space12),
+              Row(
+                children: [
+                  Text(
+                    "Today's Sales",
+                    style: SpTypography.labelSm.copyWith(color: soft),
+                  ),
+                  const SizedBox(width: SpTokens.space8),
+                  Expanded(
+                    child: SpAmountText(
+                      SpFormatters.formatPkr(ds.todaySalesPaisa),
+                      style: SpTypography.bodyStrong.copyWith(color: onNavy),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: SpTokens.space4),
+              Text(
+                '$today ${today == 1 ? 'bike' : 'bikes'} today',
+                style: SpTypography.labelSm.copyWith(color: soft),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Two small cards side by side, of the same height.
+class _KpiPair extends StatelessWidget {
+  const _KpiPair({required this.left, required this.right});
+
+  final Widget left;
+  final Widget right;
+
+  @override
+  Widget build(BuildContext context) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: left),
+          const SizedBox(width: SpTokens.space12),
+          Expanded(child: right),
+        ],
+      ),
+    );
+  }
+}
+
+class _SmallKpi extends StatelessWidget {
+  const _SmallKpi({
+    required this.title,
+    required this.icon,
+    required this.value,
+    required this.caption,
+    required this.onTap,
+    this.cyanTint = false,
+  });
+
+  final String title;
+  final IconData icon;
+  final String value;
+  final String caption;
+  final VoidCallback onTap;
+  final bool cyanTint;
+
+  @override
+  Widget build(BuildContext context) {
+    return SpKpiCard(
+      cyanTint: cyanTint,
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: SpTypography.labelSm.copyWith(
+                    color: SpColors.textSecondary,
+                  ),
+                ),
+              ),
+              Icon(icon, size: 18, color: SpColors.navy),
+            ],
+          ),
+          const SizedBox(height: SpTokens.space8),
+          SpAmountText(
+            value,
+            style: SpTypography.headlineMd,
+            textAlign: TextAlign.start,
+          ),
+          const SizedBox(height: SpTokens.space4),
+          Text(
+            caption,
+            style: SpTypography.tabular(SpTypography.labelSm),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
       ),
     );
   }

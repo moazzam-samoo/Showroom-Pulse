@@ -4,6 +4,7 @@ import 'core/navigation/sp_routes.dart';
 import 'core/theme/sp_theme.dart';
 import 'core/utils/sp_motion.dart';
 import 'core/widgets/sp_bottom_nav_shell.dart';
+import 'data/local_wipe.dart';
 import 'features/entry/app_lock_screen.dart';
 import 'features/entry/app_lock_setup_screen.dart';
 import 'features/entry/choose_workspace_screen.dart';
@@ -47,15 +48,38 @@ class _ShowroomPulseAppState extends State<ShowroomPulseApp>
   late final MockAppController _controller =
       widget.controller ?? MockAppController(firebaseReady: widget.firebaseReady);
 
+  final _navigator = GlobalKey<NavigatorState>();
+  late final List<Future<void> Function(WipeEnd)> _wipeSteps = [
+    // (2) close every open route above the first one
+    (end) async => _navigator.currentState?.popUntil((r) => r.isFirst),
+    // (3) delete the local data (a closure of its own: a method tear-off
+    // equals the next app's, and dispose would remove that one too)
+    (end) => _controller.wipeData(end),
+    // (4) the end screen (not awaited: the route's future ends only when it closes)
+    (end) async {
+      _navigator.currentState?.pushNamedAndRemoveUntil(_controller.endRouteFor(end), (_) => false);
+    },
+  ];
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // The app opens in the foreground: the auto refresh runs (it reads
+    // nothing while locked or before a showroom is on the phone).
+    _controller.autoRefresh.start();
+    LocalWipe.steps
+      ..clear()
+      ..addAll(_wipeSteps);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _controller.autoRefresh.stop();
+    for (final step in _wipeSteps) {
+      LocalWipe.steps.remove(step);
+    }
     if (widget.controller == null) {
       _controller.dispose();
     }
@@ -66,6 +90,8 @@ class _ShowroomPulseAppState extends State<ShowroomPulseApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _controller.handleAppResumed();
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      _controller.handleAppPaused();
     }
   }
 
@@ -75,6 +101,7 @@ class _ShowroomPulseAppState extends State<ShowroomPulseApp>
       controller: _controller,
       child: MaterialApp(
         title: 'Showroom Pulse',
+        navigatorKey: _navigator,
         debugShowCheckedModeBanner: false,
         theme: SpTheme.light(),
         initialRoute: widget.initialRoute,

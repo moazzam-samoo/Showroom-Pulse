@@ -20,7 +20,7 @@ Future<void> main(List<String> args) async {
       stdout.writeln('${d.id}: changeSeq=${d.data['changeSeq']} publishedSeq=${d.data['publishedSeq']} '
           'pcCloudOn=${d.data['pcCloudOn']} pcSeenAt=$seen$ago proofState=${d.data['proofState']}');
       for (final m in await c.store.list('workspaces/${d.id}/members')) {
-        stdout.writeln('  phone ${m.id}: ${m.data['name']} ${m.data['status']} pairedAt=${m.data['pairedAt']}');
+        stdout.writeln('  phone ${m.id}: ${m.data['name']} ${m.data['status']} pairedAt=${m.data['pairedAt']} revokedBy=${m.data['revokedBy']} revokedAt=${m.data['revokedAt']}');
       }
     }
   } finally {

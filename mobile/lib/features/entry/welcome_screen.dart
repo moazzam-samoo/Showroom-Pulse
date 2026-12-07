@@ -6,6 +6,8 @@ import '../../core/theme/sp_tokens.dart';
 import '../../core/theme/sp_typography.dart';
 import '../../core/widgets/sp_buttons.dart';
 import '../../core/widgets/sp_logo.dart';
+import '../../core/widgets/sp_status_banner.dart';
+import '../../state/app_state_scope.dart';
 import 'demo_mode_sheet.dart';
 
 class WelcomeScreen extends StatelessWidget {
@@ -13,6 +15,7 @@ class WelcomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final notice = AppStateScope.maybeOf(context)?.welcomeNotice;
     return Scaffold(
       backgroundColor: SpColors.surfaceCanvas,
       body: SafeArea(
@@ -42,6 +45,15 @@ class WelcomeScreen extends StatelessWidget {
                 ),
               ),
             ),
+            if (notice != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: SpTokens.space16),
+                child: SpStatusBanner(
+                  message: notice,
+                  icon: Icons.cloud_off_rounded,
+                  tone: SpBannerTone.warning,
+                ),
+              ),
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {

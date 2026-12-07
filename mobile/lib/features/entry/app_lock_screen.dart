@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../core/navigation/sp_routes.dart';
 import '../../core/theme/sp_colors.dart';
 import '../../core/theme/sp_tokens.dart';
 import '../../core/theme/sp_typography.dart';
@@ -20,19 +19,20 @@ class AppLockScreen extends StatefulWidget {
 
 class _AppLockScreenState extends State<AppLockScreen> {
   String _entered = '';
-  int _failedAttempts = 0;
   String? _inlineError;
+  bool _checking = false;
 
   void _completeUnlock() {
     if (widget.onUnlocked != null) {
       widget.onUnlocked!();
       return;
     }
-    Navigator.of(context).pushNamedAndRemoveUntil(SpRoutes.shell, (_) => false);
+    final route = AppStateScope.read(context).ownerHomeRoute;
+    Navigator.of(context).pushNamedAndRemoveUntil(route, (_) => false);
   }
 
-  void _onDigit(String digit, MockAppController controller) {
-    if (_entered.length >= 4) return;
+  Future<void> _onDigit(String digit, MockAppController controller) async {
+    if (_entered.length >= 4 || _checking || controller.pinWaiting) return;
     final next = '$_entered$digit';
     if (next.length < 4) {
       setState(() {
@@ -42,21 +42,22 @@ class _AppLockScreenState extends State<AppLockScreen> {
       return;
     }
 
-    final ok = controller.unlockWithPin(next);
+    setState(() => _entered = next);
+    _checking = true;
+    final ok = await controller.unlockWithPin(next);
+    _checking = false;
+    if (!mounted) return;
     if (ok) {
       setState(() {
         _entered = '';
-        _failedAttempts = 0;
         _inlineError = null;
       });
       _completeUnlock();
     } else {
       setState(() {
         _entered = '';
-        _failedAttempts += 1;
-        _inlineError = _failedAttempts >= 3
-            ? 'Incorrect PIN. Try again or use Forgot PIN.'
-            : (controller.pinError ?? 'Incorrect PIN. Try again.');
+        // The wait's countdown comes live from the controller (build).
+        _inlineError = controller.pinWaiting ? null : controller.pinError ?? 'Incorrect PIN. Try again.';
       });
     }
   }
@@ -74,28 +75,49 @@ class _AppLockScreenState extends State<AppLockScreen> {
     if (!controller.isLocked) {
       setState(() {
         _entered = '';
-        _failedAttempts = 0;
         _inlineError = null;
       });
       _completeUnlock();
     }
   }
 
-  void _forgotPin(MockAppController controller) {
-    controller.resetPinAndSignOut();
-    Navigator.of(context, rootNavigator: true).pushNamedAndRemoveUntil(
-      SpRoutes.welcome,
-      (_) => false,
+  Future<void> _forgotPin(MockAppController controller) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Forgot PIN?'),
+        content: const Text(
+          'This phone will be removed from your showroom. Pair it again from the PC.',
+        ),
+        actions: [
+          SpTextAction(
+            label: 'Cancel',
+            onPressed: () => Navigator.of(context).pop(false),
+          ),
+          SpPrimaryButton(
+            label: 'Remove and pair again',
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      ),
     );
+    if (confirmed != true) return;
+    // The wipe closes this screen and opens Welcome.
+    await controller.forgotPin();
   }
 
   @override
   Widget build(BuildContext context) {
     final controller = AppStateScope.of(context);
+    // While the 5-try wait runs, the controller's countdown is shown live.
+    final error = controller.pinWaiting ? controller.pinError : _inlineError;
     final ws = controller.currentWorkspace;
+    final saved = controller.savedSession;
     final headerShowroom = controller.isDemo
         ? 'Sample Motors · Saddar'
-        : '${ws.showroomName} · ${ws.branchName}';
+        : saved != null
+            ? '${saved.showroom} · Main branch'
+            : '${ws.showroomName} · ${ws.branchName}';
 
     return PopScope(
       canPop: false,
@@ -171,16 +193,16 @@ class _AppLockScreenState extends State<AppLockScreen> {
                                       const SizedBox(width: SpTokens.space16),
                                     _PinDot(
                                       filled: i < _entered.length,
-                                      error: _inlineError != null,
+                                      error: error != null,
                                     ),
                                   ],
                                 ],
                               ),
                             ),
                             const SizedBox(height: SpTokens.space16),
-                            if (_inlineError != null) ...[
+                            if (error != null) ...[
                               Text(
-                                _inlineError!,
+                                error,
                                 textAlign: TextAlign.center,
                                 style: SpTypography.bodyStrong.copyWith(
                                   color: SpColors.errorText,
@@ -210,7 +232,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: SpTokens.space16),
                 child: SpTextAction(
-                  label: 'Forgot PIN? Pair again',
+                  label: 'Forgot PIN? Pair this phone again',
                   underlined: true,
                   onPressed: () => _forgotPin(controller),
                 ),

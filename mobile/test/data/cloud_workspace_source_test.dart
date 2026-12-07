@@ -5,6 +5,7 @@ import 'package:showroom_pulse_mobile/data/app_clock.dart';
 import 'package:showroom_pulse_mobile/data/cloud/cloud_workspace_source.dart';
 import 'package:showroom_pulse_mobile/data/cloud/record_cache.dart';
 import 'package:showroom_pulse_mobile/data/workspace_source.dart';
+import 'package:showroom_firestore/showroom_firestore.dart';
 import 'package:showroom_sync/showroom_sync.dart';
 
 import 'record_samples.dart';
@@ -252,6 +253,68 @@ void main() {
     expect((await cache.load())!.records.keys, isNot(contains('bike_bike-1')));
   });
 
+  group('hasNews: the auto refresh check (one read)', () {
+    Future<CloudWorkspaceSource> synced() async {
+      await publishBikes(0, 2);
+      final s = source();
+      expect(await s.refresh(), isA<Loaded>());
+      cloud.reads.clear();
+      return s;
+    }
+
+    test('nothing new: false, and only the workspace doc is read', () async {
+      final s = await synced();
+      expect(await s.hasNews(), isFalse);
+      expect(cloud.reads, ['workspaces/ws-1']);
+    });
+
+    test('a new complete publish from the PC: true', () async {
+      final s = await synced();
+      await publishBikes(2, 1);
+      expect(await s.hasNews(), isTrue);
+    });
+
+    test('a publish still in progress (changeSeq ahead, publishedSeq the same): false', () async {
+      final s = await synced();
+      await publishBikes(2, 1, complete: false);
+      expect(await s.hasNews(), isFalse);
+    });
+
+    test('Cloud turned off on the PC or the payment state changed: true', () async {
+      final s = await synced();
+      cloud.pcCloudOn = false;
+      expect(await s.hasNews(), isTrue);
+      cloud.pcCloudOn = true;
+      cloud.proofState = 'waiting';
+      expect(await s.hasNews(), isTrue);
+    });
+
+    test('the PC heartbeat moved 5 minutes or more: true (the chip time stays fresh)', () async {
+      final s = await synced();
+      cloud.pcSeenAt = cloud.pcSeenAt!.add(const Duration(minutes: 4));
+      expect(await s.hasNews(), isFalse);
+      cloud.pcSeenAt = cloud.pcSeenAt!.add(const Duration(minutes: 1));
+      expect(await s.hasNews(), isTrue);
+    });
+
+    test('no copy on the phone yet: true', () async {
+      await publishBikes(0, 1);
+      expect(await source().hasNews(), isTrue);
+    });
+
+    test('offline: false; refused (a revoked phone) or the workspace gone: true, so a refresh tells why',
+        () async {
+      final s = await synced();
+      cloud.fail = const SyncNetworkException('no network');
+      expect(await s.hasNews(), isFalse);
+      cloud.fail = const PermissionDeniedException('read workspace');
+      expect(await s.hasNews(), isTrue);
+      cloud.fail = null;
+      cloud.workspaceGone = true;
+      expect(await s.hasNews(), isTrue);
+    });
+  });
+
   test('the cache keeps slim records only', () async {
     await cloud.publish([RecordSamples.customer('customer-1')]);
     cloud.publishedSeq = await cloud.store.changeSeq(ws);
@@ -282,6 +345,9 @@ class _Cloud {
   Map<String, Object?>? member = {'status': 'active', 'role': 'ownerPhone', 'name': 'SM-A175F'};
   Map<String, Object?>? subscription = {'planName': 'Pro', 'paidUntil': '2027-01-31'};
   bool workspaceGone = false;
+  bool pcCloudOn = true;
+  String? proofState;
+  final reads = <String>[];
   Exception? fail;
   int _workspaceReads = 0;
   Future<void> Function(int n)? onWorkspaceRead;
@@ -291,6 +357,7 @@ class _Cloud {
       store.publish('ws-1', records, afterSeq: await store.changeSeq('ws-1'));
 
   Future<Map<String, Object?>?> read(String path) async {
+    reads.add(path);
     if (fail != null) throw fail!;
     if (path == 'workspaces/ws-1/members/phone-1') return member;
     if (path == 'subscriptions/ws-1') {
@@ -305,7 +372,8 @@ class _Cloud {
         'changeSeq': await store.changeSeq('ws-1'),
         if (publishedSeq != null) 'publishedSeq': publishedSeq,
         if (pcSeenAt != null) 'pcSeenAt': pcSeenAt,
-        'pcCloudOn': true,
+        'pcCloudOn': pcCloudOn,
+        if (proofState != null) 'proofState': proofState,
       };
       return doc;
     }

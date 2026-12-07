@@ -35,5 +35,8 @@ class SamplePairingClient implements PairingClient {
   @override
   Future<MemberState> member(String ws) async =>
       _offline() ? const MemberOffline() : MemberActive(pairedAt);
+
+  @override
+  Future<bool> removeSelf(String ws) async => !_offline();
 }
 // Authored by: Moazzam Samoo

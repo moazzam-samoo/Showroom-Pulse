@@ -8,6 +8,10 @@ abstract interface class PhoneLogin {
   /// Signs in anonymously if needed; returns the uid.
   Future<String> ensureSignedIn();
 
+  /// The saved login once Firebase has loaded it (it may come a moment after
+  /// start); null when there is none. Never makes a new one.
+  Future<String?> restore();
+
   /// Drops the current login and signs in anonymously again: a new uid.
   Future<String> signInFresh();
   String? get uid;
@@ -103,6 +107,11 @@ abstract interface class PairingClient {
   Future<PairingAsk> ask(String code, String phoneName);
   Future<PairingDecision> decision(String code);
   Future<MemberState> member(String ws);
+
+  /// M8: this phone marks its own member doc revoked, freeing its slot on
+  /// the PC. True when done, also when it was already revoked or is gone;
+  /// false when offline (try again later).
+  Future<bool> removeSelf(String ws);
 }
 
 /// The text a pairing QR holds: `showroompulse://pair?code=<6 digits>`.
@@ -130,6 +139,8 @@ class UnavailablePairingClient implements PairingClient {
   Future<PairingDecision> decision(String code) async => const DecisionOffline();
   @override
   Future<MemberState> member(String ws) async => const MemberOffline();
+  @override
+  Future<bool> removeSelf(String ws) async => false;
 }
 
 /// [PairingClient] over Firestore REST as the phone's anonymous login.
@@ -196,7 +207,9 @@ class FirestorePairingClient implements PairingClient {
   @override
   Future<MemberState> member(String ws) async {
     try {
-      final uid = _login.uid ?? await _login.ensureSignedIn();
+      // A new login would not be the member: never make one here.
+      final uid = _login.uid ?? await _login.restore();
+      if (uid == null) return const MemberMissing();
       final doc = await _docs.get('workspaces/$ws/members/$uid');
       if (doc == null) return const MemberMissing();
       if (doc.data['status'] == 'revoked') return const MemberRevoked();
@@ -206,6 +219,24 @@ class FirestorePairingClient implements PairingClient {
     } on PermissionDeniedException {
       // A deleted workspace or a removed member: the rules refuse the read.
       return const MemberMissing();
+    }
+  }
+
+  @override
+  Future<bool> removeSelf(String ws) async {
+    final uid = _login.uid ?? await _login.restore();
+    if (uid == null) return true; // no login: no member of ours to release
+    try {
+      await _docs.update('workspaces/$ws/members/$uid', {'status': 'revoked', 'revokedBy': 'phone'},
+          serverTime: ['revokedAt']);
+      return true;
+    } on PermissionDeniedException {
+      return true; // already revoked by the PC, or the online copy is gone
+    } on FirestoreException catch (e) {
+      if (e.status == 404) return true;
+      rethrow;
+    } on SyncNetworkException {
+      return false;
     }
   }
 }

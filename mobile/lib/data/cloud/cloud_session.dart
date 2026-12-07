@@ -12,6 +12,18 @@ class CloudSession implements PhoneLogin {
   @override
   String? get uid => _auth.currentUser?.uid;
 
+  @override
+  Future<String?> restore() async {
+    final now = _auth.currentUser;
+    if (now != null) return now.uid;
+    try {
+      final user = await _auth.authStateChanges().first.timeout(const Duration(seconds: 5));
+      return user?.uid;
+    } catch (_) {
+      return _auth.currentUser?.uid;
+    }
+  }
+
   /// Signs in anonymously if needed; returns the uid.
   @override
   Future<String> ensureSignedIn() async {
@@ -39,6 +51,8 @@ class CloudSession implements PhoneLogin {
 
   /// The ID token for Firestore REST (showroom_firestore `IdTokenSource`).
   Future<String?> idToken({bool refresh = false}) async => _auth.currentUser?.getIdToken(refresh);
+
+  Future<void> signOut() => _auth.signOut();
 
   /// Deletes the anonymous login (M8). If Firebase refuses (offline, an old
   /// login), it signs out instead.
