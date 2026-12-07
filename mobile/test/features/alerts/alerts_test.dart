@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:showroom_pulse_mobile/app.dart';
 import 'package:showroom_pulse_mobile/core/navigation/sp_routes.dart';
+import 'package:showroom_pulse_mobile/features/installments/contract_detail_screen.dart';
 import 'package:showroom_pulse_mobile/state/mock_app_controller.dart';
 
 void main() {
@@ -40,8 +41,8 @@ void main() {
     // Tap Due EMI · Ali Demo -> marks it read & opens Contract Detail (#SP-409), Back restores Alerts
     await tester.tap(find.text('Due EMI · Ali Demo'));
     await tester.pumpAndSettle();
-    expect(find.text('Contract Detail'), findsWidgets);
-    expect(find.text('#SP-409'), findsOneWidget);
+    expect(find.byType(ContractDetailScreen), findsOneWidget);
+    expect(find.text('Contract #SP-409'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();

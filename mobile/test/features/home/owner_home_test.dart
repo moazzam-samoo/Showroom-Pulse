@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:showroom_pulse_mobile/app.dart';
 import 'package:showroom_pulse_mobile/core/navigation/sp_routes.dart';
+import 'package:showroom_pulse_mobile/features/installments/contract_detail_screen.dart';
 import 'package:showroom_pulse_mobile/core/theme/sp_colors.dart';
 import 'package:showroom_pulse_mobile/core/widgets/sp_sync_subtitle.dart';
 import 'package:showroom_pulse_mobile/data/models/subscription_info.dart';
@@ -92,7 +93,7 @@ void main() {
     expect(aliActivity, findsWidgets);
     await tester.tap(aliActivity.first);
     await tester.pumpAndSettle();
-    expect(find.text('Contract Detail'), findsWidgets);
+    expect(find.byType(ContractDetailScreen), findsOneWidget);
   });
 
   testWidgets('11 Owner Home handles stale, offline cached, cloud off, deleted, loading, and plan banners',
