@@ -56,6 +56,8 @@ Is checklist ko updated Windows app, Showroom Pulse Admin aur Android phone se t
 
 ## Release build
 
+The 2026-12-09 pre-publish audit passed 428 mobile tests, 391 focused Windows Cloud, sync, reports and PDF tests, and 9 shared PDF tests. The mobile analyzer reported no issues. The existing AAB and APK signatures match the upload key. Both artifacts contain the custom logos and live policy URLs, and passed 64-bit ELF alignment checks. The release APK passed the 16 KB ZIP alignment check. The two public policy routes returned HTTP 200. The end-to-end owner-request deletion check (Y), signed-device smoke test (Z), and Play reviewer access still need verification.
+
 The [policy website](../../website/README.md) is live at `https://showroompulse.web.app/` with support inbox `moazzamsamoo819@gmail.com`. Set `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in `mobile/android/key.properties`, which Git ignores. Keep the key and credentials out of the repo. From `mobile/`, pass both live HTTPS URLs to the release builds:
 
 ```powershell

@@ -27,7 +27,9 @@ The app's code is in `lib/` and its tests are in `test/`. Start with [`../README
 - [MASTER_IMPLEMENTATION_PLAN.md](architecture/MASTER_IMPLEMENTATION_PLAN.md): master technical documentation (v3.0)
 
 **testing/**
+- [New client manual test flow](testing/client-user-flow-test.md) covers a fresh Windows install, 15-day license, ten bikes, six sales, Six Months Cloud payment and Android phone limits.
 - [Mobile A–Z manual and release checklist](testing/mobile-r1-release-checklist.md) covers Windows setup, Android owner flows, PDFs, privacy and Play release validation.
+- [Google Play Console submission guide](testing/play-console-submission-guide.md) covers App Content, Data Safety, reviewer access, store listing and release rollout.
 - [TESTING_GUIDE.md](testing/TESTING_GUIDE.md): the tests to write for each kind of change, how to write them here, and known gaps. **Read before changing code.**
 
 **design/**
