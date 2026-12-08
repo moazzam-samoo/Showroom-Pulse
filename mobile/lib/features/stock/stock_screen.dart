@@ -13,13 +13,12 @@ import '../../core/widgets/sp_filter_pills.dart';
 import '../../core/widgets/sp_search_field.dart';
 import '../../core/widgets/sp_state_view.dart';
 import '../../core/widgets/sp_status_badge.dart';
-import '../../core/widgets/sp_status_banner.dart';
 import '../../data/models/bike_record.dart';
 import '../../data/models/pdf_document_spec.dart';
-import '../../data/models/subscription_info.dart';
 import '../../state/app_scenarios.dart';
 import '../../state/app_state_scope.dart';
 import '../../state/mock_app_controller.dart';
+import 'stock_sync_state.dart';
 
 class StockScreen extends StatefulWidget {
   const StockScreen({super.key});
@@ -64,7 +63,8 @@ class _StockScreenState extends State<StockScreen> {
           b.status != BikeStatus.installment) {
         return false;
       }
-      if (statusFilter == StockStatusFilter.sold && b.status != BikeStatus.sold) {
+      if (statusFilter == StockStatusFilter.sold &&
+          b.status != BikeStatus.sold) {
         return false;
       }
       if (conditionFilter == StockConditionFilter.newBike &&
@@ -153,11 +153,8 @@ class _StockScreenState extends State<StockScreen> {
     final controller = AppStateScope.of(context);
     final ws = controller.currentWorkspace;
     final ds = ws.dataset;
-    final sync = controller.syncScenario;
-    final isDeleted = sync == SyncScenario.onlineCopyDeleted ||
-        (!controller.isDemo && controller.cloudPlanKind == CloudPlanKind.deleted);
-    // Plan §B rows 4–6: blocked only when there is no saved copy.
-    final isBlocked = !controller.showsCachedData || isDeleted;
+    final isBlocked =
+        !controller.showsCachedData || controller.isOnlineCopyDeleted;
 
     final filtered = isBlocked
         ? const <BikeRecord>[]
@@ -183,7 +180,7 @@ class _StockScreenState extends State<StockScreen> {
         showBack: true,
       ),
       body: isBlocked
-          ? _buildBlocked(controller, sync, isDeleted)
+          ? StockBlockedView(controller: controller)
           : Column(
               children: [
                 Padding(
@@ -196,15 +193,7 @@ class _StockScreenState extends State<StockScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (sync == SyncScenario.offlineCached) ...[
-                        SpStatusBanner(
-                          message:
-                              'Offline. Showing saved stock as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
-                          icon: Icons.cloud_off_rounded,
-                          tone: SpBannerTone.warning,
-                        ),
-                        const SizedBox(height: SpTokens.space12),
-                      ],
+                      StockCacheBanner(controller: controller),
                       SpSearchField(
                         controller: _searchController,
                         hintText: 'Maker, variant, engine or chassis',
@@ -234,41 +223,55 @@ class _StockScreenState extends State<StockScreen> {
                 ),
                 const Divider(height: 1),
                 Expanded(
-                  child: filtered.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(SpTokens.space16),
-                            child: SpStateView.empty(
-                              icon: Icons.two_wheeler_outlined,
-                              title: 'No matching bikes',
-                              message:
-                                  'Try clearing search text or switching status and condition filters.',
-                              actionLabel: 'Reset Filters',
-                              onAction: () {
-                                _searchController.clear();
-                                controller.clearStockFilters();
-                              },
-                            ),
-                          ),
-                        )
-                      : ListView.separated(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: SpTokens.space16,
-                          ),
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, __) => const Divider(height: 1),
-                          itemBuilder: (context, index) {
-                            final bike = filtered[index];
-                            return _BikeListTile(
-                              bike: bike,
-                              branchName: ds.branchName,
-                              onTap: () => SpWorkspaceNavigator.openBikeDetail(
-                                context,
-                                bikeUid: bike.uid,
+                  child: RefreshIndicator(
+                    onRefresh: controller.pullToRefresh,
+                    child: filtered.isEmpty
+                        ? CustomScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            slivers: [
+                              SliverFillRemaining(
+                                hasScrollBody: false,
+                                child: Center(
+                                  child: Padding(
+                                    padding:
+                                        const EdgeInsets.all(SpTokens.space16),
+                                    child: SpStateView.empty(
+                                      icon: Icons.two_wheeler_outlined,
+                                      title: 'No matching bikes',
+                                      message:
+                                          'Try clearing search text or switching status and condition filters.',
+                                      actionLabel: 'Reset Filters',
+                                      onAction: () {
+                                        _searchController.clear();
+                                        controller.clearStockFilters();
+                                      },
+                                    ),
+                                  ),
+                                ),
                               ),
-                            );
-                          },
-                        ),
+                            ],
+                          )
+                        : ListView.separated(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: SpTokens.space16,
+                            ),
+                            itemCount: filtered.length,
+                            separatorBuilder: (_, __) =>
+                                const Divider(height: 1),
+                            itemBuilder: (context, index) {
+                              final bike = filtered[index];
+                              return _BikeListTile(
+                                bike: bike,
+                                onTap: () =>
+                                    SpWorkspaceNavigator.openBikeDetail(
+                                  context,
+                                  bikeUid: bike.uid,
+                                ),
+                              );
+                            },
+                          ),
+                  ),
                 ),
                 if (filtered.isNotEmpty)
                   Container(
@@ -293,47 +296,6 @@ class _StockScreenState extends State<StockScreen> {
                   ),
               ],
             ),
-    );
-  }
-
-  Widget _buildBlocked(
-    MockAppController controller,
-    SyncScenario sync,
-    bool isDeleted,
-  ) {
-    if (sync == SyncScenario.loading) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(SpTokens.space16),
-          child: SpStateView.loading(message: 'Loading stock...'),
-        ),
-      );
-    }
-    if (isDeleted) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(SpTokens.space16),
-          child: SpStateView.empty(
-            icon: Icons.cloud_off_rounded,
-            title: 'Online copy deleted',
-            message:
-                'Stock is unavailable until you Go Online again on your Windows PC.',
-          ),
-        ),
-      );
-    }
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(SpTokens.space16),
-        child: SpStateView.error(
-          title: sync == SyncScenario.offlineNoCache
-              ? 'Offline: No saved data'
-              : 'Unable to load stock',
-          message:
-              'Connect to the internet at least once to load inventory onto this phone.',
-          onRetry: controller.pullToRefresh,
-        ),
-      ),
     );
   }
 }
@@ -439,12 +401,10 @@ class _ConditionSegmentOption extends StatelessWidget {
 class _BikeListTile extends StatelessWidget {
   const _BikeListTile({
     required this.bike,
-    required this.branchName,
     required this.onTap,
   });
 
   final BikeRecord bike;
-  final String branchName;
   final VoidCallback onTap;
 
   @override
@@ -470,12 +430,16 @@ class _BikeListTile extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${bike.displayName} · ${bike.modelYear}',
+                        bike.displayName,
                         style: SpTypography.bodyStrong,
                       ),
                       const SizedBox(height: SpTokens.space4),
                       Text(
-                        '${bike.conditionLabel} · $branchName · ${bike.engineNumber}',
+                        '${bike.modelYear} · ${bike.color}',
+                        style: SpTypography.labelSm,
+                      ),
+                      Text(
+                        '${bike.conditionLabel} · ${bike.engineNumber}',
                         style: SpTypography.tabular(SpTypography.labelSm),
                       ),
                     ],

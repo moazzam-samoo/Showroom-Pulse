@@ -1,6 +1,7 @@
 import 'package:showroom_domain/showroom_domain.dart';
 import 'package:showroom_sync/showroom_sync.dart';
 
+import '../../core/utils/sp_formatters.dart';
 import '../app_clock.dart';
 import '../fixtures/fixture_ledger_builder.dart';
 import '../models/bike_record.dart';
@@ -110,6 +111,40 @@ abstract final class RecordMapper {
   static int _int(Object? v) => v is int ? v : (v is num ? v.round() : 0);
   static bool _bool(Object? v) => v == true;
   static DateTime? _date(Object? v) => BusinessTime.parse(v);
+  static String _paperStatus({
+    required String completedLabel,
+    required bool completed,
+    required DateTime? promised,
+    required DateTime now,
+  }) {
+    if (completed) return completedLabel;
+    if (promised == null) return 'pending';
+    final status = promised.isBefore(now) ? 'overdue since' : 'due';
+    return '$status ${SpFormatters.formatDate(promised)}';
+  }
+
+  static String _papersSummary(
+    Map<String, Object?> data,
+    BikeStatus status,
+    DateTime now,
+  ) {
+    final dealer = _paperStatus(
+      completedLabel: 'collected',
+      completed: _bool(data['isDealerPapersCollected']),
+      promised: _date(data['dealerPapersPromisedDate']),
+      now: now,
+    );
+    if (status == BikeStatus.available) return 'Dealer papers $dealer';
+
+    final customer = _paperStatus(
+      completedLabel: 'delivered',
+      completed: _bool(data['isCustomerPapersDelivered']),
+      promised: _date(data['customerPapersPromisedDate']),
+      now: now,
+    );
+    return 'Dealer papers $dealer · Customer papers $customer';
+  }
+
   static String _number(Object? n, String uid) =>
       n is int ? '#$n' : (uid.length > 6 ? uid.substring(0, 6) : uid);
 
@@ -173,6 +208,7 @@ abstract final class RecordMapper {
     }
 
     // Bikes.
+    final papersNow = clock.now();
     final bikes = <BikeRecord>[];
     final fundings = <Map<InvestmentCategoryEnum, int>>[];
     for (final r in of('bike')) {
@@ -187,6 +223,7 @@ abstract final class RecordMapper {
       final status = _enum(BikeStatus.values, d['status']);
       final condition = _enum(BikeCondition.values, d['condition']);
       if (status == null || condition == null) continue;
+      final registration = _str(d['registrationNumber']).trim();
       bikes.add(BikeRecord(
         uid: r.uid,
         branchId: r.branchId,
@@ -200,8 +237,8 @@ abstract final class RecordMapper {
         condition: condition,
         purchasePricePaisa: _int(d['purchasePricePaisa']),
         cashSalePricePaisa: _int(d['cashSalePricePaisa']),
-        papersSummary: '',
-        registrationNumber: d['registrationNumber'] is String ? d['registrationNumber'] as String : null,
+        papersSummary: _papersSummary(d, status, papersNow),
+        registrationNumber: registration.isEmpty ? null : registration,
         fundedBy: funded,
       ));
     }

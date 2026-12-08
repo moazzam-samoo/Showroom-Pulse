@@ -191,10 +191,7 @@ class MockAppController extends ChangeNotifier {
   }
 
   void _applyOwner(WorkspaceDataset dataset) {
-    _ownerSession = WorkspaceSessionState(
-      dataset: dataset.withClock(clock),
-      cachedDocsMb: _ownerSession.cachedDocsMb,
-    );
+    _ownerSession.updateSnapshot(dataset.withClock(clock));
     ownerHasCopy = true;
     notifyListeners();
   }

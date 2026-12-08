@@ -11,14 +11,21 @@ import 'app_scenarios.dart';
 
 class WorkspaceSessionState {
   WorkspaceSessionState({
-    required this.dataset,
+    required WorkspaceDataset dataset,
     required this.cachedDocsMb,
     Set<String>? readAlertIds,
-  })  : readAlertIds = readAlertIds ?? <String>{'alert-sync-earlier'},
+  })  : _dataset = dataset,
+        readAlertIds = readAlertIds ?? <String>{'alert-sync-earlier'},
         lastUpdated = dataset.lastSyncedAt;
 
-  final WorkspaceDataset dataset;
+  WorkspaceDataset _dataset;
+  WorkspaceDataset get dataset => _dataset;
   final Set<String> readAlertIds;
+
+  void updateSnapshot(WorkspaceDataset dataset) {
+    _dataset = dataset;
+    lastUpdated = dataset.lastSyncedAt;
+  }
 
   int activeTabIndex = 0;
   DateTime lastUpdated;
