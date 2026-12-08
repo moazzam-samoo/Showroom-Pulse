@@ -88,6 +88,35 @@ void main() {
     expect(cloud.pulledAfter, isEmpty);
   });
 
+  test('upgrades old cache with the original profit even if no records changed', () async {
+    final sale = RecordSamples.investment('profit', type: 'bikeSale');
+    final full = RecordSamples.rec('investment', sale.uid, {
+      ...sale.data,
+      'profitAmountPaisa': 12300,
+    });
+    await cloud.publish([full]);
+    cloud.publishedSeq = await cloud.store.changeSeq(ws);
+    final old = RecordSamples.rec('investment', sale.uid, {
+      ...sale.data,
+    }..remove('profitAmountPaisa'));
+    final snapshot = CacheSnapshot(
+      workspace: ws,
+      appliedSeq: cloud.publishedSeq!,
+      heartbeat: Heartbeat(publishedSeq: cloud.publishedSeq),
+      records: {old.key: old},
+    );
+    await cache.save(CacheSnapshot.fromJson(snapshot.toJson()..remove('schemaVersion')));
+
+    final s = source();
+    expect(await s.hasNews(), isTrue);
+    expect(await s.refresh(), isA<Loaded>());
+    expect(cloud.pulledAfter, [0]);
+    expect((await cache.load())!.records[old.key]!.data['profitAmountPaisa'], 12300);
+    cloud.pulledAfter.clear();
+    expect(await s.refresh(), isA<Loaded>());
+    expect(cloud.pulledAfter, isEmpty);
+  });
+
   test('a pull during a publish keeps the last complete copy', () async {
     await publishBikes(0, 3);
     final s = source();

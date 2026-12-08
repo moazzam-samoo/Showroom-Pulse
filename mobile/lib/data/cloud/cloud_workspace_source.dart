@@ -87,7 +87,7 @@ class CloudWorkspaceSource implements WorkspaceSource {
   @override
   Future<bool> hasNews() async {
     final saved = await _snapshot();
-    if (saved == null) return true;
+    if (saved == null || saved.schemaVersion < CacheSnapshot.currentSchemaVersion) return true;
     try {
       final doc = await _read(_wsPath);
       if (doc == null) return true;
@@ -114,6 +114,7 @@ class CloudWorkspaceSource implements WorkspaceSource {
 
     var appliedSeq = saved?.appliedSeq ?? 0;
     var records = saved?.records ?? const <String, SyncRecord>{};
+    final rebuild = saved != null && saved.schemaVersion < CacheSnapshot.currentSchemaVersion;
     Heartbeat? heartbeat;
     var complete = false;
 
@@ -127,14 +128,16 @@ class CloudWorkspaceSource implements WorkspaceSource {
         return heartbeat.pcSeenAt == null ? NeedsPcUpdate(cached) : WaitingFirstUpload(cached);
       }
       final changeSeq1 = heartbeat.changeSeq ?? 0;
-      if (published == appliedSeq) {
+      if (!rebuild && published == appliedSeq) {
         complete = true; // nothing new that is complete: keep the last copy
         break;
       }
       if (changeSeq1 == published) {
         // 3. Pull into a staging copy; the cache on disk is not touched.
-        final staging = Map<String, SyncRecord>.of(records);
-        var seq = appliedSeq;
+        // Older snapshots omitted profit amounts. Keep that snapshot available
+        // until the complete replacement has been verified.
+        final staging = rebuild ? <String, SyncRecord>{} : Map<String, SyncRecord>.of(records);
+        var seq = rebuild ? 0 : appliedSeq;
         while (true) {
           final page = await _store.changesAfter(workspace, seq, limit: pageSize);
           for (final r in page) {
@@ -188,6 +191,7 @@ class CloudWorkspaceSource implements WorkspaceSource {
       subscription: subscription,
       records: records,
       behindSince: behindSince,
+      schemaVersion: complete ? CacheSnapshot.currentSchemaVersion : saved!.schemaVersion,
     );
     await _cache.save(next);
     if (_generation() != generation) {

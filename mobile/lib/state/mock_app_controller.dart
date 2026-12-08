@@ -11,6 +11,7 @@ import '../data/local_wipe.dart';
 import '../data/pin_store.dart';
 import '../data/fixtures/fixture_ledger_builder.dart';
 import '../data/fixtures/sample_fixtures.dart';
+import '../data/models/home_kpi.dart';
 import '../data/fixtures/sample_pairing_client.dart';
 import '../data/session_store.dart';
 import '../data/sync_status.dart';
@@ -376,6 +377,22 @@ class MockAppController extends ChangeNotifier {
   WorkspaceSessionState get currentWorkspace =>
       isDemo ? _demoSession : _ownerSession;
 
+  List<HomeKpi> _demoHomeKpis = HomeKpi.defaults;
+
+  List<HomeKpi> get homeKpis => isDemo ? _demoHomeKpis : HomeKpi.restore(sessions.homeKpiOrder);
+
+  Future<void> setHomeKpis(List<HomeKpi> order) async {
+    if (order.length != HomeKpi.defaults.length || order.toSet().length != order.length) return;
+    if (isDemo) {
+      _demoHomeKpis = List.unmodifiable(order);
+      notifyListeners();
+      return;
+    }
+    final write = sessions.setHomeKpiOrder(order.map((kpi) => kpi.name).toList());
+    notifyListeners();
+    await write;
+  }
+
   SubscriptionInfo get subscription =>
       SampleFixtures.subscriptionPreset(cloudPlanKind);
 
@@ -386,6 +403,7 @@ class MockAppController extends ChangeNotifier {
   }
 
   void startDemo() {
+    _demoHomeKpis = HomeKpi.defaults;
     _demoSession = WorkspaceSessionState(
       dataset: SampleFixtures.buildDemoWorkspace(),
       cachedDocsMb: 4.2,

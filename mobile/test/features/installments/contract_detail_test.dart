@@ -24,7 +24,7 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.text('Installment Value'));
+    await tester.tap(find.text('Due EMIs'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ali Demo').first);
     await tester.pumpAndSettle();
@@ -123,7 +123,9 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.text('Installment Value'));
+    final dueEmis = find.text('Due EMIs');
+    await tester.ensureVisible(dueEmis);
+    await tester.tap(dueEmis);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ali Demo').first);
     await tester.pumpAndSettle();

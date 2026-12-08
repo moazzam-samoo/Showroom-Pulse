@@ -1049,6 +1049,25 @@ abstract final class SampleFixtures {
       taxReceipts: taxReceipts,
       taxRemittances: taxRemittances,
       alerts: alerts,
+      investmentMovements: [
+        for (final sale in sales)
+          InvestmentMovement(
+            date: sale.saleDate,
+            kind: sale.saleType == SaleType.cash ? LedgerKind.bikeSale : LedgerKind.installmentPayment,
+            category: InvestmentCategoryEnum.personalCapital,
+            amountPaisa: sale.receivedPaisa,
+            profitPaisa: sale.profitPaisa,
+          ),
+        for (final expense in expenses)
+          InvestmentMovement(
+            date: expense.date,
+            kind: LedgerKind.withdrawal,
+            category: expense.category.toLowerCase() == 'maintenance'
+                ? InvestmentCategoryEnum.maintenance
+                : InvestmentCategoryEnum.expense,
+            amountPaisa: expense.amountPaisa,
+          ),
+      ],
     );
   }
 }

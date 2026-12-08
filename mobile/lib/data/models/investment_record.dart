@@ -1,5 +1,36 @@
 import 'package:showroom_domain/showroom_domain.dart';
 
+class InvestmentMovement {
+  const InvestmentMovement({
+    required this.date,
+    required this.kind,
+    required this.category,
+    required this.amountPaisa,
+    this.profitPaisa,
+  });
+
+  final DateTime date;
+  final LedgerKind kind;
+  final InvestmentCategoryEnum category;
+  final int amountPaisa;
+
+  /// Missing in snapshots made before the phone kept the PC's profit amount.
+  final int? profitPaisa;
+
+  bool get isRevenue =>
+      kind == LedgerKind.bikeSale || kind == LedgerKind.installmentPayment;
+
+  bool get isSpending =>
+      kind == LedgerKind.withdrawal &&
+      (category == InvestmentCategoryEnum.maintenance ||
+          category == InvestmentCategoryEnum.expense ||
+          category == InvestmentCategoryEnum.personalUse);
+
+  bool get isMaintenance =>
+      kind == LedgerKind.withdrawal &&
+      category == InvestmentCategoryEnum.maintenance;
+}
+
 class PoolSummary {
   const PoolSummary({
     required this.category,

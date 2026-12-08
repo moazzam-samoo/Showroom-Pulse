@@ -40,7 +40,7 @@ abstract final class RecordMapper {
     },
     'expense': {'category', 'amountPaisa', 'date', 'description'},
     'investment': {
-      'type', 'category', 'amountPaisa', 'date', 'expenseUid', //
+      'type', 'category', 'amountPaisa', 'profitAmountPaisa', 'date', 'expenseUid', //
       'returnPersonalPaisa', 'returnPartnershipPaisa', 'returnOtherPaisa', 'returnLoanPaisa',
     },
     'taxConfig': {'enabled'},
@@ -368,6 +368,7 @@ abstract final class RecordMapper {
 
     // Capital ledger and the expenses' pool split.
     final entries = <LedgerEntry>[];
+    final investmentMovements = <InvestmentMovement>[];
     final splitByExpense = <String, Map<InvestmentCategoryEnum, int>>{};
     for (final r in of('investment')) {
       final d = r.data;
@@ -383,6 +384,17 @@ abstract final class RecordMapper {
         returnLoanPaisa: _int(d['returnLoanPaisa']),
       );
       entries.add(entry);
+      final date = _date(d['date']);
+      if (date != null) {
+        final movement = InvestmentMovement(
+          date: date,
+          kind: entry.kind,
+          category: category,
+          amountPaisa: entry.amountPaisa,
+          profitPaisa: d['profitAmountPaisa'] is num ? _int(d['profitAmountPaisa']) : null,
+        );
+        if (movement.isRevenue || movement.isSpending) investmentMovements.add(movement);
+      }
       final expenseUid = d['expenseUid'];
       if (category == InvestmentCategoryEnum.expense && expenseUid is String) {
         splitByExpense[expenseUid] = {
@@ -454,6 +466,7 @@ abstract final class RecordMapper {
       taxReceipts: taxReceipts,
       taxRemittances: remittances,
       alerts: const [],
+      investmentMovements: investmentMovements,
       taxEnabled: _bool(taxConfig?.data['enabled']),
       clock: clock,
     );

@@ -48,6 +48,8 @@ class MemoryCacheKeyStore implements CacheKeyStore {
 /// The last complete copy on the phone: slim records (§E), up to
 /// [appliedSeq], with the heartbeat and subscription read with it.
 class CacheSnapshot {
+  static const currentSchemaVersion = 2;
+
   const CacheSnapshot({
     required this.workspace,
     required this.appliedSeq,
@@ -55,8 +57,10 @@ class CacheSnapshot {
     required this.records,
     this.subscription,
     this.behindSince,
+    this.schemaVersion = currentSchemaVersion,
   });
 
+  final int schemaVersion;
   final String workspace;
   final int appliedSeq;
   final Heartbeat heartbeat;
@@ -70,6 +74,7 @@ class CacheSnapshot {
   final DateTime? behindSince;
 
   Map<String, Object?> toJson() => {
+        'schemaVersion': schemaVersion,
         'workspace': workspace,
         'appliedSeq': appliedSeq,
         'heartbeat': heartbeat.toJson(),
@@ -81,6 +86,7 @@ class CacheSnapshot {
       };
 
   static CacheSnapshot fromJson(Map<String, Object?> j) => CacheSnapshot(
+        schemaVersion: j['schemaVersion'] as int? ?? 1,
         workspace: j['workspace'] as String,
         appliedSeq: j['appliedSeq'] as int,
         heartbeat: Heartbeat.fromJson((j['heartbeat'] as Map).cast<String, Object?>()),

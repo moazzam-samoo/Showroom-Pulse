@@ -66,6 +66,7 @@ class SessionStore {
   static const _saved = 'session.saved';
   static const _autoLock = 'lock.autoLock';
   static const _pinSkipped = 'lock.pinSkipped';
+  static const _homeKpis = 'home.kpiOrder';
 
   T? _read<T>(String key, T Function(Map<String, Object?>) from) {
     final text = _prefs.getString(key);
@@ -89,6 +90,11 @@ class SessionStore {
   SavedSession? get session => _read(_saved, SavedSession.fromJson);
   Future<void> setSession(SavedSession? value) => _write(_saved, value?.toJson());
 
+  List<String> get homeKpiOrder =>
+      _read(_homeKpis, (json) => (json['order'] as List).cast<String>().toList()) ?? const [];
+
+  Future<void> setHomeKpiOrder(List<String> order) => _write(_homeKpis, {'order': order});
+
   /// App Lock's "Auto-lock after 1 minute" (on unless turned off).
   bool get autoLock => _prefs.getString(_autoLock) != 'off';
   Future<void> setAutoLock(bool on) => on ? _prefs.remove(_autoLock) : _prefs.setString(_autoLock, 'off');
@@ -103,6 +109,7 @@ class SessionStore {
     await _prefs.remove(_pairing);
     await _prefs.remove(_saved);
     await _prefs.remove(_pinSkipped);
+    await _prefs.remove(_homeKpis);
   }
 }
 /// M8: Sign Out, Forgot PIN and Remove this phone give the phone's slot
