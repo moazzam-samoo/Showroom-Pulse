@@ -145,10 +145,16 @@ class UnavailablePairingClient implements PairingClient {
 
 /// [PairingClient] over Firestore REST as the phone's anonymous login.
 class FirestorePairingClient implements PairingClient {
-  FirestorePairingClient(this._docs, {required PhoneLogin login}) : _login = login;
+  FirestorePairingClient(this._docs, {required PhoneLogin login, Future<String?> Function()? phoneId})
+      : _login = login,
+        _phoneId = phoneId;
 
   final FirestoreDocs _docs;
   final PhoneLogin _login;
+
+  /// This phone's hashed id (`PhoneId.read`); the PC replaces an older
+  /// entry with the same id when it allows this one.
+  final Future<String?> Function()? _phoneId;
 
   @override
   Future<PairingAsk> ask(String code, String phoneName) async {
@@ -166,7 +172,15 @@ class FirestorePairingClient implements PairingClient {
         // exists, not ours yet
       }
       try {
-        await _docs.update(path, {'status': 'requested', 'phoneUid': uid, 'phoneName': phoneName},
+        final phoneId = await _phoneId?.call();
+        await _docs.update(
+            path,
+            {
+              'status': 'requested',
+              'phoneUid': uid,
+              'phoneName': phoneName,
+              if (phoneId != null && phoneId.isNotEmpty) 'phoneId': phoneId,
+            },
             serverTime: ['requestedAt']);
       } on PermissionDeniedException {
         return const AskUsedOrExpired();

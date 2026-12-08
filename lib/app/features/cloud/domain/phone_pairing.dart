@@ -25,33 +25,41 @@ enum PairingStatus { waiting, requested, paired, denied }
 
 /// `pairings/<code>`: made by the PC, a phone asks on it, the PC decides.
 class PairingState {
-  const PairingState({required this.status, this.phoneUid = '', this.phoneName = ''});
+  const PairingState({required this.status, this.phoneUid = '', this.phoneName = '', this.phoneId = ''});
 
   final PairingStatus status;
   final String phoneUid;
   final String phoneName;
 
+  /// The phone's hashed id ('' from an older phone app).
+  final String phoneId;
+
   static PairingState fromDoc(Map<String, Object?> d) => PairingState(
         status: PairingStatus.values.where((s) => s.name == d['status']).firstOrNull ?? PairingStatus.waiting,
         phoneUid: d['phoneUid'] is String ? d['phoneUid'] as String : '',
         phoneName: d['phoneName'] is String ? d['phoneName'] as String : '',
+        phoneId: d['phoneId'] is String ? d['phoneId'] as String : '',
       );
 }
 
 /// `workspaces/<ws>/members/<uid>`: a phone the owner allowed.
 class PairedPhone {
-  const PairedPhone({required this.uid, required this.name, required this.active, this.pairedAt});
+  const PairedPhone({required this.uid, required this.name, required this.active, this.pairedAt, this.phoneId = ''});
 
   final String uid;
   final String name;
   final bool active;
   final DateTime? pairedAt;
 
+  /// The phone's hashed id; the same phone after an uninstall has the same one.
+  final String phoneId;
+
   static PairedPhone fromDoc(String uid, Map<String, Object?> d) => PairedPhone(
         uid: uid,
         name: d['name'] is String && (d['name'] as String).isNotEmpty ? d['name'] as String : 'Phone',
         active: d['status'] == 'active',
         pairedAt: d['pairedAt'] is DateTime ? d['pairedAt'] as DateTime : null,
+        phoneId: d['phoneId'] is String ? d['phoneId'] as String : '',
       );
 }
 
@@ -63,7 +71,14 @@ abstract interface class PairingStore {
   /// Null when the pairing is gone.
   Future<PairingState?> read(String code);
 
-  Future<void> allow(String code, {required String workspace, required String phoneUid, required String phoneName});
+  /// Adds the phone, and in the same commit revokes [replaces]: this
+  /// phone's own older entries (same [phoneId], after an uninstall).
+  Future<void> allow(String code,
+      {required String workspace,
+      required String phoneUid,
+      required String phoneName,
+      String phoneId = '',
+      List<String> replaces = const []});
   Future<void> deny(String code);
   Future<void> remove(String code);
   Future<List<PairedPhone>> phones(String workspace);

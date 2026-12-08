@@ -15,6 +15,7 @@ import 'data/cloud/cloud_workspace_source.dart';
 import 'data/cloud/pairing_client.dart';
 import 'data/cloud/record_cache.dart';
 import 'data/pin_store.dart';
+import 'data/phone_id.dart';
 import 'data/session_store.dart';
 import 'features/entry/qr_scanner.dart';
 import 'firebase_options.dart';
@@ -39,7 +40,7 @@ Future<void> main() async {
     login = CloudSession();
     final client = IdTokenClient(http.Client(), token: login.idToken);
     docs = FirestoreDocs(client, projectId: projectId, onServerDate: clock.serverDate);
-    pairing = FirestorePairingClient(docs, login: login);
+    pairing = FirestorePairingClient(docs, login: login, phoneId: PhoneId.read);
   }
 
   final controller = MockAppController(

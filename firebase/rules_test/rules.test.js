@@ -189,3 +189,52 @@ describe('members', () => {
     await assertSucceeds(updateDoc(doc(pc(), 'workspaces/ws-1/members/phone-2'), { status: 'revoked' }));
   });
 });
+
+// Owner, 2026-12-08: a phone sends its hashed id, so the PC's Allow can
+// revoke the same phone's old entry after an uninstall (no double entry).
+describe('pairing with phoneId', () => {
+  const ask = (extra = {}) => ({
+    status: 'requested', phoneUid: 'phone-new', phoneName: 'SM-A175F', requestedAt: serverTimestamp(), ...extra,
+  });
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'pairings/654321'), {
+        ws: 'ws-1', showroom: 'Parity Motors', status: 'waiting', createdAt: Timestamp.now(),
+      });
+    });
+  });
+
+  it('a phone asks with its phoneId', async () => {
+    await assertSucceeds(updateDoc(doc(phone('phone-new'), 'pairings/654321'), ask({ phoneId: 'a'.repeat(32) })));
+  });
+
+  it('a phone still asks without a phoneId (older app)', async () => {
+    await assertSucceeds(updateDoc(doc(phone('phone-new'), 'pairings/654321'), ask()));
+  });
+
+  it('a phoneId that is not a short string is refused', async () => {
+    await assertFails(updateDoc(doc(phone('phone-new'), 'pairings/654321'), ask({ phoneId: 12 })));
+    await assertFails(updateDoc(doc(phone('phone-new'), 'pairings/654321'), ask({ phoneId: 'a'.repeat(65) })));
+  });
+
+  describe('Allow', () => {
+    beforeEach(async () => {
+      await updateDoc(doc(phone('phone-new'), 'pairings/654321'), ask({ phoneId: 'abc' }));
+    });
+    const member = (extra = {}) => ({
+      name: 'SM-A175F', role: 'ownerPhone', status: 'active', code: '654321', pairedAt: serverTimestamp(), ...extra,
+    });
+
+    it('the PC adds the member with the phoneId the phone sent', async () => {
+      await assertSucceeds(setDoc(doc(pc(), 'workspaces/ws-1/members/phone-new'), member({ phoneId: 'abc' })));
+    });
+
+    it('a phoneId other than the one the phone sent is refused', async () => {
+      await assertFails(setDoc(doc(pc(), 'workspaces/ws-1/members/phone-new'), member({ phoneId: 'zzz' })));
+    });
+
+    it('the PC can still add the member without a phoneId', async () => {
+      await assertSucceeds(setDoc(doc(pc(), 'workspaces/ws-1/members/phone-new'), member()));
+    });
+  });
+});

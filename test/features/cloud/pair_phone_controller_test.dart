@@ -15,10 +15,16 @@ class MemoryPairings implements PairingStore {
   Object? fail;
 
   /// What the phone does: asks on a waiting code.
-  bool request(String code, String uid, String name) {
+  bool request(String code, String uid, String name, {String? phoneId}) {
     final p = pairings[code];
     if (p == null || p['status'] != 'waiting') return false;
-    pairings[code] = {...p, 'status': 'requested', 'phoneUid': uid, 'phoneName': name};
+    pairings[code] = {
+      ...p,
+      'status': 'requested',
+      'phoneUid': uid,
+      'phoneName': name,
+      if (phoneId != null) 'phoneId': phoneId,
+    };
     return true;
   }
 
@@ -39,10 +45,21 @@ class MemoryPairings implements PairingStore {
 
   @override
   Future<void> allow(String code,
-      {required String workspace, required String phoneUid, required String phoneName}) async {
+      {required String workspace,
+      required String phoneUid,
+      required String phoneName,
+      String phoneId = '',
+      List<String> replaces = const []}) async {
     final p = pairings[code]!;
     if (p['status'] != 'requested' || p['phoneUid'] != phoneUid) throw StateError('refused');
-    (members[workspace] ??= {})[phoneUid] = PairedPhone(uid: phoneUid, name: phoneName, active: true);
+    if (phoneId != (p['phoneId'] ?? '')) throw StateError('refused: phoneId');
+    for (final old in replaces) {
+      final m = members[workspace]![old]!;
+      if (!m.active) throw StateError('refused: already revoked');
+      members[workspace]![old] = PairedPhone(uid: old, name: m.name, active: false, phoneId: m.phoneId);
+    }
+    (members[workspace] ??= {})[phoneUid] =
+        PairedPhone(uid: phoneUid, name: phoneName, active: true, phoneId: phoneId);
     pairings[code] = {...p, 'status': 'paired'};
   }
 
@@ -61,7 +78,7 @@ class MemoryPairings implements PairingStore {
   @override
   Future<void> revoke(String workspace, String uid) async {
     final p = members[workspace]![uid]!;
-    members[workspace]![uid] = PairedPhone(uid: uid, name: p.name, active: false);
+    members[workspace]![uid] = PairedPhone(uid: uid, name: p.name, active: false, phoneId: p.phoneId);
   }
 }
 

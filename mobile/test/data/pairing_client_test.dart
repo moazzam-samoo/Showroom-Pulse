@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:showroom_firestore/showroom_firestore.dart';
 import 'package:showroom_pulse_mobile/data/cloud/pairing_client.dart';
+import 'package:showroom_pulse_mobile/data/phone_id.dart';
 
 /// The phone's side of pairing, as the Windows app and the rules do it:
 /// the PC makes `pairings/<code>`, the phone asks on it, the PC decides and
@@ -35,7 +36,7 @@ void main() {
       200);
   http.Response refuse() => http.Response('{"error":{"code":403,"status":"PERMISSION_DENIED"}}', 403);
 
-  FirestorePairingClient client() => FirestorePairingClient(
+  FirestorePairingClient client({String? phoneId}) => FirestorePairingClient(
         FirestoreDocs(
             MockClient((r) async {
               log.add(r);
@@ -63,6 +64,7 @@ void main() {
             }),
             projectId: 'p'),
         login: login,
+        phoneId: () async => phoneId,
       );
 
   void pcMadeCode(String code, {String status = 'waiting', bool asked = false}) => docs['pairings/$code'] = {
@@ -86,6 +88,25 @@ void main() {
     ]);
     expect(write['currentDocument'], {'exists': true});
     expect(result, isA<AskSent>());
+  });
+
+  test('ask also sends this phone id, so the PC replaces its old entry after a reinstall', () async {
+    pcMadeCode('123456');
+    await client(phoneId: 'a1b2c3').ask('123456', 'SM-A175F');
+    final commit = log.singleWhere((r) => r.method == 'POST');
+    final write = ((jsonDecode(commit.body) as Map)['writes'] as List).single as Map;
+    expect(FirestoreCodec.decodeFields((write['update'] as Map)['fields'] as Map<String, dynamic>)['phoneId'],
+        'a1b2c3');
+    expect((write['updateMask'] as Map)['fieldPaths'], ['status', 'phoneUid', 'phoneName', 'phoneId']);
+  });
+
+  test('the phone id is a hash, never the raw Android id', () async {
+    final id = await PhoneId.hashOf('9774d56d682e549c');
+    expect(id, hasLength(32));
+    expect(id, matches(RegExp(r'^[0-9a-f]{32}$')));
+    expect(id, isNot(contains('9774d56d682e549c')));
+    expect(await PhoneId.hashOf('9774d56d682e549c'), id, reason: 'the same phone gives the same id');
+    expect(await PhoneId.hashOf('other'), isNot(id));
   });
 
   test('ask uses a fresh login, so a phone removed on the PC can pair again', () async {

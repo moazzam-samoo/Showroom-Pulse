@@ -46,6 +46,7 @@ class PairPhoneController extends GetxController {
 
   DateTime? _expiresAt;
   String _phoneUid = '';
+  String _phoneId = '';
   String? _ws;
   Timer? _ticker;
   Timer? _poller;
@@ -138,6 +139,7 @@ class PairPhoneController extends GetxController {
         _stopTimers();
       } else if (p.status == PairingStatus.requested && stage.value == PairStage.waiting) {
         _phoneUid = p.phoneUid;
+        _phoneId = p.phoneId;
         phoneName.value = p.phoneName.isEmpty ? 'A phone' : p.phoneName;
         stage.value = PairStage.requested;
         _ticker?.cancel();
@@ -152,7 +154,15 @@ class PairPhoneController extends GetxController {
     if (ws == null || stage.value != PairStage.requested || busy.value) return;
     busy.value = true;
     try {
-      await store.allow(code.value, workspace: ws, phoneUid: _phoneUid, phoneName: phoneName.value);
+      // The same phone after an uninstall: its old entry goes (owner, 2026-12-08).
+      final replaces = _phoneId.isEmpty
+          ? const <String>[]
+          : [
+              for (final p in await store.phones(ws))
+                if (p.active && p.phoneId == _phoneId && p.uid != _phoneUid) p.uid
+            ];
+      await store.allow(code.value,
+          workspace: ws, phoneUid: _phoneUid, phoneName: phoneName.value, phoneId: _phoneId, replaces: replaces);
       stage.value = PairStage.paired;
       _stopTimers();
       onPaired?.call();

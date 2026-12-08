@@ -238,12 +238,27 @@ class _RestPairings implements PairingStore {
       });
 
   @override
-  Future<void> allow(String code, {required String workspace, required String phoneUid, required String phoneName}) =>
+  Future<void> allow(String code,
+          {required String workspace,
+          required String phoneUid,
+          required String phoneName,
+          String phoneId = '',
+          List<String> replaces = const []}) =>
       _call((c) async {
         final r = await _commit(c, [
-          _set('workspaces/$workspace/members/$phoneUid',
-              {'name': phoneName, 'role': 'ownerPhone', 'status': 'active', 'code': code},
-              serverTime: ['pairedAt'], exists: false),
+          for (final old in replaces)
+            _set('workspaces/$workspace/members/$old', {'status': 'revoked'}, mask: true),
+          _set(
+              'workspaces/$workspace/members/$phoneUid',
+              {
+                'name': phoneName,
+                'role': 'ownerPhone',
+                'status': 'active',
+                'code': code,
+                if (phoneId.isNotEmpty) 'phoneId': phoneId,
+              },
+              serverTime: ['pairedAt'],
+              exists: false),
           _set('pairings/$code', {'status': 'paired'}, mask: true),
         ]);
         _ok(r, 'allow phone');

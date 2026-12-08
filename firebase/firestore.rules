@@ -90,7 +90,10 @@
           && resource.data.status == 'waiting'
           && request.time < resource.data.createdAt + duration.value(10, 'm')
           && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['status', 'phoneUid', 'phoneName', 'requestedAt'])
+              .hasOnly(['status', 'phoneUid', 'phoneName', 'requestedAt', 'phoneId'])
+          // the phone's hashed id, so the PC can replace its old entry after a reinstall
+          && (!('phoneId' in request.resource.data)
+              || (request.resource.data.phoneId is string && request.resource.data.phoneId.size() <= 64))
           && request.resource.data.status == 'requested'
           && request.resource.data.phoneUid == request.auth.uid
           && request.resource.data.requestedAt == request.time
@@ -158,7 +161,9 @@
         match /members/{uid} {
           allow read: if inWs(wid) || (signedIn() && request.auth.uid == uid);
           allow create: if authority(wid)
-            && request.resource.data.keys().hasOnly(['name', 'role', 'status', 'code', 'pairedAt'])
+            && request.resource.data.keys().hasOnly(['name', 'role', 'status', 'code', 'pairedAt', 'phoneId'])
+            && (!('phoneId' in request.resource.data)
+                || request.resource.data.phoneId == get(/databases/$(database)/documents/pairings/$(request.resource.data.code)).data.get('phoneId', ''))
             && request.resource.data.role == 'ownerPhone'
             && request.resource.data.status == 'active'
             && request.resource.data.pairedAt == request.time
