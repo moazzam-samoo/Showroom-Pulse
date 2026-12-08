@@ -74,8 +74,7 @@ void main() {
       test('Contract ${entry.key}: status', () => expect(have!.derivedStatus(now).name, want['status']));
       test('Contract ${entry.key}: remaining', () => expect(have!.remainingPaisa, want['remainingPaisa']));
       test('Contract ${entry.key}: next due date', () {
-        final next = have!.derivedStatus(now) == ContractStatusEnum.completed ? null : have.nextDueDate(now);
-        expect(next?.toIso8601String(), want['nextDueDate']);
+        expect(have!.nextDueDate(now)?.toIso8601String(), want['nextDueDate']);
       });
     }
 

@@ -12,17 +12,14 @@ import '../../core/widgets/sp_bike_placeholder.dart';
 import '../../core/widgets/sp_buttons.dart';
 import '../../core/widgets/sp_list_row.dart';
 import '../../core/widgets/sp_state_view.dart';
-import '../../core/widgets/sp_status_badge.dart';
-import '../../core/widgets/sp_status_banner.dart';
 import '../../data/models/bike_record.dart';
 import '../../data/models/contract_record.dart';
 import '../../data/models/customer_record.dart';
 import '../../data/models/payment_record.dart';
 import '../../data/models/pdf_document_spec.dart';
-import '../../data/models/subscription_info.dart';
-import '../../state/app_scenarios.dart';
 import '../../state/app_state_scope.dart';
 import '../../state/mock_app_controller.dart';
+import 'installment_sync_state.dart';
 
 class ContractDetailScreen extends StatelessWidget {
   const ContractDetailScreen({
@@ -47,7 +44,8 @@ class ContractDetailScreen extends StatelessWidget {
       title: 'Contract Statement ${contract.contractNumber}',
       showroomName: ds.showroomName,
       branchName: ds.branchName,
-      periodLabel: '${customer?.fullName ?? 'Customer'} · ${bike?.displayName ?? ''}',
+      periodLabel:
+          '${customer?.fullName ?? 'Customer'} · ${bike?.displayName ?? ''}',
       asOfLabel: 'As of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}',
       pageCount: 2,
       suggestedFileName:
@@ -75,11 +73,7 @@ class ContractDetailScreen extends StatelessWidget {
                 label:
                     'EMI ${slot.installmentNumber} · ${SpFormatters.formatDate(slot.dueDate)}',
                 value: SpFormatters.formatPkr(slot.amountPaisa),
-                sublabel: slot.isPaid
-                    ? 'Paid'
-                    : (slot.isOverdue
-                        ? 'Overdue'
-                        : (slot.isDueToday ? 'Due today' : 'Upcoming')),
+                sublabel: slot.statusLabel,
               ),
           ],
         ),
@@ -104,14 +98,16 @@ class ContractDetailScreen extends StatelessWidget {
     final controller = AppStateScope.of(context);
     final ws = controller.currentWorkspace;
     final ds = ws.dataset;
-    final sync = controller.syncScenario;
-    final isDeleted = sync == SyncScenario.onlineCopyDeleted ||
-        (!controller.isDemo && controller.cloudPlanKind == CloudPlanKind.deleted);
-    // Plan §B rows 4–6: blocked only when there is no saved copy.
-    final isBlocked = !controller.showsCachedData || isDeleted;
+    if (!controller.showsCachedData || controller.isOnlineCopyDeleted) {
+      return Scaffold(
+        appBar: SpAppBar(
+            title: 'Contract Detail', subtitle: ds.branchName, showBack: true),
+        body: InstallmentBlockedView(controller: controller, detail: true),
+      );
+    }
 
     final contract = ds.contractByUid(contractUid);
-    if (!isBlocked && contract == null) {
+    if (contract == null) {
       return Scaffold(
         appBar: const SpAppBar(title: 'Contract Detail', showBack: true),
         body: Center(
@@ -120,29 +116,10 @@ class ContractDetailScreen extends StatelessWidget {
             child: SpStateView.empty(
               icon: Icons.receipt_long_outlined,
               title: 'Contract not found',
-              message:
-                  'We could not find this contract in ${ds.branchName}.',
+              message: 'We could not find this contract in ${ds.branchName}.',
             ),
           ),
         ),
-      );
-    }
-
-    final syncLabel = switch (sync) {
-      SyncScenario.offlineCached => 'Offline: Saved data',
-      SyncScenario.staleOverOneDay => 'Update needed',
-      SyncScenario.cloudTurnedOff => 'Cloud off',
-      _ => 'Updated',
-    };
-
-    if (isBlocked || contract == null) {
-      return Scaffold(
-        appBar: SpAppBar(
-          title: 'Contract Detail',
-          subtitle: ds.branchName,
-          showBack: true,
-        ),
-        body: _buildBlocked(controller, sync, isDeleted),
       );
     }
 
@@ -157,272 +134,226 @@ class ContractDetailScreen extends StatelessWidget {
         .toList()
       ..sort((a, b) => b.paymentDate.compareTo(a.paymentDate));
 
-    final isOverdue = status == ContractStatusEnum.overdue;
-    final isCompleted = status == ContractStatusEnum.completed;
     final statusBadgeLabel = switch (status) {
       ContractStatusEnum.overdue => 'Overdue',
       ContractStatusEnum.partiallyPaid => 'Partially paid',
       ContractStatusEnum.completed => 'Completed',
+      ContractStatusEnum.defaulted => 'Defaulted',
       _ => 'Active',
     };
 
     return Scaffold(
       appBar: SpAppBar(
         title: 'Contract ${contract.contractNumber}',
-        subtitle: '${ds.branchName} · $syncLabel',
+        subtitleWidget: ContractSyncSubtitle(controller: controller),
         showBack: true,
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(SpTokens.space16),
-              children: [
-                if (sync == SyncScenario.offlineCached) ...[
-                  SpStatusBanner(
-                    message:
-                        'Offline. Showing saved contract as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
-                    icon: Icons.cloud_off_rounded,
-                    tone: SpBannerTone.warning,
-                  ),
-                  const SizedBox(height: SpTokens.space12),
-                ],
-                Container(
-                  padding: const EdgeInsets.all(SpTokens.space16),
-                  decoration: BoxDecoration(
-                    color: SpColors.surfaceCard,
-                    borderRadius: BorderRadius.circular(SpTokens.radiusCard),
-                    border: Border.all(color: SpColors.borderSubtle),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Wrap(
-                        spacing: SpTokens.space8,
-                        runSpacing: SpTokens.space8,
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            'Verified Remaining Balance',
-                            style: SpTypography.labelSm.copyWith(
+      body: RefreshIndicator(
+        onRefresh: controller.pullToRefresh,
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(SpTokens.space16),
+                children: [
+                  InstallmentCacheBanner(controller: controller, detail: true),
+                  Container(
+                    padding: const EdgeInsets.all(SpTokens.space16),
+                    decoration: BoxDecoration(
+                      color: SpColors.surfaceCard,
+                      borderRadius: BorderRadius.circular(SpTokens.radiusCard),
+                      border: Border.all(color: SpColors.borderSubtle),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Wrap(
+                          spacing: SpTokens.space8,
+                          runSpacing: SpTokens.space8,
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              'Verified Remaining Balance',
+                              style: SpTypography.labelSm.copyWith(
+                                color: SpColors.textSecondary,
+                              ),
+                            ),
+                            InstallmentStatusBadge(
+                              label: statusBadgeLabel,
+                              status: status,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: SpTokens.space4),
+                        SpAmountText(
+                          SpFormatters.formatPkr(contract.remainingPaisa),
+                          style: SpTypography.displayLg,
+                          textAlign: TextAlign.start,
+                        ),
+                        const SizedBox(height: SpTokens.space4),
+                        Text(
+                          '${customer?.fullName ?? '—'} · ${bike?.displayName ?? '—'} · Gross ${SpFormatters.formatPkr(contract.grossPaisa)}',
+                          style: SpTypography.tabular(
+                            SpTypography.bodyMd.copyWith(
                               color: SpColors.textSecondary,
                             ),
                           ),
-                          SpStatusBadge(
-                            label: statusBadgeLabel,
-                            emphasized: isCompleted,
-                            error: isOverdue,
+                        ),
+                        const SizedBox(height: SpTokens.space12),
+                        const Divider(height: 1),
+                        const SizedBox(height: SpTokens.space12),
+                        _ContractDetailRow(
+                          label: 'Down + upfront tax paid',
+                          value: SpFormatters.formatPkr(contract.upfrontPaisa),
+                        ),
+                        if (nextDue != null) ...[
+                          const SizedBox(height: SpTokens.space8),
+                          _ContractDetailRow(
+                            label: 'Next due date',
+                            value: SpFormatters.formatDate(nextDue),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: SpTokens.space4),
-                      SpAmountText(
-                        SpFormatters.formatPkr(contract.remainingPaisa),
-                        style: SpTypography.displayLg,
-                        textAlign: TextAlign.start,
-                      ),
-                      const SizedBox(height: SpTokens.space4),
-                      Text(
-                        '${customer?.fullName ?? 'Customer'} · ${bike?.displayName ?? 'Bike'} · Gross ${SpFormatters.formatPkr(contract.grossPaisa)}',
-                        style: SpTypography.tabular(
-                          SpTypography.bodyMd.copyWith(
-                            color: SpColors.textSecondary,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: SpTokens.space12),
-                      const Divider(height: 1),
-                      const SizedBox(height: SpTokens.space12),
-                      _ContractDetailRow(
-                        label: 'Down + upfront tax paid',
-                        value: SpFormatters.formatPkr(contract.upfrontPaisa),
-                      ),
-                      if (nextDue != null) ...[
-                        const SizedBox(height: SpTokens.space8),
-                        _ContractDetailRow(
-                          label: 'Next due date',
-                          value: SpFormatters.formatDate(nextDue),
-                        ),
                       ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: SpTokens.space16),
-                if (customer != null)
-                  SpListRow(
-                    leading: _InitialsCircle(initials: customer.initials),
-                    title: customer.fullName,
-                    subtitle: '${customer.maskedPhone} · View customer profile',
-                    trailing: const Icon(
-                      Icons.chevron_right_rounded,
-                      color: SpColors.textSecondary,
-                    ),
-                    onTap: () => SpWorkspaceNavigator.openCustomerProfile(
-                      context,
-                      customerUid: customer.uid,
                     ),
                   ),
-                if (bike != null)
-                  SpListRow(
-                    leading: const SpBikePlaceholder(),
-                    title: '${bike.displayName} · ${bike.modelYear}',
-                    subtitle: '${bike.engineNumber} · View bike details',
-                    trailing: const Icon(
-                      Icons.chevron_right_rounded,
-                      color: SpColors.textSecondary,
-                    ),
-                    onTap: () => SpWorkspaceNavigator.openBikeDetail(
-                      context,
-                      bikeUid: bike.uid,
-                    ),
-                  ),
-                const SizedBox(height: SpTokens.space24),
-                const Text('Contract Terms', style: SpTypography.headlineMd),
-                const SizedBox(height: SpTokens.space8),
-                const Divider(height: 1),
-                _ContractDetailRow(
-                  label: 'Cash price',
-                  value: SpFormatters.formatPkr(contract.cashPricePaisa),
-                  padded: true,
-                ),
-                const Divider(height: 1),
-                _ContractDetailRow(
-                  label: 'Markup',
-                  value: SpFormatters.formatPkr(contract.markupPaisa),
-                  padded: true,
-                ),
-                const Divider(height: 1),
-                _ContractDetailRow(
-                  label: 'Total contract',
-                  value: SpFormatters.formatPkr(contract.totalAmountPaisa),
-                  padded: true,
-                ),
-                if (contract.taxPaisa > 0) ...[
-                  const Divider(height: 1),
-                  _ContractDetailRow(
-                    label: 'Sales tax (upfront)',
-                    value: SpFormatters.formatPkr(contract.taxPaisa),
-                    padded: true,
-                  ),
-                ],
-                const Divider(height: 1),
-                _ContractDetailRow(
-                  label: 'Monthly EMI',
-                  value:
-                      '${SpFormatters.formatPkr(contract.monthlyEmiPaisa)} × ${contract.months} months',
-                  padded: true,
-                ),
-                const Divider(height: 1),
-                _ContractDetailRow(
-                  label: 'Total paid',
-                  value: SpFormatters.formatPkr(contract.totalPaidPaisa),
-                  padded: true,
-                ),
-                const Divider(height: 1),
-                const SizedBox(height: SpTokens.space24),
-                Text(
-                  'Schedule (${contract.months} EMIs)',
-                  style: SpTypography.headlineMd,
-                ),
-                const SizedBox(height: SpTokens.space8),
-                const Divider(height: 1),
-                for (final slot in schedule) _ScheduleSlotRow(slot: slot),
-                const SizedBox(height: SpTokens.space24),
-                const Text('Payment History', style: SpTypography.headlineMd),
-                const SizedBox(height: SpTokens.space8),
-                const Divider(height: 1),
-                if (payments.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: SpTokens.space12,
-                    ),
-                    child: Text(
-                      'No payments recorded yet.',
-                      style: SpTypography.bodyMd.copyWith(
+                  const SizedBox(height: SpTokens.space16),
+                  if (customer != null)
+                    SpListRow(
+                      leading: _InitialsCircle(initials: customer.initials),
+                      title: customer.fullName,
+                      subtitle:
+                          '${customer.maskedPhone} · View customer profile',
+                      trailing: const Icon(
+                        Icons.chevron_right_rounded,
                         color: SpColors.textSecondary,
                       ),
+                      onTap: () => SpWorkspaceNavigator.openCustomerProfile(
+                        context,
+                        customerUid: customer.uid,
+                      ),
                     ),
-                  )
-                else
-                  for (final payment in payments)
-                    _PaymentHistoryRow(payment: payment),
-                const SizedBox(height: SpTokens.space16),
-                Text(
-                  'To record a payment, use your showroom computer.',
-                  style: SpTypography.labelSm.copyWith(
-                    color: SpColors.textSecondary,
+                  if (bike != null)
+                    SpListRow(
+                      leading: const SpBikePlaceholder(),
+                      title: '${bike.displayName} · ${bike.modelYear}',
+                      subtitle: '${bike.engineNumber} · View bike details',
+                      trailing: const Icon(
+                        Icons.chevron_right_rounded,
+                        color: SpColors.textSecondary,
+                      ),
+                      onTap: () => SpWorkspaceNavigator.openBikeDetail(
+                        context,
+                        bikeUid: bike.uid,
+                      ),
+                    ),
+                  const SizedBox(height: SpTokens.space24),
+                  const Text('Contract Terms', style: SpTypography.headlineMd),
+                  const SizedBox(height: SpTokens.space8),
+                  const Divider(height: 1),
+                  _ContractDetailRow(
+                    label: 'Cash price',
+                    value: SpFormatters.formatPkr(contract.cashPricePaisa),
+                    padded: true,
                   ),
-                ),
-              ],
+                  const Divider(height: 1),
+                  _ContractDetailRow(
+                    label: 'Markup',
+                    value: SpFormatters.formatPkr(contract.markupPaisa),
+                    padded: true,
+                  ),
+                  const Divider(height: 1),
+                  _ContractDetailRow(
+                    label: 'Total contract',
+                    value: SpFormatters.formatPkr(contract.totalAmountPaisa),
+                    padded: true,
+                  ),
+                  if (contract.taxPaisa > 0) ...[
+                    const Divider(height: 1),
+                    _ContractDetailRow(
+                      label: 'Sales tax (upfront)',
+                      value: SpFormatters.formatPkr(contract.taxPaisa),
+                      padded: true,
+                    ),
+                  ],
+                  const Divider(height: 1),
+                  _ContractDetailRow(
+                    label: 'Monthly EMI',
+                    value:
+                        '${SpFormatters.formatPkr(contract.monthlyEmiPaisa)} × ${contract.months} months',
+                    padded: true,
+                  ),
+                  const Divider(height: 1),
+                  _ContractDetailRow(
+                    label: 'Total paid',
+                    value: SpFormatters.formatPkr(contract.totalPaidPaisa),
+                    padded: true,
+                  ),
+                  const Divider(height: 1),
+                  const SizedBox(height: SpTokens.space24),
+                  Text(
+                    'Schedule (${contract.months} EMIs)',
+                    style: SpTypography.headlineMd,
+                  ),
+                  const SizedBox(height: SpTokens.space8),
+                  const Divider(height: 1),
+                  for (final slot in schedule) _ScheduleSlotRow(slot: slot),
+                  const SizedBox(height: SpTokens.space24),
+                  const Text('Payment History', style: SpTypography.headlineMd),
+                  const SizedBox(height: SpTokens.space8),
+                  const Divider(height: 1),
+                  if (payments.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: SpTokens.space12,
+                      ),
+                      child: Text(
+                        'No payments recorded yet.',
+                        style: SpTypography.bodyMd.copyWith(
+                          color: SpColors.textSecondary,
+                        ),
+                      ),
+                    )
+                  else
+                    for (final payment in payments)
+                      _PaymentHistoryRow(payment: payment),
+                  const SizedBox(height: SpTokens.space16),
+                  Text(
+                    'To record a payment, use your showroom computer.',
+                    style: SpTypography.labelSm.copyWith(
+                      color: SpColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          Container(
-            padding: const EdgeInsets.all(SpTokens.space16),
-            decoration: const BoxDecoration(
-              color: SpColors.white,
-              border: Border(top: BorderSide(color: SpColors.borderSubtle)),
-            ),
-            child: SafeArea(
-              top: false,
-              child: SpPrimaryButton(
-                label: 'Download PDF',
-                icon: Icons.picture_as_pdf_outlined,
-                onPressed: () => SpWorkspaceNavigator.openPdfPreview(
-                  context,
-                  spec: _buildContractPdf(
-                    controller,
-                    contract,
-                    customer,
-                    bike,
-                    schedule,
-                    payments,
+            Container(
+              padding: const EdgeInsets.all(SpTokens.space16),
+              decoration: const BoxDecoration(
+                color: SpColors.white,
+                border: Border(top: BorderSide(color: SpColors.borderSubtle)),
+              ),
+              child: SafeArea(
+                top: false,
+                child: SpPrimaryButton(
+                  label: 'Download PDF',
+                  icon: Icons.picture_as_pdf_outlined,
+                  onPressed: () => SpWorkspaceNavigator.openPdfPreview(
+                    context,
+                    spec: _buildContractPdf(
+                      controller,
+                      contract,
+                      customer,
+                      bike,
+                      schedule,
+                      payments,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBlocked(
-    MockAppController controller,
-    SyncScenario sync,
-    bool isDeleted,
-  ) {
-    if (sync == SyncScenario.loading) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(SpTokens.space16),
-          child: SpStateView.loading(message: 'Loading contract statement...'),
-        ),
-      );
-    }
-    if (isDeleted) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(SpTokens.space16),
-          child: SpStateView.empty(
-            icon: Icons.cloud_off_rounded,
-            title: 'Online copy deleted',
-            message:
-                'Contract details are unavailable until you Go Online again on your Windows PC.',
-          ),
-        ),
-      );
-    }
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(SpTokens.space16),
-        child: SpStateView.error(
-          title: sync == SyncScenario.offlineNoCache
-              ? 'Offline: No saved data'
-              : 'Unable to load contract',
-          message:
-              'Connect to the internet at least once to load contract statements onto this phone.',
-          onRetry: controller.pullToRefresh,
+          ],
         ),
       ),
     );
@@ -477,7 +408,8 @@ class _ContractDetailRow extends StatelessWidget {
             fit: FlexFit.loose,
             child: Text(
               label,
-              style: SpTypography.bodyMd.copyWith(color: SpColors.textSecondary),
+              style:
+                  SpTypography.bodyMd.copyWith(color: SpColors.textSecondary),
             ),
           ),
           const SizedBox(width: SpTokens.space12),
@@ -502,16 +434,13 @@ class _ScheduleSlotRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final statusLabel = slot.isPaid
-        ? 'Paid'
-        : (slot.isOverdue
-            ? 'Overdue'
-            : (slot.isDueToday ? 'Due today' : 'Upcoming'));
     final statusColor = slot.isPaid
         ? SpColors.successText
         : (slot.isOverdue
             ? SpColors.errorText
-            : (slot.isDueToday ? SpColors.warningText : SpColors.textSecondary));
+            : (slot.isDueToday
+                ? SpColors.warningText
+                : SpColors.textSecondary));
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -531,7 +460,7 @@ class _ScheduleSlotRow extends StatelessWidget {
                     ),
                     const SizedBox(height: SpTokens.space4),
                     Text(
-                      statusLabel,
+                      slot.statusLabel,
                       style: SpTypography.labelSm.copyWith(
                         color: statusColor,
                         fontWeight: FontWeight.w600,

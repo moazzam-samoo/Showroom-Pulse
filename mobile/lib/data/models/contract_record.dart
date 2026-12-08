@@ -8,6 +8,7 @@ class ScheduleSlot {
     required this.isPaid,
     required this.isOverdue,
     required this.isDueToday,
+    this.isWaived = false,
   });
 
   final int installmentNumber;
@@ -16,6 +17,14 @@ class ScheduleSlot {
   final bool isPaid;
   final bool isOverdue;
   final bool isDueToday;
+  final bool isWaived;
+
+  String get statusLabel {
+    if (isPaid) return 'Paid';
+    if (isWaived) return 'Waived';
+    if (isOverdue) return 'Overdue';
+    return isDueToday ? 'Due today' : 'Upcoming';
+  }
 }
 
 class ContractRecord {
@@ -63,6 +72,7 @@ class ContractRecord {
 
   int get grossPaisa => totalAmountPaisa + taxPaisa;
   int get upfrontPaisa => downPaymentPaisa + taxPaisa;
+
   /// Nothing is left on a completed or waived contract.
   int get remainingPaisa => status == ContractStatusEnum.completed || isWaived
       ? 0
@@ -75,14 +85,15 @@ class ContractRecord {
         months: months,
         monthlyEMI: monthlyEmiPaisa / 100.0,
         firstDueDate: firstDueDate,
-        status: status,
+        status: isWaived ? ContractStatusEnum.completed : status,
       );
 
   ContractStatusEnum derivedStatus(DateTime now) =>
       InstallmentSchedule.statusFor(toContractSnapshot(), now);
 
-  DateTime? nextDueDate(DateTime now) =>
-      InstallmentSchedule.nextDueDate(toContractSnapshot());
+  DateTime? nextDueDate(DateTime now) => remainingPaisa == 0
+      ? null
+      : InstallmentSchedule.nextDueDate(toContractSnapshot());
 
   int coveredInstallments() =>
       InstallmentSchedule.coveredInstallments(toContractSnapshot());
@@ -90,8 +101,9 @@ class ContractRecord {
   int remainingInstallments() =>
       InstallmentSchedule.remainingInstallments(toContractSnapshot());
 
-  int amountDueNowPaisa(DateTime now) =>
-      (InstallmentSchedule.amountDueBy(toContractSnapshot(), now) * 100)
+  int amountDueNowPaisa(DateTime now) => remainingPaisa == 0
+      ? 0
+      : (InstallmentSchedule.amountDueBy(toContractSnapshot(), now) * 100)
           .round();
 
   List<ScheduleSlot> buildSchedule(DateTime now) {
@@ -101,8 +113,8 @@ class ContractRecord {
       final due = InstallmentSchedule.dueDateFor(firstDueDate, i);
       final dueDay = DateTime(due.year, due.month, due.day);
       final isPaid = i < covered;
-      final isDueToday = !isPaid && dueDay == today;
-      final isOverdue = !isPaid && dueDay.isBefore(today);
+      final isDueToday = !isPaid && !isWaived && dueDay == today;
+      final isOverdue = !isPaid && !isWaived && dueDay.isBefore(today);
       final amount = i == months - 1 ? lastInstallmentPaisa : monthlyEmiPaisa;
       return ScheduleSlot(
         installmentNumber: i + 1,
@@ -111,6 +123,7 @@ class ContractRecord {
         isPaid: isPaid,
         isOverdue: isOverdue,
         isDueToday: isDueToday,
+        isWaived: !isPaid && isWaived,
       );
     });
   }

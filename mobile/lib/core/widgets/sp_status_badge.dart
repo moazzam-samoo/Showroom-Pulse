@@ -11,24 +11,30 @@ class SpStatusBadge extends StatelessWidget {
     this.icon,
     this.emphasized = false,
     this.error = false,
+    this.filledColor,
   });
 
   final String label;
   final IconData? icon;
   final bool emphasized;
   final bool error;
+  final Color? filledColor;
 
   @override
   Widget build(BuildContext context) {
-    final bg = error
-        ? SpColors.errorSurface
-        : emphasized
-            ? SpColors.surfaceKpiCyan
-            : SpColors.surfaceCard;
-    final border = error
-        ? SpColors.errorText.withValues(alpha: 0.35)
-        : SpColors.borderSubtle;
-    final fg = error ? SpColors.errorText : SpColors.navy;
+    final bg = filledColor ??
+        (error
+            ? SpColors.errorSurface
+            : emphasized
+                ? SpColors.surfaceKpiCyan
+                : SpColors.surfaceCard);
+    final border = filledColor ??
+        (error
+            ? SpColors.errorText.withValues(alpha: 0.35)
+            : SpColors.borderSubtle);
+    final fg = filledColor != null
+        ? SpColors.white
+        : (error ? SpColors.errorText : SpColors.navy);
 
     return Container(
       padding: const EdgeInsets.symmetric(

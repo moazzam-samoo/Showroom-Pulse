@@ -10,13 +10,11 @@ import '../../core/widgets/sp_amount_text.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_filter_pills.dart';
 import '../../core/widgets/sp_state_view.dart';
-import '../../core/widgets/sp_status_badge.dart';
-import '../../core/widgets/sp_status_banner.dart';
 import '../../data/models/contract_record.dart';
-import '../../data/models/subscription_info.dart';
 import '../../state/app_scenarios.dart';
 import '../../state/app_state_scope.dart';
 import '../../state/mock_app_controller.dart';
+import 'installment_sync_state.dart';
 
 class InstallmentsScreen extends StatelessWidget {
   const InstallmentsScreen({super.key});
@@ -26,11 +24,8 @@ class InstallmentsScreen extends StatelessWidget {
     final controller = AppStateScope.of(context);
     final ws = controller.currentWorkspace;
     final ds = ws.dataset;
-    final sync = controller.syncScenario;
-    final isDeleted = sync == SyncScenario.onlineCopyDeleted ||
-        (!controller.isDemo && controller.cloudPlanKind == CloudPlanKind.deleted);
-    // Plan §B rows 4–6: blocked only when there is no saved copy.
-    final isBlocked = !controller.showsCachedData || isDeleted;
+    final isBlocked =
+        !controller.showsCachedData || controller.isOnlineCopyDeleted;
 
     final items = isBlocked
         ? const <ContractRecord>[]
@@ -50,7 +45,7 @@ class InstallmentsScreen extends StatelessWidget {
         showBack: true,
       ),
       body: isBlocked
-          ? _buildBlocked(controller, sync, isDeleted)
+          ? InstallmentBlockedView(controller: controller)
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -64,15 +59,7 @@ class InstallmentsScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (sync == SyncScenario.offlineCached) ...[
-                        SpStatusBanner(
-                          message:
-                              'Offline. Showing saved contracts as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
-                          icon: Icons.cloud_off_rounded,
-                          tone: SpBannerTone.warning,
-                        ),
-                        const SizedBox(height: SpTokens.space12),
-                      ],
+                      InstallmentCacheBanner(controller: controller),
                       SpFilterPills<InstallmentFilter>(
                         options: InstallmentFilter.values,
                         selected: ws.installmentFilter,
@@ -93,96 +80,68 @@ class InstallmentsScreen extends StatelessWidget {
                 ),
                 const Divider(height: 1),
                 Expanded(
-                  child: items.isEmpty
-                      ? Center(
-                          child: Padding(
+                  child: RefreshIndicator(
+                    onRefresh: controller.pullToRefresh,
+                    child: items.isEmpty
+                        ? _emptyFilter(controller)
+                        : ListView.separated(
+                            physics: const AlwaysScrollableScrollPhysics(),
                             padding: const EdgeInsets.all(SpTokens.space16),
-                            child: SpStateView.empty(
-                              icon: Icons.receipt_long_outlined,
-                              title: 'No contracts in this filter',
-                              message:
-                                  'Switch to All contracts to inspect every active installment plan.',
-                              actionLabel:
-                                  ws.installmentFilter != InstallmentFilter.all
-                                      ? 'Show All'
-                                      : null,
-                              onAction:
-                                  ws.installmentFilter != InstallmentFilter.all
-                                      ? () => controller.setInstallmentFilter(
-                                            InstallmentFilter.all,
-                                          )
-                                      : null,
-                            ),
+                            itemCount: items.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: SpTokens.space12),
+                            itemBuilder: (context, index) {
+                              final contract = items[index];
+                              final customer =
+                                  ds.customerByUid(contract.customerUid);
+                              final bike = ds.bikeByUid(contract.bikeUid);
+                              return _ContractSummaryCard(
+                                contract: contract,
+                                customerName: customer?.fullName ?? '—',
+                                bikeLabel: bike?.displayName ?? '—',
+                                branchName: ds.branchName,
+                                onTap: () =>
+                                    SpWorkspaceNavigator.openContractDetail(
+                                  context,
+                                  contractUid: contract.uid,
+                                ),
+                              );
+                            },
                           ),
-                        )
-                      : ListView.separated(
-                          padding: const EdgeInsets.all(SpTokens.space16),
-                          itemCount: items.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: SpTokens.space12),
-                          itemBuilder: (context, index) {
-                            final contract = items[index];
-                            final customer = ds.customerByUid(contract.customerUid);
-                            final bike = ds.bikeByUid(contract.bikeUid);
-                            return _ContractSummaryCard(
-                              contract: contract,
-                              customerName:
-                                  customer?.fullName ?? 'Sample Customer',
-                              bikeLabel: bike?.displayName ?? 'Motorcycle',
-                              branchName: ds.branchName,
-                              onTap: () => SpWorkspaceNavigator.openContractDetail(
-                                context,
-                                contractUid: contract.uid,
-                              ),
-                            );
-                          },
-                        ),
+                  ),
                 ),
               ],
             ),
     );
   }
 
-  Widget _buildBlocked(
-    MockAppController controller,
-    SyncScenario sync,
-    bool isDeleted,
-  ) {
-    if (sync == SyncScenario.loading) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(SpTokens.space16),
-          child: SpStateView.loading(
-            message: 'Loading installment contracts...',
+  Widget _emptyFilter(MockAppController controller) {
+    final showAll =
+        controller.currentWorkspace.installmentFilter != InstallmentFilter.all;
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(SpTokens.space16),
+              child: SpStateView.empty(
+                icon: Icons.receipt_long_outlined,
+                title: 'No contracts in this filter',
+                message: showAll
+                    ? 'Select All to see every active installment plan.'
+                    : 'Active installment plans will appear here.',
+                actionLabel: showAll ? 'Show All' : null,
+                onAction: showAll
+                    ? () =>
+                        controller.setInstallmentFilter(InstallmentFilter.all)
+                    : null,
+              ),
+            ),
           ),
         ),
-      );
-    }
-    if (isDeleted) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(SpTokens.space16),
-          child: SpStateView.empty(
-            icon: Icons.cloud_off_rounded,
-            title: 'Online copy deleted',
-            message:
-                'Installment contracts are unavailable until you Go Online again on your Windows PC.',
-          ),
-        ),
-      );
-    }
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(SpTokens.space16),
-        child: SpStateView.error(
-          title: sync == SyncScenario.offlineNoCache
-              ? 'Offline: No saved data'
-              : 'Unable to load contracts',
-          message:
-              'Connect to the internet at least once to load active contracts onto this phone.',
-          onRetry: controller.pullToRefresh,
-        ),
-      ),
+      ],
     );
   }
 }
@@ -214,18 +173,15 @@ class _ContractSummaryCard extends StatelessWidget {
     final isDueToday = nextDueDay != null && nextDueDay == today;
     final isOverdue = status == ContractStatusEnum.overdue;
 
-    final dueLabel = switch (status) {
-      ContractStatusEnum.overdue when nextDueDay != null =>
-        'Overdue ${today.difference(nextDueDay).inDays}d',
-      _ when isDueToday => SpFormatters.formatDate(today),
-      _ when nextDue != null => SpFormatters.formatDate(nextDue),
-      _ => 'Completed',
-    };
+    final dueLabel = nextDue == null ? '—' : SpFormatters.formatDate(nextDue);
 
-    final nextEmiNumber =
-        (contract.coveredInstallments() + 1).clamp(1, contract.months);
+    final nextEmiNumber = contract.months > 0
+        ? (contract.coveredInstallments() + 1).clamp(1, contract.months)
+        : 0;
 
     final badgeLabel = switch (status) {
+      ContractStatusEnum.overdue when nextDueDay != null =>
+        'Overdue ${_daysBetween(nextDueDay, today)}d',
       ContractStatusEnum.overdue => 'Overdue',
       _ when isDueToday => 'Due today',
       ContractStatusEnum.partiallyPaid => 'Partial',
@@ -305,10 +261,10 @@ class _ContractSummaryCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: SpTokens.space8),
-                  SpStatusBadge(
+                  InstallmentStatusBadge(
                     label: badgeLabel,
-                    emphasized: isDueToday && !isOverdue,
-                    error: isOverdue,
+                    status: status,
+                    dueToday: isDueToday,
                   ),
                   const SizedBox(width: SpTokens.space4),
                   const Icon(
@@ -324,5 +280,10 @@ class _ContractSummaryCard extends StatelessWidget {
       ),
     );
   }
+
+  static int _daysBetween(DateTime a, DateTime b) =>
+      DateTime.utc(b.year, b.month, b.day)
+          .difference(DateTime.utc(a.year, a.month, a.day))
+          .inDays;
 }
 // Authored by: Moazzam Samoo
