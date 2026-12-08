@@ -20,7 +20,7 @@ The baseline tasks below are implemented. Commit references identify where each 
 | --- | --- |
 | 0 · Firebase bootstrap and Android manifest | Complete in `465d08f`. Startup, Demo and manifest tests passed. Current release signing is tracked under Task 13. |
 | 1 · Sync data core and encrypted cache | Complete in `5f7fec9`. Pull, cache, mapping and PC/mobile fixture parity are covered by automated tests. |
-| 1b · Windows heartbeat and rules | Complete in `2e4902b`. Firestore emulator rules and sync suites passed. Confirm the deployed rules version in the target Firebase project before live testing. |
+| 1b · Windows heartbeat and rules | Complete in `2e4902b` + follow-up `WorkspaceStatus.turnOn` and `GoOnlineController.onConnected` reconnect fix. 314 Windows cloud tests and Firestore emulator rules/sync suites passed. |
 | 2 · QR and code pairing | Complete in `f7c1cbd`. Reinstall and full-plan same-phone replacement are covered in `d058970` and `4dff80e`. |
 | 3 · PIN, session and revoke | Complete in `1e22a85`. Offline startup, App Lock, revoke and local cleanup have automated coverage. |
 | 4 · Home and sync status | Complete in `24b0bcc` + follow-up parity fix. Draggable KPI cards, full showroom Recent Activity + View All sheet, and Net Profit expense-deduction parity are tested. |
@@ -30,10 +30,10 @@ The baseline tasks below are implemented. Commit references identify where each 
 | 8 · Investment & Capital | Complete in `870e106`. Owner accepted the screen. |
 | 9 · Reports | Complete in `f117e96` + follow-up Expenses breakdown sheet and Windows Net Profit/refresh alignment. Automated parity and UI checks pass. |
 | 10 · Alerts and reminders | Complete in `c86c4d8`. Automated checks passed. The Android notification permission and morning delivery checks are in the A–Z checklist. |
-| 11 · Settings, More and privacy | Complete in `c86c4d8` and `9422f3e`. Offline privacy copy, direct policy navigation and the About Us page are implemented. |
+| 11 · Settings, More and privacy | Complete in `c86c4d8` and `9422f3e` + default live HTTPS `showroompulse.web.app` policy/deletion URLs and Android `https` `<queries>`. Offline privacy copy, external browser links and the About Us page are verified. |
 | 11b · Owner-request deletion | Complete in `96431d0`. Admin and interrupted deletion tests passed. The disposable live workspace check remains. |
 | 12a–e · PDFs | Complete in `c86c4d8` + `ReportPdfKit.safeText` ASCII normalization and `Profit By Maker` per-row `Total Profit` fix (`packages/showroom_pdf`: 9/9 passed). Native file picker, viewer and share-sheet verification is in the A–Z checklist. |
-| 13 · Release gate | Mobile (422 tests, `flutter analyze` 0 issues) and Windows suites, encrypted cache checks, Firestore emulator suites, debug build, 16 KB static verification, and live Firebase Hosting (`https://showroompulse.web.app/` with `moazzamsamoo819@gmail.com`) are complete. Remaining: Android upload keystore (`mobile/android/key.properties`), signed release APK/AAB, and checklist checks `L–O`, `Q–X`, disposable deletion, `Z`. |
+| 13 · Release gate | Mobile (428 tests, `flutter analyze` 0 issues) and Windows suites (314 cloud tests, 3 login flow tests), encrypted cache checks, Firestore emulator suites, debug build, 16 KB static verification, live Firebase Hosting (`https://showroompulse.web.app/` with `moazzamsamoo819@gmail.com`), and manual checklist `A–X` + `Y` live pages/in-app link are complete. Remaining: Admin disposable live deletion test (`Y` part 2), Android upload keystore (`mobile/android/key.properties`), signed release APK/AAB, and `Z · Final release smoke`. |
 
 ## Global Constraints
 
