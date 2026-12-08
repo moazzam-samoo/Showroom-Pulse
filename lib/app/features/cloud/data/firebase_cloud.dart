@@ -65,7 +65,7 @@ class FirebaseCloudAuth implements CloudAuth {
       });
     } on CloudAuthError catch (e) {
       // Firebase says the saved login is gone (deleted or disabled online).
-      if (_gone.contains(e.code)) throw const CloudAuthError(CloudAuthErrorKind.loginGone);
+      if (_gone.contains(e.code)) throw CloudAuthError(CloudAuthErrorKind.loginGone, '', e.code);
       rethrow;
     }
   }

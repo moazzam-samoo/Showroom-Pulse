@@ -480,6 +480,37 @@ class _SubscriptionRow extends StatelessWidget {
     }
   }
 
+  Future<void> _deleteOnRequest(BuildContext context) async {
+    var reference = '';
+    var name = '';
+    final confirmed = await showDialog<bool>(context: context, builder: (dialog) => StatefulBuilder(
+      builder: (_, setState) => AlertDialog(
+        title: const Text('Delete on owner’s request'),
+        content: SizedBox(width: 440, child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('This removes the online account and its cloud copy. The PC keeps its data. Type ${s.showroom} to confirm.'),
+          if (s.paymentPending || controller.payments.any((proof) => proof.workspace == s.id))
+            const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Text('A payment proof is waiting and will be removed with the online copy.'),
+          ),
+          TextField(key: const Key('deleteRequestRef'), decoration: const InputDecoration(labelText: 'Owner request reference'),
+            onChanged: (text) => setState(() => reference = text),),
+          TextField(key: const Key('deleteRequestName'), decoration: const InputDecoration(labelText: 'Exact showroom name'),
+            onChanged: (text) => setState(() => name = text),),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+          FilledButton(key: const Key('confirmOwnerDeletion'),
+            onPressed: reference.trim().isNotEmpty && name == s.showroom ? () => Navigator.pop(dialog, true) : null,
+            child: const Text('Delete online account')),
+        ],
+      ),
+    ));
+    if (confirmed == true && context.mounted) {
+      await _try(context, () => controller.deleteOnRequest(s.id, reference, name), '${s.showroom} online account deleted.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = controller;
@@ -530,6 +561,18 @@ class _SubscriptionRow extends StatelessWidget {
                   spacing: 6,
                   runSpacing: 4,
                   children: [
+                    if (s.requestedDeletionPending)
+                      OutlinedButton(
+                        key: const Key('resumeOwnerDeletion'),
+                        onPressed: c.busy ? null : () => _try(context, () => c.resumeRequestedDelete(s.id), 'Online account deleted.'),
+                        child: const Text('Deletion in progress — Resume'),
+                      )
+                    else if (s.deletedAt == null && !s.deleting)
+                      TextButton(
+                        key: const Key('deleteOnOwnerRequest'),
+                        onPressed: c.busy ? null : () => _deleteOnRequest(context),
+                        child: const Text('Delete on owner’s request'),
+                      ),
                     if (canMarkReceipt)
                       Tooltip(
                         message: 'A payment receipt came and waits for checking: never deleted meanwhile',
@@ -547,7 +590,9 @@ class _SubscriptionRow extends StatelessWidget {
                       ),
                     OutlinedButton.icon(
                       key: const Key('markPaid'),
-                      onPressed: c.busy ? null : () => _showPaidDialog(context, c, s),
+                      onPressed: c.busy || s.deleting || s.deletedAt != null
+                          ? null
+                          : () => _showPaidDialog(context, c, s),
                       icon: const Icon(Icons.payments_outlined),
                       label: const Text('Mark paid'),
                     ),
@@ -560,7 +605,7 @@ class _SubscriptionRow extends StatelessWidget {
                     IconButton(
                       key: const Key('removeEntry'),
                       tooltip: 'Remove from the list for good',
-                      onPressed: c.busy ? null : () => _remove(context),
+                      onPressed: c.busy || s.requestedDeletionRef != null ? null : () => _remove(context),
                       icon: const Icon(Icons.delete_forever_outlined),
                     ),
                   ],

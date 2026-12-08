@@ -54,6 +54,7 @@ abstract interface class AuthUsers {
 
   /// Replaces the user's claims; null removes them (no workspace access).
   Future<void> setClaims(String uid, SyncClaims? claims);
+  Future<void> deleteUser(String uid);
 }
 
 /// In-memory [AuthUsers] for tests.
@@ -69,6 +70,12 @@ class MemoryAuthUsers implements AuthUsers {
 
   @override
   Future<void> setClaims(String uid, SyncClaims? c) async => claims[uid] = c?.toJson() ?? {};
+
+  @override
+  Future<void> deleteUser(String uid) async {
+    users.remove(uid);
+    claims.remove(uid);
+  }
 }
 
 /// Firebase Auth admin calls (Identity Toolkit REST) with an authenticated
@@ -112,6 +119,13 @@ class AuthAdmin implements AuthUsers {
   /// Marks the email verified, as the link click would (live simulations).
   Future<void> markEmailVerified(String uid) => _post(':update', {'localId': uid, 'emailVerified': true});
 
-  Future<void> deleteUser(String uid) => _post(':delete', {'localId': uid});
+  @override
+  Future<void> deleteUser(String uid) async {
+    try {
+      await _post(':delete', {'localId': uid});
+    } on AuthAdminException catch (error) {
+      if (!error.body.contains('USER_NOT_FOUND')) rethrow;
+    }
+  }
 }
 // Authored by: Moazzam Samoo

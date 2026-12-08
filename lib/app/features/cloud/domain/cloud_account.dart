@@ -328,7 +328,7 @@ class CloudAccount {
   Future<GoOnlineStatus> status() async {
     final prefs = await SharedPreferences.getInstance();
     final first = auth.currentUser;
-    if (first == null) return const GoOnlineStatus(GoOnlineStep.account);
+    if (first == null) return _accountStep(prefs);
     try {
       final before = prefs.getString(lastStepKey);
       final s = await _status(prefs);
@@ -340,9 +340,10 @@ class CloudAccount {
       return s;
     } on CloudAuthError catch (e) {
       if (e.kind == CloudAuthErrorKind.loginGone) {
-        // Deleted online: forget it here and start again (the PC data stays).
+        final deleted = e.code == 'user-not-found' || prefs.getBool(_deletedAccountKey) == true;
         await signOut();
-        return const GoOnlineStatus(GoOnlineStep.account);
+        if (deleted) await prefs.setBool(_deletedAccountKey, true);
+        return _accountStep(prefs);
       }
       if (e.kind != CloudAuthErrorKind.network) throw CloudAccountException(messageFor(e));
       final last = GoOnlineStep.values.asNameMap()[prefs.getString(lastStepKey)] ?? GoOnlineStep.verifyEmail;
@@ -353,6 +354,12 @@ class CloudAccount {
           paidPlan: prefs.getString(paidPlanKey) ?? '');
     }
   }
+
+  static const _deletedAccountKey = 'cloud_deleted_account_notice';
+  static GoOnlineStatus _accountStep(SharedPreferences prefs) => GoOnlineStatus(GoOnlineStep.account,
+      reason: prefs.getBool(_deletedAccountKey) == true
+          ? 'Your online account was deleted. All data on this PC is safe. You can Go Online again with a new account.'
+          : '');
 
   Future<GoOnlineStatus> _status(SharedPreferences prefs) async {
     final user = await auth.reload() ?? auth.currentUser;
@@ -372,6 +379,7 @@ class CloudAccount {
         // The License Manager deleted the online copy: the old workspace is
         // forgotten here (sync stops asking for it), the PC data stays.
         await forgetWorkspace();
+        if (req?['deletedOnRequest'] == true) await prefs.setBool(_deletedAccountKey, true);
         return GoOnlineStatus(GoOnlineStep.requestTrial,
             email: user.email, copyDeletedOn: '${req!['deletedOn'] ?? ''}');
       case 'approved':
@@ -422,6 +430,7 @@ class CloudAccount {
       detailsKey,
       linkSentKey,
       paidPlanKey,
+      _deletedAccountKey,
     ]) {
       await prefs.remove(k);
     }

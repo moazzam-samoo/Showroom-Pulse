@@ -291,6 +291,21 @@ class ManagerController extends ChangeNotifier {
     return result;
   });
 
+  Future<int> deleteOnRequest(String id, String ref, String confirmedName) => _requestedDelete(id,
+      () => subsRepo.deleteOnRequest(id, requestRef: ref, confirmedShowroomName: confirmedName));
+
+  Future<int> resumeRequestedDelete(String id) => _requestedDelete(id, () => subsRepo.resumeRequestedDelete(id));
+
+  Future<int> _requestedDelete(String id, Future<int> Function() action) => _change(() async {
+    try {
+      final count = await action();
+      payments = payments.where((p) => p.workspace != id).toList();
+      return count;
+    } finally {
+      await _refreshAfterChange(() async => _rememberSubscription(await subsRepo.get(id)));
+    }
+  });
+
   Future<Subscription> approveRequest(String id) => _changeSubscription(() async {
     final result = await _requests!.approve(id);
     trialRequests = trialRequests.where((r) => r.id != id).toList();

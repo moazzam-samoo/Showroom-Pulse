@@ -334,6 +334,7 @@ class _AccountStepState extends State<_AccountStep> {
             : signIn
                 ? 'Sign in'
                 : 'Create your online account'),
+        if (c.reason.value.isNotEmpty) _Note(c.reason.value),
         _para(welcome
             ? 'Sign in to turn Cloud on again. Your ${back.plan} plan and your online copy carry on; '
                 'nothing is set up again.'

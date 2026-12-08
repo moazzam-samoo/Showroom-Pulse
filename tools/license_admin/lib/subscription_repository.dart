@@ -60,6 +60,7 @@ class Subscription {
     this.branches = 1,
     this.staff = 0,
     this.prioritySupport = false,
+    this.requestedDeletionRef,
   });
 
   /// The period paid for (`BillingPeriod.name`; '' before categories).
@@ -85,6 +86,8 @@ class Subscription {
   /// The delete of the cloud copy has started and not finished: a payment
   /// waits for it, and the next cleanup finishes it.
   final bool deleting;
+  final String? requestedDeletionRef;
+  bool get requestedDeletionPending => deleting && requestedDeletionRef != null;
 
   /// The owner's Firebase Auth login (empty for a trial typed in by hand).
   final String ownerUid;
@@ -167,6 +170,7 @@ class Subscription {
 
   static Subscription fromDoc(String id, Map<String, Object?> d) => Subscription(
         id: id,
+        requestedDeletionRef: (d['deleteRequest'] as Map?)?['ref'] as String?,
         showroom: d['showroom'] as String? ?? '',
         email: d['email'] as String? ?? '',
         pcId: d['pcId'] as String? ?? '',
@@ -333,7 +337,11 @@ class SubscriptionRepository {
       final next = change(Subscription.fromDoc(id, d.data));
       if (next == null) return null;
       final ok = await _store.commit([
-        DocWrite.set('subscriptions/$id', next.toDoc(), ifVersion: d.version),
+        DocWrite.set('subscriptions/$id', {
+          ...next.toDoc(),
+          if (d.data.containsKey('deleteRequest')) 'deleteRequest': d.data['deleteRequest'],
+          if (d.data.containsKey('deletedOnRequest')) 'deletedOnRequest': d.data['deletedOnRequest'],
+        }, ifVersion: d.version),
         ...(finish == null ? extra : finish(next)),
       ]);
       if (ok) return next;
@@ -639,12 +647,148 @@ class SubscriptionRepository {
   /// Deletes the cloud copy of every workspace due for delete. Each one is
   /// checked again just before (it may have been paid since the list).
   Future<List<({String showroom, int documents})>> cleanup() async {
-    final done = <({String showroom, int documents})>[];
+    final done = await resumeRequestedDeletes();
     for (final s in await dueForDelete()) {
       final n = await _deleteCloudCopy(s.id, (c) => stateOf(c) == SubscriptionState.deleteDue);
       if (n != null) done.add((showroom: s.showroom, documents: n));
     }
     return done;
+  }
+
+  static const _deleteSteps = ['start', 'closeRequest', 'workspace', 'pairings', 'proofs', 'claims', 'login', 'requestDoc', 'finish'];
+
+  Future<int> deleteOnRequest(String id, {required String requestRef, required String confirmedShowroomName}) async {
+    _checkDeleteWorkspace(id);
+    final ref = requestRef.trim();
+    if (ref.isEmpty || ref.length > 300) throw ArgumentError('Enter the owner request reference (up to 300 characters).');
+    final path = 'subscriptions/$id';
+    final current = await _store.read(path);
+    if (current == null) throw ArgumentError('Online showroom not found.');
+    final s = Subscription.fromDoc(id, current.data);
+    if (s.showroom != confirmedShowroomName) throw ArgumentError('Type the exact showroom name.');
+    if (s.deletedAt != null || s.deleting) throw StateError('Refresh the list. This showroom already has a deletion.');
+    if (s.ownerUid.isNotEmpty && auth == null) throw StateError('Connect with Firebase Auth admin access first.');
+    await _checkRequestedDeleteOwner(s);
+    final count = await cloudDocCount(id);
+    final ok = await _store.commit([
+      DocWrite.set(path, {
+        ...current.data, 'deleting': true, 'syncUntil': pakistanMidnight(DateTime.utc(2000)),
+        'deleteRequest': {'ref': ref, 'startedAt': _clock().toUtc(), 'done': ['start'], 'documents': count},
+      }, ifVersion: current.version),
+    ]);
+    if (!ok) throw const ConcurrentChangeException();
+    return resumeRequestedDelete(id);
+  }
+
+  Future<List<({String showroom, int documents})>> resumeRequestedDeletes() async {
+    final completed = <({String showroom, int documents})>[];
+    for (final s in await list()) {
+      if (!s.requestedDeletionPending) continue;
+      completed.add((showroom: s.showroom, documents: await resumeRequestedDelete(s.id)));
+    }
+    return completed;
+  }
+
+  Future<int> resumeRequestedDelete(String id) async {
+    _checkDeleteWorkspace(id);
+    final path = 'subscriptions/$id';
+    var conflicts = 0;
+    while (conflicts < 5) {
+      final current = await _store.read(path);
+      if (current == null) throw ArgumentError('Online showroom not found.');
+      final s = Subscription.fromDoc(id, current.data);
+      final marker = current.data['deleteRequest'];
+      if (marker is! Map || s.requestedDeletionRef == null) throw StateError('No owner deletion request is saved.');
+      final done = (marker['done'] as List).whereType<String>().toSet();
+      final count = marker['documents'] as int;
+      if (done.contains('finish')) return count;
+      if (!s.deleting) throw StateError('The saved deletion is no longer active.');
+      final step = _deleteSteps.firstWhere((name) => !done.contains(name));
+      final finished = step == 'finish';
+      if (!finished) await _performRequestedDeleteStep(s, step);
+      final ref = s.requestedDeletionRef!;
+      final next = <String, Object?>{
+        ...current.data,
+        'deleteRequest': {...marker.cast<String, Object?>(), 'done': [...done, step]},
+        if (finished) ...{
+          'deleting': false, 'deletedAt': formatIsoDate(_today), 'deletedDocs': count,
+          'deletedOnRequest': ref, 'paymentPending': false, 'email': '', 'ownerUid': '',
+        },
+      };
+      final ok = await _store.commit([
+        DocWrite.set(path, next, ifVersion: current.version),
+        if (finished) _logWrite('deleted on owner request', id, ref, docId: 'requested_delete_$id'),
+      ]);
+      if (!ok) {
+        conflicts++;
+      } else if (finished) {
+        return count;
+      } else {
+        conflicts = 0;
+      }
+    }
+    throw const ConcurrentChangeException();
+  }
+
+  void _checkDeleteWorkspace(String id) {
+    if (!_workspaceId.hasMatch(id)) throw ArgumentError('Invalid workspace id.');
+  }
+
+  Future<void> _checkRequestedDeleteOwner(Subscription s) async {
+    if (s.ownerUid.isEmpty) return;
+    final request = await _store.get('trial_requests/${s.ownerUid}');
+    final requestedWorkspace = request?['workspace'];
+    final linkedElsewhere = (await list()).any((other) =>
+        other.id != s.id && other.deletedAt == null &&
+        other.ownerUid == s.ownerUid);
+    if (linkedElsewhere ||
+        (requestedWorkspace is String && requestedWorkspace.isNotEmpty &&
+          requestedWorkspace != s.id)) {
+      throw StateError('This login is linked to another showroom. Review the owner account before deleting.');
+    }
+  }
+
+  Future<void> _performRequestedDeleteStep(Subscription s, String step) async {
+    final requestPath = s.ownerUid.isEmpty ? null : 'trial_requests/${s.ownerUid}';
+    switch (step) {
+      case 'closeRequest':
+        if (requestPath == null) return;
+        final record = await _store.read(requestPath);
+        if (record != null && record.data['workspace'] == s.id) {
+          final closed = await _store.commit([DocWrite.set(requestPath, {
+            ...record.data,
+            'status': 'closed', 'deletedOn': formatIsoDate(_today), 'deletedOnRequest': true,
+          }, ifVersion: record.version)]);
+          if (!closed) throw const ConcurrentChangeException();
+        }
+      case 'workspace':
+        await _deleteWorkspace(s);
+      case 'pairings':
+        for (final doc in await _store.list('pairings')) {
+          if (doc.data['ws'] == s.id) await _store.delete('pairings/${doc.id}');
+        }
+      case 'proofs':
+        await _store.delete('payment_proofs/${s.id}');
+      case 'claims' || 'login':
+        if (s.ownerUid.isEmpty) return;
+        await _checkRequestedDeleteOwner(s);
+        final users = auth ?? (throw StateError('Firebase Auth admin access is required to resume.'));
+        if (await users.user(s.ownerUid) == null) return;
+        if (step == 'claims') {
+          await users.setClaims(s.ownerUid, null);
+        } else {
+          await users.deleteUser(s.ownerUid);
+        }
+      case 'requestDoc':
+        if (requestPath == null) return;
+        final request = await _store.read(requestPath);
+        if (request?.data['workspace'] == s.id &&
+            !await _store.commit([DocWrite.delete(requestPath, ifVersion: request!.version)])) {
+          throw const ConcurrentChangeException();
+        }
+      default:
+        throw StateError('Unexpected delete step: $step');
+    }
   }
 
   /// Deletes the cloud copy of an unpaid trial before its date. Refused for
@@ -707,6 +851,7 @@ class SubscriptionRepository {
   /// [claims] false: leave the login alone (taking back a half-done approval).
   Future<int> removeEntry(String id, {bool claims = true}) async {
     final s = await _get(id);
+    if (s.requestedDeletionRef != null) throw StateError('Keep this deletion record and its trial markers.');
     final count = await _deleteWorkspace(s);
     if (claims) await _takeClaims(s);
     await _store.delete('subscriptions/${s.id}');
@@ -723,6 +868,7 @@ class SubscriptionRepository {
   /// in the middle; a run cut off is finished by the next cleanup.
   Future<int?> _deleteCloudCopy(String id, bool Function(Subscription) allowed) async {
     var s = await _get(id);
+    if (s.requestedDeletionRef != null) return null;
     if (!s.deleting) {
       // A receipt sent after the list was read keeps the showroom.
       if (await _proofWaiting(id)) {
