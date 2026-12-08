@@ -51,6 +51,7 @@ class ReportPeriodSummary {
     required this.netTaxLiabilityPaisa,
     required this.remittedTaxPaisa,
     required this.buckets,
+    this.filteredExpenses = const [],
   });
 
   final ReportRangeFilter range;
@@ -71,6 +72,7 @@ class ReportPeriodSummary {
   final int netTaxLiabilityPaisa;
   final int remittedTaxPaisa;
   final List<ReportChartBucket> buckets;
+  final List<ExpenseRecord> filteredExpenses;
 }
 
 class _ChartPeriod {
@@ -179,6 +181,8 @@ abstract final class ReportsCalculator {
       netTaxLiabilityPaisa: ds.netTaxLiabilityPaisa,
       remittedTaxPaisa: ds.totalRemittancesPaisa,
       buckets: buckets,
+      filteredExpenses: [...filteredExpenses]
+        ..sort((a, b) => b.date.compareTo(a.date)),
     );
   }
 
@@ -505,11 +509,13 @@ abstract final class ReportsCalculator {
                 'cash': 0,
                 'installment': 0,
                 'earned': 0,
+                'total': 0,
               });
       row['assetValue'] = row['assetValue']! + paid / 100;
       row['cash'] = row['cash']! + (sale.profitPaisa - markup) / 100;
       row['installment'] = row['installment']! + markup / 100;
       row['earned'] = row['earned']! + sale.profitPaisa / 100;
+      row['total'] = row['total']! + sale.profitPaisa / 100;
     }
     final stock = <String, int>{};
     for (final bike in ds.availableBikes) {

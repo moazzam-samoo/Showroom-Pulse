@@ -4,6 +4,8 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:showroom_domain/showroom_domain.dart';
 
+import 'report_pdf_kit.dart';
+
 typedef StatementCustomer = ({
   String fullName,
   String cnicNumber,
@@ -82,7 +84,8 @@ class StatementPdf {
       footer: (context) => _buildFooter(
           context, asOf ?? 'Generated: ${_dateFormat.format(DateTime.now())}'),
       build: (context) => [
-        if (data.number.isNotEmpty) pw.Text('Contract ${data.number}'),
+        if (data.number.isNotEmpty)
+          pw.Text(ReportPdfKit.safeText('Contract ${data.number}')),
         pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
           pw.Expanded(child: _buildCustomerSection(data.customer)),
           pw.SizedBox(width: 20),
@@ -91,7 +94,7 @@ class StatementPdf {
         pw.SizedBox(height: 12),
         _buildContractSummary(data.contract),
         if (data.taxLabel case final tax?)
-          pw.Text('Tax collected at sale: $tax'),
+          pw.Text(ReportPdfKit.safeText('Tax collected at sale: $tax')),
         pw.SizedBox(height: 12),
         if (data.payments.isNotEmpty) ...[
           _buildWitnessSection(),
@@ -124,7 +127,9 @@ class StatementPdf {
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
                     pw.Text(
-                      showroomName.isNotEmpty ? showroomName : 'Showroom Pulse',
+                      ReportPdfKit.safeText(showroomName.isNotEmpty
+                          ? showroomName
+                          : 'Showroom Pulse'),
                       style: pw.TextStyle(
                           fontSize: 20,
                           fontWeight: pw.FontWeight.bold,
@@ -164,7 +169,7 @@ class StatementPdf {
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
             pw.Text(
-              timestamp,
+              ReportPdfKit.safeText(timestamp),
               style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey600),
             ),
             pw.Text(
@@ -392,9 +397,10 @@ class StatementPdf {
                 '${i + 1}',
                 _dateFormat.format(p.paymentDate),
                 _currencyFormat.format(p.amount),
-                p.method,
-                p.collectorName ?? '-',
-                p.isDownPayment ? 'Down Payment' : (p.notes ?? '-'),
+                ReportPdfKit.safeText(p.method),
+                ReportPdfKit.safeText(p.collectorName ?? '-'),
+                ReportPdfKit.safeText(
+                    p.isDownPayment ? 'Down Payment' : (p.notes ?? '-')),
               ];
             }),
           ),
@@ -410,12 +416,13 @@ class StatementPdf {
         children: [
           pw.SizedBox(
             width: 80,
-            child: pw.Text('$label:',
+            child: pw.Text('${ReportPdfKit.safeText(label)}:',
                 style:
                     pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
           ),
           pw.Expanded(
-              child: pw.Text(value, style: const pw.TextStyle(fontSize: 10))),
+              child: pw.Text(ReportPdfKit.safeText(value),
+                  style: const pw.TextStyle(fontSize: 10))),
         ],
       ),
     );

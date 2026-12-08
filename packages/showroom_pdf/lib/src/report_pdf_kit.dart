@@ -36,6 +36,27 @@ class PdfReportData {
 }
 
 abstract final class ReportPdfKit {
+  /// Normalizes Unicode characters that built-in PDF Helvetica fonts cannot
+  /// render (en-dash, em-dash, middle dot, bullets, smart quotes, etc.) to
+  /// clean ASCII so viewers never draw crossed-out missing-glyph boxes.
+  static String safeText(String input) {
+    if (input.isEmpty) return input;
+    return input
+        .replaceAll('\u2013', '-') // en-dash
+        .replaceAll('\u2014', '-') // em-dash
+        .replaceAll('\u2212', '-') // minus sign
+        .replaceAll(' \u00B7 ', ' | ') // spaced middle dot
+        .replaceAll('\u00B7', ' | ') // middle dot
+        .replaceAll('\u2022', '*') // bullet
+        .replaceAll('\u2026', '...') // ellipsis
+        .replaceAll('\u2018', "'")
+        .replaceAll('\u2019', "'")
+        .replaceAll('\u201C', '"')
+        .replaceAll('\u201D', '"')
+        .replaceAll('\u00A0', ' ') // non-breaking space
+        .replaceAll(RegExp(r'[^\x20-\x7E\n\r\t]'), '-');
+  }
+
   static Future<Uint8List> build(PdfReportData data) async {
     final document = pw.Document();
     addTo(document, data);
@@ -69,7 +90,7 @@ abstract final class ReportPdfKit {
 
   static pw.Widget sectionTitle(String text) => pw.Padding(
       padding: const pw.EdgeInsets.only(bottom: 6),
-      child: pw.Text(text,
+      child: pw.Text(safeText(text),
           style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)));
 
   static pw.Table table(List<PdfReportRow> rows) => pw.Table(
@@ -107,7 +128,7 @@ abstract final class ReportPdfKit {
           {required bool header, bool right = false}) =>
       pw.Padding(
           padding: const pw.EdgeInsets.all(7),
-          child: pw.Text(text,
+          child: pw.Text(safeText(text),
               textAlign: right ? pw.TextAlign.right : pw.TextAlign.left,
               style: pw.TextStyle(
                   fontSize: 9,
@@ -137,14 +158,16 @@ abstract final class ReportPdfKit {
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
                     pw.Text(
-                      showroomName.isNotEmpty ? showroomName : 'Showroom Pulse',
+                      safeText(showroomName.isNotEmpty
+                          ? showroomName
+                          : 'Showroom Pulse'),
                       style: pw.TextStyle(
                           fontSize: 20,
                           fontWeight: pw.FontWeight.bold,
                           color: PdfColors.cyan700),
                     ),
                     pw.Text(
-                      title,
+                      safeText(title),
                       style: const pw.TextStyle(
                           fontSize: 10,
                           color: PdfColors.grey600,
@@ -158,7 +181,7 @@ abstract final class ReportPdfKit {
               crossAxisAlignment: pw.CrossAxisAlignment.end,
               children: [
                 pw.Text(
-                  monthYear,
+                  safeText(monthYear),
                   style: pw.TextStyle(
                       fontSize: 12,
                       fontWeight: pw.FontWeight.bold,
@@ -166,7 +189,7 @@ abstract final class ReportPdfKit {
                 ),
                 pw.SizedBox(height: 2),
                 pw.Text(
-                  timestamp,
+                  safeText(timestamp),
                   style:
                       const pw.TextStyle(fontSize: 8, color: PdfColors.grey500),
                 ),

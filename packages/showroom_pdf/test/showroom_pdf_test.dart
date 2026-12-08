@@ -11,9 +11,9 @@ Future<void> expectPdf(pw.Document document, List<String> text,
   expect(source, startsWith('%PDF'));
   final pages = RegExp(r'/Type\s*/Page\b').allMatches(source).length;
   expect(pages, greaterThanOrEqualTo(multiPage ? 2 : 1));
-  final renderedText = RegExp(r'\[\(([^()]+)\)\]TJ')
+  final renderedText = RegExp(r'\[\(((?:\\.|[^()])*)\)\]TJ')
       .allMatches(source)
-      .map((match) => match[1])
+      .map((match) => match[1]!.replaceAll(r'\(', '(').replaceAll(r'\)', ')'))
       .join(' ');
   for (final value in text) {
     expect(renderedText, contains(value));
@@ -113,11 +113,18 @@ void main() {
   test('profit report includes the maker table and expense details', () async {
     final pdf = document();
     DesktopReports().profit(
-        totalRevenue: 55000,
+        totalRevenue: 165000,
         totalExpenses: 5000,
-        netProfit: 50000,
+        netProfit: 160000,
         profitByBrand: {
           'HONDA CD70': {'cash': 55000, 'earned': 55000, 'assetValue': 200000},
+          'SUZUKI GS150': {
+            'cash': 60000,
+            'installment': 50000,
+            'earned': 110000,
+            'total': 110000,
+            'assetValue': 210000,
+          },
         },
         stockDistribution: {
           'HONDA CD70': 2
@@ -125,8 +132,108 @@ void main() {
         expenses: [
           PdfExpenseRow('Delivery', 5000, date, 'Vehicle transport')
         ])(pdf, header);
-    await expectPdf(
-        pdf, ['Profit By Maker', 'HONDA CD70', 'Delivery', '50,000']);
+    final source = latin1.decode(await pdf.save());
+    final renderedText = RegExp(r'\[\(([^()]+)\)\]TJ')
+        .allMatches(source)
+        .map((match) => match[1])
+        .join(' ');
+    expect(renderedText, contains('Profit By Maker'));
+    expect(renderedText, contains('HONDA CD70'));
+    expect(renderedText, contains('Rs 55,000'));
+    expect(renderedText, contains('Rs 110,000'));
+    expect(renderedText, contains('Delivery'));
+    expect(renderedText, isNot(contains('N/A Rs 0')));
+    expect(renderedText, isNot(contains('Rs 50,000 Rs 0')));
+  });
+
+  test('normalizes Unicode dashes, bullets, and middle dots to PDF-safe ASCII',
+      () async {
+    final profitDoc = document();
+    DesktopReports().profit(
+      totalRevenue: 180000,
+      totalExpenses: 12000,
+      netProfit: 168000,
+      profitByBrand: {
+        'HONDA CG125': {'cash': 180000, 'earned': 180000, 'assetValue': 180000},
+      },
+      stockDistribution: const {},
+      expenses: [
+        PdfExpenseRow('Electricity', 12000, date, null),
+        PdfExpenseRow('Maintenance', 2000, date, 'Shop \u2014 bill \u00B7 main'),
+      ],
+    )(
+      profitDoc,
+      const PdfReportHeader(
+        'E-Motors',
+        'This Month (01\u201331 Dec 2026)',
+        'As of 09 Dec \u00B7 1:57 am',
+      ),
+    );
+    await expectPdf(profitDoc, [
+      'This Month (01-31 Dec 2026)',
+      'As of 09 Dec | 1:57 am',
+      'Shop - bill | main',
+    ]);
+
+    final kitDoc = document();
+    ReportPdfKit.addTo(
+      kitDoc,
+      PdfReportData(
+        title: 'Summary Report',
+        period: 'This Month \u00B7 01\u201307 Dec 2026',
+        showroom: 'E-Motors',
+        asOf: 'As of 09 Dec',
+        summary: [const PdfReportRow('Honda CG125 \u00B7 2026', 'Rs 50,000')],
+        sections: const [],
+      ),
+    );
+    await expectPdf(kitDoc, [
+      'This Month | 01-07 Dec 2026',
+      'Honda CG125 | 2026',
+    ]);
+
+    final stmtDoc = document();
+    StatementPdf().addTo(
+      stmtDoc,
+      StatementPdfData(
+        number: '#12',
+        customer: (
+          fullName: 'Owner \u2014 Test',
+          cnicNumber: '35202-\u2022\u2022\u2022\u2022\u2022\u2022\u2022-1',
+          phoneNumber: '0300-\u2022\u2022\u20224567',
+          address: null,
+        ),
+        bike: (
+          maker: 'Honda',
+          variant: 'CD70',
+          modelYear: 2026,
+          color: 'Red',
+          engineNumber: 'E1',
+          chassisNumber: 'C1',
+          used: false,
+          registrationNumber: null,
+        ),
+        contract: (
+          totalAmount: 100000.0,
+          downPayment: 10000.0,
+          monthlyEMI: 15000.0,
+          months: 6,
+          totalPaid: 10000.0,
+          remainingBalance: 90000.0,
+          status: ContractStatusEnum.active,
+          contractDate: date,
+        ),
+        payments: const [],
+      ),
+      showroomName: 'E-Motors',
+      asOf: 'As of 09 Dec \u00B7 1:57 am',
+    );
+    await expectPdf(stmtDoc, [
+      'Owner - Test',
+      '35202-*******-1',
+      '0300-***4567',
+      'As of 09 Dec | 1:57 am',
+    ]);
   });
 
   for (final (title, label, value) in [

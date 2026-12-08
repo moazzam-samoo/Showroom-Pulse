@@ -21,6 +21,7 @@ import '../../data/sync_status.dart';
 import '../../state/app_scenarios.dart';
 import '../../state/app_state_scope.dart';
 import '../../state/mock_app_controller.dart';
+import '../home/home_kpi_details.dart';
 import 'reports_calculator.dart';
 
 class ReportsScreen extends StatefulWidget {
@@ -437,6 +438,20 @@ class _ReportsScreenState extends State<ReportsScreen> {
             selected: selectedSection == ReportSectionKind.taxSummary,
             onTap: () => controller
                 .setSelectedReportSection(ReportSectionKind.taxSummary),
+          ),
+          SpListRow(
+            title: 'Expenses',
+            subtitle:
+                '${summary.filteredExpenses.length} ${summary.filteredExpenses.length == 1 ? 'entry' : 'entries'} · Tap to view',
+            trailing: SpAmountText(
+              SpFormatters.formatPkr(summary.expensesPaisa),
+              style: SpTypography.bodyStrong,
+            ),
+            onTap: () => HomeKpiDetails.showPeriodExpenses(
+              context,
+              periodLabel: summary.periodSubtitle,
+              expenses: summary.filteredExpenses,
+            ),
           ),
           if (selectedSection != ReportSectionKind.salesAndProfit) ...[
             const SizedBox(height: SpTokens.space12),

@@ -298,8 +298,10 @@ class DesktopReports {
                   typeColor = PdfColors.teal700;
                 }
 
-                final displayDescription =
-                    inv.description?.replaceAll('\u2014', '-') ?? '-';
+                final displayDescription = ReportPdfKit.safeText(
+                    (inv.description == null || inv.description!.trim().isEmpty)
+                        ? '-'
+                        : inv.description!);
 
                 return pw.TableRow(
                   decoration:
@@ -390,7 +392,9 @@ class DesktopReports {
       totalAsset += v['assetValue'] ?? 0;
       totalCash += v['cash'] ?? 0;
       totalInstallment += v['installment'] ?? 0;
-      totalEarned += v['earned'] ?? 0;
+      totalEarned += v['total'] ??
+          v['earned'] ??
+          ((v['cash'] ?? 0) + (v['installment'] ?? 0));
     }
 
     final isMultiMonth = data.keys.any((k) => k.contains(' | '));
@@ -444,6 +448,9 @@ class DesktopReports {
               final month = displayKey.length > 1 ? displayKey[0] : '';
               final brandName =
                   displayKey.length > 1 ? displayKey[1] : displayKey[0];
+              final rowTotal = brand.value['total'] ??
+                  brand.value['earned'] ??
+                  ((brand.value['cash'] ?? 0) + installment);
 
               return pw.TableRow(
                 decoration:
@@ -456,7 +463,7 @@ class DesktopReports {
                   _tableCell(installment == 0
                       ? 'N/A'
                       : _currencyFormat.format(installment)),
-                  _tableCell(_currencyFormat.format(brand.value['total'] ?? 0),
+                  _tableCell(_currencyFormat.format(rowTotal),
                       color: _successColor, bold: true),
                   if (isMultiMonth) _tableCell(month),
                 ],
@@ -560,7 +567,7 @@ class DesktopReports {
                               shape: pw.BoxShape.circle,
                             )),
                         pw.SizedBox(width: 6),
-                        pw.Text('${e.key}: ',
+                        pw.Text('${ReportPdfKit.safeText(e.key)}: ',
                             style: pw.TextStyle(
                                 fontSize: 11, fontWeight: pw.FontWeight.bold)),
                         pw.Text('${e.value} bikes',
@@ -687,7 +694,11 @@ class DesktopReports {
                   _tableCell(_currencyFormat.format(expense.amount),
                       color: _warningColor),
                   _tableCell(_dateFormat.format(expense.date)),
-                  _tableCell(expense.description ?? '—',
+                  _tableCell(
+                      (expense.description == null ||
+                              expense.description!.trim().isEmpty)
+                          ? '-'
+                          : expense.description!,
                       color: PdfColors.grey500),
                 ],
               );
@@ -763,14 +774,14 @@ class DesktopReports {
   }
 
   pw.Widget _sectionTitle(String text) {
-    return pw.Text(text,
+    return pw.Text(ReportPdfKit.safeText(text),
         style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold));
   }
 
   pw.Widget _tableHeader(String text, {double padding = 8}) {
     return pw.Padding(
       padding: pw.EdgeInsets.symmetric(vertical: padding, horizontal: 6),
-      child: pw.Text(text,
+      child: pw.Text(ReportPdfKit.safeText(text),
           style: pw.TextStyle(
             fontSize: 10,
             fontWeight: pw.FontWeight.bold,
@@ -783,7 +794,7 @@ class DesktopReports {
       {bool bold = false, PdfColor? color, double padding = 6}) {
     return pw.Padding(
       padding: pw.EdgeInsets.symmetric(vertical: padding, horizontal: 6),
-      child: pw.Text(text,
+      child: pw.Text(ReportPdfKit.safeText(text),
           style: pw.TextStyle(
             fontSize: 10,
             fontWeight: bold ? pw.FontWeight.bold : null,
@@ -813,7 +824,8 @@ class DesktopReports {
       child: pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          pw.Text(customer['fullName'].toString().toUpperCase(),
+          pw.Text(
+              ReportPdfKit.safeText(customer['fullName'].toString().toUpperCase()),
               style: pw.TextStyle(
                   fontSize: 16,
                   fontWeight: pw.FontWeight.bold,
@@ -825,9 +837,11 @@ class DesktopReports {
               pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Text('Contact: ${customer['phoneNumber']}',
+                  pw.Text(
+                      ReportPdfKit.safeText('Contact: ${customer['phoneNumber']}'),
                       style: const pw.TextStyle(fontSize: 11)),
-                  pw.Text('CNIC: ${customer['cnicNumber']}',
+                  pw.Text(
+                      ReportPdfKit.safeText('CNIC: ${customer['cnicNumber']}'),
                       style: const pw.TextStyle(fontSize: 11)),
                 ],
               ),
@@ -837,7 +851,9 @@ class DesktopReports {
                   pw.Text('Address:',
                       style: const pw.TextStyle(
                           fontSize: 10, color: PdfColors.grey600)),
-                  pw.Text(customer['address'] ?? '',
+                  pw.Text(
+                      ReportPdfKit.safeText(
+                          (customer['address'] ?? '').toString()),
                       style: const pw.TextStyle(fontSize: 11)),
                 ],
               ),

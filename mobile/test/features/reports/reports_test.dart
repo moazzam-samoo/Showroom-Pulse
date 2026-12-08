@@ -1,8 +1,12 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:showroom_pulse_mobile/app.dart';
 import 'package:showroom_pulse_mobile/core/navigation/sp_routes.dart';
 import 'package:showroom_pulse_mobile/data/fixtures/sample_fixtures.dart';
+import 'package:showroom_pulse_mobile/features/pdf/live_pdf_preview.dart';
 import 'package:showroom_pulse_mobile/features/pdf/pdf_preview_screen.dart';
 import 'package:showroom_pulse_mobile/features/reports/reports_calculator.dart';
 import 'package:showroom_pulse_mobile/state/app_scenarios.dart';
@@ -80,6 +84,27 @@ void main() {
     expect(find.text('Tax Collected'), findsOneWidget);
     expect(find.text('Liability separate from profit'), findsOneWidget);
     expect(find.text('Rs 55,800'), findsOneWidget);
+
+    // Tappable Expenses breakdown row in This Month (Rent 35k + Utilities 12k = 47k)
+    final listView = find.byType(ListView).last;
+    await tester.drag(listView, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    final expensesRow = find.text('Expenses');
+    expect(expensesRow, findsOneWidget);
+    expect(find.text('2 entries · Tap to view'), findsOneWidget);
+    expect(find.text('Rs 47,000'), findsOneWidget);
+    await tester.tap(expensesRow);
+    await tester.pumpAndSettle();
+    final expSheet = find.byType(BottomSheet);
+    expect(find.descendant(of: expSheet, matching: find.text('Showroom Rent')), findsOneWidget);
+    expect(find.descendant(of: expSheet, matching: find.text('Utilities')), findsOneWidget);
+    expect(find.descendant(of: expSheet, matching: find.text('Rs 35,000')), findsOneWidget);
+    expect(find.descendant(of: expSheet, matching: find.text('Rs 12,000')), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+
+    await tester.drag(listView, const Offset(0, 300));
+    await tester.pumpAndSettle();
 
     // Chart -> Table toggle
     await tester.tap(find.text('Table'));
@@ -235,6 +260,39 @@ void main() {
     await tester.tap(find.text('Reports'));
     await tester.pump();
     expect(tester.takeException(), isNull);
+  });
+
+  test(
+      'Sales & Profit PDF populates per-maker Total Profit and strips Unicode dashes',
+      () async {
+    final dataset = SampleFixtures.buildOwnerWorkspace();
+    final asOf = DateTime(2026, 12, 10, 16, 12);
+    final spec = ReportsCalculator.buildPdfSpec(
+      ds: dataset,
+      range: ReportRangeFilter.thisMonth,
+      section: ReportSectionKind.salesAndProfit,
+      asOf: asOf,
+    );
+    final bytes = await buildMobilePdf(spec, null);
+    final raw = latin1.decode(bytes);
+    final decodedStreams = <String>[];
+    final streamRegex = RegExp(r'stream\r?\n([\s\S]*?)\r?\nendstream');
+    for (final match in streamRegex.allMatches(raw)) {
+      final chunk = latin1.encode(match.group(1)!);
+      try {
+        decodedStreams.add(latin1.decode(zlib.decode(chunk)));
+      } catch (_) {}
+    }
+    final renderedText = RegExp(r'\[\(((?:\\.|[^()])*)\)\]TJ')
+        .allMatches(decodedStreams.join('\n'))
+        .map((m) => m.group(1)!.replaceAll(r'\(', '(').replaceAll(r'\)', ')'))
+        .join(' ');
+    expect(renderedText, contains('This Month (01-31 Dec 2026)'));
+    expect(renderedText, contains('As of 10 Dec, 4:12 pm'));
+    expect(renderedText, contains('Rs 40,000'));
+    expect(renderedText, contains('Rs 16,000'));
+    expect(renderedText, isNot(contains('N/A Rs 0')));
+    expect(renderedText, isNot(contains('0131 Dec 2026')));
   });
 }
 // Authored by: Moazzam Samoo
