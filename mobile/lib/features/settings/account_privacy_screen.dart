@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/navigation/sp_routes.dart';
 import '../../core/theme/sp_colors.dart';
 import '../../core/theme/sp_tokens.dart';
 import '../../core/theme/sp_typography.dart';
@@ -35,7 +36,7 @@ class _AccountPrivacyScreenState extends State<AccountPrivacyScreen> {
     }
   }
 
-  Future<void> _openPolicy(String url) async {
+  Future<void> _openPolicy(String url, {required String page}) async {
     final uri = publicPolicyUri(url);
     var opened = false;
     if (uri != null) {
@@ -45,8 +46,11 @@ class _AccountPrivacyScreenState extends State<AccountPrivacyScreen> {
       } catch (_) {}
     }
     if (!opened && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('This page is currently unavailable.')));
+      final message = uri == null
+          ? 'The link for $page is unavailable in this build.'
+          : 'Could not open $page. Check your connection and try again.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -149,27 +153,51 @@ class _AccountPrivacyScreenState extends State<AccountPrivacyScreen> {
         body: ListView(
           padding: const EdgeInsets.all(SpTokens.space16),
           children: [
-            if (publicPolicyUri(kPrivacyPageUrl) != null)
+            const _PolicyCard(
+              title: 'Data on this phone',
+              body:
+                  'The app shows sales, stock, installments and capital from your paired showroom. '
+                  'The offline copy is encrypted on this phone. Customer names and phone numbers '
+                  'support viewing records and calling customers. The CNIC shown is masked.',
+            ),
+            const SizedBox(height: SpTokens.space12),
+            const _PolicyCard(
+              title: 'Cloud and device access',
+              body:
+                  'Showroom Pulse uses Google Firebase for Cloud accounts, pairing and sync. '
+                  'Use your showroom computer to manage records, and approve or revoke phones. '
+                  'Full CNICs, signed agreements and private document images are excluded from the phone cache.',
+            ),
+            const SizedBox(height: SpTokens.space12),
+            const _PolicyCard(
+              title: 'PDFs and device removal',
+              body:
+                  'You choose where to save or share a PDF. Clear cached documents removes private app copies. '
+                  'Files you saved to Downloads or sent elsewhere stay where you put them. '
+                  'Removing this phone clears its showroom access and offline data when the app processes the removal.',
+            ),
+            const SizedBox(height: SpTokens.space12),
+            const _PolicyCard(
+              title: 'Online account deletion',
+              body:
+                  'A showroom owner can request deletion of the Cloud account and online showroom copy. '
+                  'The showroom computer keeps its local records. Billing history and free-trial records may '
+                  'be kept for accounting and trial eligibility.',
+            ),
+            if (publicPolicyUri(kPrivacyPageUrl) != null) ...[
+              const SizedBox(height: SpTokens.space12),
               SpSecondaryButton(
-                  label: 'Open Privacy Policy',
-                  onPressed: () => _openPolicy(kPrivacyPageUrl)),
-            const _PolicyCard(
-              title: 'What you can see on your phone',
-              body:
-                  'The phone app shows sales, stock, installments, and capital. Use your showroom computer to make changes.',
-            ),
-            const SizedBox(height: SpTokens.space12),
-            const _PolicyCard(
-              title: 'Private documents',
-              body:
-                  'Open full customer ID records, signed agreements, and bike photos on your showroom computer.',
-            ),
-            const SizedBox(height: SpTokens.space12),
-            const _PolicyCard(
-              title: 'Saved documents and account deletion',
-              body:
-                  'In Settings → Account & Privacy, owners can clear documents from this phone or request account deletion.',
-            ),
+                  label: 'Read full Privacy Policy online',
+                  onPressed: () =>
+                      _openPolicy(kPrivacyPageUrl, page: 'the Privacy Policy')),
+            ],
+            if (publicPolicyUri(kDeletionPageUrl) != null) ...[
+              const SizedBox(height: SpTokens.space12),
+              SpSecondaryButton(
+                  label: 'Request online account deletion',
+                  onPressed: () => _openPolicy(kDeletionPageUrl,
+                      page: 'the account deletion page')),
+            ],
           ],
         ),
       );
@@ -220,7 +248,9 @@ class _AccountPrivacyScreenState extends State<AccountPrivacyScreen> {
                 ),
                 const SizedBox(height: SpTokens.space8),
                 Text(
-                  'Clear documents stored for offline viewing on this phone.',
+                  live
+                      ? 'Clear temporary PDF copies saved by the app. Copies you exported stay in their chosen location.'
+                      : 'Clear the documents in this sample session.',
                   style: SpTypography.bodyMd.copyWith(
                     color: SpColors.textSecondary,
                   ),
@@ -240,7 +270,8 @@ class _AccountPrivacyScreenState extends State<AccountPrivacyScreen> {
             const SizedBox(height: SpTokens.space16),
             SpSecondaryButton(
                 label: 'Privacy Policy',
-                onPressed: () => _openPolicy(kPrivacyPageUrl)),
+                onPressed: () => Navigator.of(context, rootNavigator: true)
+                    .pushNamed(SpRoutes.privacyPublic)),
             const SizedBox(height: SpTokens.space12),
             SpSecondaryButton(
                 label: 'Remove this phone',
@@ -260,7 +291,8 @@ class _AccountPrivacyScreenState extends State<AccountPrivacyScreen> {
               children: [
                 Text(
                   live
-                      ? "Deletes your showroom's online copy. Your Windows PC keeps all its data. Done within 30 days."
+                      ? 'We process verified owner requests within 30 days. '
+                          'Deleting the online account and Cloud copy leaves the local Windows records intact.'
                       : 'See how to request account deletion with a sample account.',
                   style: SpTypography.bodyMd.copyWith(
                     color: SpColors.textSecondary,
@@ -271,7 +303,8 @@ class _AccountPrivacyScreenState extends State<AccountPrivacyScreen> {
                   SpPrimaryButton(
                       label: 'Request account deletion',
                       icon: Icons.delete_outline_rounded,
-                      onPressed: () => _openPolicy(kDeletionPageUrl))
+                      onPressed: () => _openPolicy(kDeletionPageUrl,
+                          page: 'the account deletion page'))
                 else
                   _buildDeletionControls(context, controller, ws.deletionState),
               ],

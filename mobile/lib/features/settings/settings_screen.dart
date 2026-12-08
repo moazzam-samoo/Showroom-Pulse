@@ -326,6 +326,15 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   onTap: () => SpWorkspaceNavigator.openAccountPrivacy(context),
                 ),
+                const Divider(height: 1),
+                SpListRow(
+                  title: 'About Us',
+                  subtitle: 'The app and development team',
+                  trailing: const Icon(Icons.chevron_right_rounded,
+                      color: SpColors.textSecondary),
+                  onTap: () => Navigator.of(context, rootNavigator: true)
+                      .pushNamed(SpRoutes.aboutUs),
+                ),
               ],
             ),
           ),

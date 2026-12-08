@@ -4,6 +4,8 @@ The Android app (`com.showroompulse.mobile`) pairs with the showroom's Windows P
 
 Use the [manual and release checklist](../docs/testing/mobile-r1-release-checklist.md) to test against Windows or prepare a signed build for Play.
 
+About Us is available on Welcome, More and Settings. The custom University of Sindh and IMCS logos are bundled for offline use. [UOS logo](../assets/uos-logo.png) · [IMCS logo](../assets/imcs_logo.png)
+
 ---
 
 ## Commands
@@ -38,13 +40,13 @@ Widget tests set startup, connectivity, Cloud plans, pairing and simulated failu
 
 ---
 
-## Implemented R1 Screen Families (22 + Shared PDF Preview)
+## Implemented screens
 
 | ID | Screen | Role / Notes |
 | :---: | --- | --- |
 | `01` | Splash | Brand launch + startup routing (`02` / `10` / `09` / error Retry) |
-| `02` | Welcome | Entry hub (`Sign In`, `Enter Pairing Code`, `View Demo`, public `Privacy`) |
-| `03` | Enter Pairing Code | Enter a 6-digit code or try a sample QR code, plus phone name and error states |
+| `02` | Welcome | Enter Pairing Code, View Demo, Privacy and About Us |
+| `03` | Enter Pairing Code | Enter a six-digit code or scan the PC's QR, with a phone name and error states |
 | `04` | Demo Mode | Bottom sheet starting isolated `Showroom Pulse Demo` with banner |
 | `05` | Sign In | Widget fixture route. The owner joins the real app through PC pairing. |
 | `06` | Password Recovery | Widget fixture route with the Windows PC help copy |
@@ -56,7 +58,8 @@ Widget tests set startup, connectivity, Cloud plans, pairing and simulated failu
 | `13` | Reports | Date range selector, interactive animated `Sales & Profit` chart/table, Tax, PDF |
 | `14` | More | Owner identity + links to Stock, Installments, Customers, Investment, Settings, Privacy |
 | `15` | Settings | Highlighted `CLOUD PLAN`, remaining days, all 8 Cloud states (no prices/Pay links), App Lock, Sign Out |
-| `16` | Account & Privacy | Public policy links, cached document cleanup and PIN-confirmed phone removal |
+| `16` | Account & Privacy | Offline privacy policy, public web links on configured builds, cached PDF cleanup and PIN-confirmed phone removal |
+| — | About Us | University of Sindh and IMCS logos, development credits and a Windows, Cloud and Android overview |
 | `19` | Stock | Read-only inventory, search, slim status chips + `All \| New \| Used` segment bar, PDF |
 | `20` | Bike Detail | Bike illustration, prices, identifiers, papers, and a note to view photos on the showroom computer |
 | `27` | Installments | Read-only `Today`, `Overdue`, `This Week`, `All` filters + contract cards (no Collect) |

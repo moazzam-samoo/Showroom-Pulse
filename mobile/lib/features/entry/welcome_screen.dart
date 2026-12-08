@@ -16,6 +16,9 @@ class WelcomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final notice = AppStateScope.maybeOf(context)?.welcomeNotice;
+    final linkStyle = TextButton.styleFrom(
+      minimumSize: const Size(SpTokens.minTouchTarget, SpTokens.minTouchTarget),
+    );
     return Scaffold(
       backgroundColor: SpColors.surfaceCanvas,
       body: SafeArea(
@@ -26,28 +29,33 @@ class WelcomeScreen extends StatelessWidget {
                 horizontal: SpTokens.space8,
                 vertical: SpTokens.space4,
               ),
-              child: Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: TextButton(
-                  onPressed: () =>
-                      Navigator.of(context).pushNamed(SpRoutes.privacyPublic),
-                  style: TextButton.styleFrom(
-                    foregroundColor: SpColors.textSecondary,
-                    minimumSize: const Size(
-                      SpTokens.minTouchTarget,
-                      SpTokens.minTouchTarget,
+              child: SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    TextButton(
+                      style: linkStyle,
+                      onPressed: () =>
+                          Navigator.of(context).pushNamed(SpRoutes.aboutUs),
+                      child: const Text('About Us',
+                          style: SpTypography.bodyStrong),
                     ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: SpTokens.space12,
+                    TextButton(
+                      style: linkStyle,
+                      onPressed: () => Navigator.of(context)
+                          .pushNamed(SpRoutes.privacyPublic),
+                      child:
+                          const Text('Privacy', style: SpTypography.bodyStrong),
                     ),
-                  ),
-                  child: const Text('Privacy', style: SpTypography.bodyStrong),
+                  ],
                 ),
               ),
             ),
             if (notice != null)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: SpTokens.space16),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: SpTokens.space16),
                 child: SpStatusBanner(
                   message: notice,
                   icon: Icons.cloud_off_rounded,

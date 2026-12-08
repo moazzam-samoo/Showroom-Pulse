@@ -3,12 +3,51 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:showroom_pulse_mobile/app.dart';
 import 'package:showroom_pulse_mobile/core/navigation/sp_routes.dart';
 import 'package:showroom_pulse_mobile/data/models/subscription_info.dart';
+import 'package:showroom_pulse_mobile/features/about/about_us_screen.dart';
 import 'package:showroom_pulse_mobile/features/more/more_screen.dart';
 import 'package:showroom_pulse_mobile/features/settings/settings_screen.dart';
 import 'package:showroom_pulse_mobile/state/mock_app_controller.dart';
 
 void main() {
-  testWidgets('15 Settings shows workspace, 8 Cloud states with zero prices, toggles, and confirmed Sign Out',
+  testWidgets(
+      'About Us opens from More and Settings and Back returns to its tab',
+      (tester) async {
+    final controller = MockAppController()..startOwnerSession();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(ShowroomPulseApp(
+      controller: controller,
+      initialRoute: SpRoutes.shell,
+    ));
+
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+
+    Future<void> tapRow(Type screen, String title) async {
+      final row = find.text(title);
+      await tester.scrollUntilVisible(row, 120,
+          scrollable: find.descendant(
+              of: find.byType(screen), matching: find.byType(Scrollable)));
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+    }
+
+    await tapRow(MoreScreen, 'About Us');
+    expect(find.byType(AboutUsScreen), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MoreScreen), findsOneWidget);
+
+    await tapRow(MoreScreen, 'Settings');
+    await tapRow(SettingsScreen, 'About Us');
+    expect(find.byType(AboutUsScreen), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(controller.isOwner, isTrue);
+  });
+
+  testWidgets(
+      '15 Settings shows workspace, 8 Cloud states with zero prices, toggles, and confirmed Sign Out',
       (tester) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(390, 884);
@@ -60,8 +99,10 @@ void main() {
     expect(find.text('Paid until 10 Jun 2027'), findsOneWidget);
     expect(find.text('1 / 5'), findsOneWidget);
 
-    final validUntilFinder = find.byKey(const Key('settings_valid_until_value'));
-    final phonesUsedFinder = find.byKey(const Key('settings_phones_used_value'));
+    final validUntilFinder =
+        find.byKey(const Key('settings_valid_until_value'));
+    final phonesUsedFinder =
+        find.byKey(const Key('settings_phones_used_value'));
     expect(validUntilFinder, findsOneWidget);
     expect(phonesUsedFinder, findsOneWidget);
     expect(
@@ -70,7 +111,8 @@ void main() {
           .abs(),
       lessThanOrEqualTo(1.0),
     );
-    expect(find.text('Renew on your Windows PC: Settings → Cloud'), findsOneWidget);
+    expect(find.text('Renew on your Windows PC: Settings → Cloud'),
+        findsOneWidget);
 
     // Store-safe: zero prices or Pay links
     expect(find.textContaining('Rs '), findsNothing);
@@ -82,7 +124,8 @@ void main() {
       controller.setCloudPlanKind(kind);
       await tester.pump();
       expect(find.text(controller.subscription.statusBadge), findsOneWidget);
-      expect(find.text(controller.subscription.phonesUsageLabel), findsOneWidget);
+      expect(
+          find.text(controller.subscription.phonesUsageLabel), findsOneWidget);
       expect(find.textContaining('Rs '), findsNothing);
       expect(find.textContaining('\$'), findsNothing);
     }
@@ -128,7 +171,8 @@ void main() {
     expect(find.text('Enter Pairing Code'), findsOneWidget);
   });
 
-  testWidgets('15 Settings handles 360dp width and 1.4x text scale without overflow',
+  testWidgets(
+      '15 Settings handles 360dp width and 1.4x text scale without overflow',
       (tester) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(360, 800);

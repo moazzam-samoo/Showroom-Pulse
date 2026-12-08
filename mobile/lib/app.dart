@@ -5,6 +5,7 @@ import 'core/theme/sp_theme.dart';
 import 'core/utils/sp_motion.dart';
 import 'core/widgets/sp_bottom_nav_shell.dart';
 import 'data/local_wipe.dart';
+import 'features/about/about_us_screen.dart';
 import 'features/entry/app_lock_screen.dart';
 import 'features/entry/app_lock_setup_screen.dart';
 import 'features/entry/choose_workspace_screen.dart';
@@ -124,6 +125,7 @@ class _ShowroomPulseAppState extends State<ShowroomPulseApp>
             SpRoutes.deviceAccess => (_) => const DeviceAccessScreen(),
             SpRoutes.privacyPublic => (_) =>
                 const AccountPrivacyScreen(publicOnly: true),
+            SpRoutes.aboutUs => (_) => const AboutUsScreen(),
             _ => null,
           };
           if (screen == null) return null;

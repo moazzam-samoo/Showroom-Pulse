@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/navigation/sp_routes.dart';
 import '../../core/navigation/sp_workspace_navigator.dart';
 import '../../core/theme/sp_colors.dart';
 import '../../core/theme/sp_tokens.dart';
@@ -137,6 +138,14 @@ class MoreScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded,
                 color: SpColors.textSecondary),
             onTap: () => SpWorkspaceNavigator.openAccountPrivacy(context),
+          ),
+          SpListRow(
+            title: 'About Us',
+            leading: const Icon(Icons.info_outline_rounded, color: SpColors.navy),
+            trailing: const Icon(Icons.chevron_right_rounded,
+                color: SpColors.textSecondary),
+            onTap: () => Navigator.of(context, rootNavigator: true)
+                .pushNamed(SpRoutes.aboutUs),
           ),
           if (controller.isDemo) ...[
             const SizedBox(height: SpTokens.space24),

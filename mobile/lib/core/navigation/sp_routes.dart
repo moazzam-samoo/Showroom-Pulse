@@ -11,5 +11,6 @@ abstract final class SpRoutes {
   static const String appLock = '/app-lock';
   static const String appLockSetup = '/app-lock-setup';
   static const String privacyPublic = '/privacy-public';
+  static const String aboutUs = '/about-us';
 }
 // Authored by: Moazzam Samoo

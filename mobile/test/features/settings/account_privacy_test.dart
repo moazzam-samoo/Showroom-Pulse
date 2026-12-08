@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:showroom_pulse_mobile/app.dart';
 import 'package:showroom_pulse_mobile/core/navigation/sp_routes.dart';
+import 'package:showroom_pulse_mobile/data/fixtures/sample_fixtures.dart';
+import 'package:showroom_pulse_mobile/data/workspace_source.dart';
 import 'package:showroom_pulse_mobile/features/more/more_screen.dart';
 import 'package:showroom_pulse_mobile/state/mock_app_controller.dart';
 
@@ -21,9 +23,43 @@ void main() {
     expect(find.text('Clear saved documents'), findsNothing);
     expect(find.text('Request account deletion'), findsNothing);
     expect(find.textContaining('showroom computer'), findsWidgets);
+    expect(find.text('Data on this phone'), findsOneWidget);
+    expect(find.textContaining('encrypted'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Online account deletion'), 180);
+    expect(find.text('Online account deletion'), findsOneWidget);
   });
 
-  testWidgets('16 Account & Privacy clears cache, handles deletion failure & retry, and preserves ledger',
+  testWidgets('an owner can open the offline policy from the More tab',
+      (tester) async {
+    final controller = MockAppController(
+        owner: FixtureWorkspaceSource(SampleFixtures.buildOwnerWorkspace()));
+    addTearDown(controller.dispose);
+    await controller.loadOwnerFromSource();
+    controller.startOwnerSession();
+    await tester.pumpWidget(
+        ShowroomPulseApp(controller: controller, initialRoute: SpRoutes.shell));
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    final privacyRow = find.text('Account & Privacy');
+    await tester.scrollUntilVisible(privacyRow, 120,
+        scrollable: find.descendant(
+            of: find.byType(MoreScreen), matching: find.byType(Scrollable)));
+    await tester.tap(privacyRow);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Privacy Policy'));
+    await tester.tap(find.text('Privacy Policy'));
+    await tester.pumpAndSettle();
+    expect(find.text('Data on this phone'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Privacy Policy'), findsOneWidget);
+    expect(find.text('Data on this phone'), findsNothing);
+    expect(controller.isOwner, isTrue);
+  });
+
+  testWidgets(
+      '16 Account & Privacy clears cache, handles deletion failure & retry, and preserves ledger',
       (tester) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(390, 884);
@@ -96,7 +132,8 @@ void main() {
     expect(controller.currentWorkspace.sales.length, initialSalesCount);
   });
 
-  testWidgets('16 Account & Privacy handles 360dp width and 1.4x text scale without overflow',
+  testWidgets(
+      '16 Account & Privacy handles 360dp width and 1.4x text scale without overflow',
       (tester) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(360, 800);
