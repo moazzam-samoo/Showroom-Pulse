@@ -12,11 +12,12 @@ import '../../core/widgets/sp_amount_text.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_bottom_sheet.dart';
 import '../../core/widgets/sp_buttons.dart';
+import '../../core/widgets/sp_filter_pills.dart';
 import '../../core/widgets/sp_kpi_card.dart';
 import '../../core/widgets/sp_list_row.dart';
 import '../../core/widgets/sp_state_view.dart';
 import '../../core/widgets/sp_status_banner.dart';
-import '../../data/models/subscription_info.dart';
+import '../../data/sync_status.dart';
 import '../../state/app_scenarios.dart';
 import '../../state/app_state_scope.dart';
 import '../../state/mock_app_controller.dart';
@@ -32,6 +33,7 @@ class ReportsScreen extends StatefulWidget {
 class _ReportsScreenState extends State<ReportsScreen> {
   int? _selectedBucketIndex;
   ReportRangeFilter? _lastRange;
+  String? _lastChartPeriod;
   int _chartAnimEpoch = 0;
   int _lastTabIndex = -1;
   bool? _lastTabularMode;
@@ -50,7 +52,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('Select Report Period', style: SpTypography.headlineMd),
+              const Text('Select Report Period',
+                  style: SpTypography.headlineMd),
               const SizedBox(height: SpTokens.space12),
               for (final r in ReportRangeFilter.values)
                 ListTile(
@@ -84,10 +87,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final controller = AppStateScope.of(context);
     final ws = controller.currentWorkspace;
     final ds = ws.dataset;
-    final sync = controller.syncScenario;
-    final isDeleted = sync == SyncScenario.onlineCopyDeleted ||
-        (!controller.isDemo && controller.cloudPlanKind == CloudPlanKind.deleted);
-    // Plan §B rows 4–6: blocked only when there is no saved copy.
+    final isDeleted = controller.isOnlineCopyDeleted;
     final isBlocked = !controller.showsCachedData || isDeleted;
 
     final summary = ReportsCalculator.compute(ds, ws.reportRange);
@@ -95,7 +95,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return Scaffold(
       appBar: SpAppBar(
         title: 'Reports',
-        subtitle: '${ds.branchName} · ${summary.periodSubtitle}',
+        subtitle: isBlocked
+            ? ds.branchName
+            : '${ds.branchName} · ${summary.periodSubtitle}',
         actions: [
           if (!isBlocked)
             Padding(
@@ -143,17 +145,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final ds = ws.dataset;
     final sync = controller.syncScenario;
 
-    if (sync == SyncScenario.loading) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(SpTokens.space16),
-          child: SpStateView.loading(
-            message: 'Loading reports for ${ds.branchName}...',
-          ),
-        ),
-      );
-    }
-
     if (isDeleted) {
       return Center(
         child: Padding(
@@ -168,8 +159,30 @@ class _ReportsScreenState extends State<ReportsScreen> {
       );
     }
 
+    final block = controller.pcBlock;
+    if (!controller.showsCachedData && block != null) {
+      final update = block == PcBlock.needsPcUpdate;
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(SpTokens.space16),
+          child: SpStateView.empty(
+            icon: Icons.hourglass_empty_rounded,
+            title: update
+                ? 'Update Showroom Pulse on your PC'
+                : 'Waiting for your PC',
+            message: update
+                ? 'Install the latest Showroom Pulse on your PC to load reports.'
+                : 'Keep Showroom Pulse open on your PC until its first upload finishes.',
+            actionLabel: 'Check Again',
+            onAction: controller.pullToRefresh,
+          ),
+        ),
+      );
+    }
+
     if (!controller.showsCachedData &&
-        (sync == SyncScenario.offlineNoCache || sync == SyncScenario.errorRetry)) {
+        (sync == SyncScenario.offlineNoCache ||
+            sync == SyncScenario.errorRetry)) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(SpTokens.space16),
@@ -185,9 +198,21 @@ class _ReportsScreenState extends State<ReportsScreen> {
       );
     }
 
+    if (!controller.showsCachedData) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(SpTokens.space16),
+          child: SpStateView.loading(
+              message: 'Loading reports for ${ds.branchName}...'),
+        ),
+      );
+    }
+
     final selectedSection = ws.selectedReportSection;
-    if (_lastRange != ws.reportRange) {
+    final chartPeriod = summary.buckets.last.periodLabel;
+    if (_lastRange != ws.reportRange || _lastChartPeriod != chartPeriod) {
       _lastRange = ws.reportRange;
+      _lastChartPeriod = chartPeriod;
       _selectedBucketIndex = null;
     }
     if (ws.activeTabIndex == 1 && _lastTabIndex != 1) {
@@ -202,10 +227,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
             _selectedBucketIndex! < summary.buckets.length
         ? summary.buckets[_selectedBucketIndex!]
         : null;
-    final displayedBikesCount =
-        activeBucket?.cashSalesCount ?? summary.cashSalesCount;
-    final displayedSalesPaisa =
-        activeBucket?.salesPaisa ?? summary.cashSalesPaisa;
+    final displayedBikesCount = activeBucket?.salesCount ?? summary.salesCount;
+    final displayedSalesPaisa = activeBucket?.salesPaisa ?? summary.salesPaisa;
     final displayedNetProfitPaisa =
         activeBucket?.netProfitPaisa ?? summary.netProfitPaisa;
     final displayedGrossProfitPaisa =
@@ -216,208 +239,229 @@ class _ReportsScreenState extends State<ReportsScreen> {
         ? summary.chartTitleSuffix
         : '${activeBucket.label} · ${activeBucket.periodLabel}';
 
-    return ListView(
-      padding: const EdgeInsets.all(SpTokens.space16),
-      children: [
-        if (sync == SyncScenario.offlineCached) ...[
-          SpStatusBanner(
-            message:
-                'Offline. Showing saved report as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
-            icon: Icons.cloud_off_rounded,
-            tone: SpBannerTone.warning,
+    return RefreshIndicator(
+      onRefresh: controller.pullToRefresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(SpTokens.space16),
+        children: [
+          if (sync == SyncScenario.offlineCached) ...[
+            SpStatusBanner(
+              message:
+                  'Offline. Showing saved report as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
+              icon: Icons.cloud_off_rounded,
+              tone: SpBannerTone.warning,
+            ),
+            const SizedBox(height: SpTokens.space12),
+          ],
+          if (sync == SyncScenario.errorRetry) ...[
+            SpStatusBanner(
+              message: 'Could not refresh. Showing the last saved copy.',
+              icon: Icons.error_outline_rounded,
+              tone: SpBannerTone.error,
+              actionLabel: 'Retry',
+              onAction: controller.pullToRefresh,
+            ),
+            const SizedBox(height: SpTokens.space12),
+          ],
+          SpFilterPills<ReportRangeFilter>(
+            options: ReportRangeFilter.values,
+            selected: ws.reportRange,
+            labelBuilder: ReportsCalculator.labelForRange,
+            onSelected: controller.setReportRange,
           ),
           const SizedBox(height: SpTokens.space12),
-        ],
-        SpKpiCard(
-          selected: selectedSection == ReportSectionKind.salesAndProfit,
-          onTap: () => controller
-              .setSelectedReportSection(ReportSectionKind.salesAndProfit),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Sales & Profit',
-                      style: SpTypography.headlineMd,
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: controller.toggleReportsTabularMode,
-                    style: TextButton.styleFrom(
-                      foregroundColor: SpColors.navy,
-                      minimumSize: const Size(48, 36),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: SpTokens.space8,
+          SpKpiCard(
+            selected: selectedSection == ReportSectionKind.salesAndProfit,
+            onTap: () => controller
+                .setSelectedReportSection(ReportSectionKind.salesAndProfit),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Sales & Profit',
+                        style: SpTypography.headlineMd,
                       ),
                     ),
-                    child: Text(
-                      ws.reportsTabularMode ? 'Chart' : 'Table',
-                      style: SpTypography.bodyStrong,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: SpTokens.space4),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  if (activeBucket != null)
                     TextButton(
-                      onPressed: () =>
-                          setState(() => _selectedBucketIndex = null),
+                      onPressed: controller.toggleReportsTabularMode,
                       style: TextButton.styleFrom(
-                        foregroundColor: SpColors.cyan,
-                        minimumSize: const Size(36, 28),
+                        foregroundColor: SpColors.navy,
+                        minimumSize: const Size(48, 36),
                         padding: const EdgeInsets.symmetric(
                           horizontal: SpTokens.space8,
                         ),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
-                      child: const Text(
-                        'All',
+                      child: Text(
+                        ws.reportsTabularMode ? 'Chart' : 'Table',
                         style: SpTypography.bodyStrong,
                       ),
                     ),
-                  Flexible(
-                    child: Text(
-                      periodCaption,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: SpTypography.labelSm.copyWith(
-                        color: activeBucket != null
-                            ? SpColors.navy
-                            : SpColors.textSecondary,
-                        fontWeight: activeBucket != null
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: SpTokens.space12),
-              if (ws.reportsTabularMode)
-                _ReportDataTable(buckets: summary.buckets)
-              else
-                SalesBarChart(
-                  buckets: summary.buckets,
-                  animationKey: '${ws.reportRange.name}_$_chartAnimEpoch',
-                  selectedIndex: _selectedBucketIndex,
-                  onBarTap: (idx) {
-                    controller.setSelectedReportSection(
-                      ReportSectionKind.salesAndProfit,
-                    );
-                    setState(() {
-                      _selectedBucketIndex =
-                          _selectedBucketIndex == idx ? null : idx;
-                    });
-                  },
+                  ],
                 ),
-              const SizedBox(height: SpTokens.space12),
-              const Divider(height: 1),
-              const SizedBox(height: SpTokens.space12),
-              AnimatedSwitcher(
-                duration: SpMotion.duration(
-                  context,
-                  const Duration(milliseconds: 240),
-                ),
-                switchInCurve: SpMotion.standardOut,
-                switchOutCurve: SpMotion.standardOut,
-                transitionBuilder: (child, animation) {
-                  if (SpMotion.isReduced(context)) {
-                    return FadeTransition(opacity: animation, child: child);
-                  }
-                  return FadeTransition(
-                    opacity: animation,
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0, 0.12),
-                        end: Offset.zero,
-                      ).animate(animation),
-                      child: child,
-                    ),
-                  );
-                },
-                child: Column(
-                  key: ValueKey(
-                    '${ws.reportRange.name}_${_selectedBucketIndex ?? 'all'}',
-                  ),
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                const SizedBox(height: SpTokens.space4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    _MetricLine(
-                      label:
-                          'Total sales ($displayedBikesCount ${displayedBikesCount == 1 ? 'bike' : 'bikes'})',
-                      value: SpFormatters.formatPkr(displayedSalesPaisa),
-                      emphasized: true,
-                    ),
-                    const SizedBox(height: SpTokens.space8),
-                    _MetricLine(
-                      label: 'Net profit',
-                      value: SpFormatters.formatPkr(displayedNetProfitPaisa),
-                      emphasized: true,
-                    ),
-                    const SizedBox(height: SpTokens.space4),
-                    Text(
-                      'Gross profit ${SpFormatters.formatPkr(displayedGrossProfitPaisa)} − expenses ${SpFormatters.formatPkr(displayedExpensesPaisa)}',
-                      style: SpTypography.tabular(SpTypography.labelSm),
+                    if (activeBucket != null)
+                      TextButton(
+                        onPressed: () =>
+                            setState(() => _selectedBucketIndex = null),
+                        style: TextButton.styleFrom(
+                          foregroundColor: SpColors.cyan,
+                          minimumSize: const Size(36, 28),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: SpTokens.space8,
+                          ),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text(
+                          'All',
+                          style: SpTypography.bodyStrong,
+                        ),
+                      ),
+                    Flexible(
+                      child: Text(
+                        periodCaption,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: SpTypography.labelSm.copyWith(
+                          color: activeBucket != null
+                              ? SpColors.navy
+                              : SpColors.textSecondary,
+                          fontWeight: activeBucket != null
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                        ),
+                      ),
                     ),
                   ],
                 ),
-              ),
-            ],
+                const SizedBox(height: SpTokens.space12),
+                if (ws.reportsTabularMode)
+                  _ReportDataTable(buckets: summary.buckets)
+                else
+                  SalesBarChart(
+                    buckets: summary.buckets,
+                    animationKey: '${ws.reportRange.name}_$_chartAnimEpoch',
+                    selectedIndex: _selectedBucketIndex,
+                    onBarTap: (idx) {
+                      controller.setSelectedReportSection(
+                        ReportSectionKind.salesAndProfit,
+                      );
+                      setState(() {
+                        _selectedBucketIndex =
+                            _selectedBucketIndex == idx ? null : idx;
+                      });
+                    },
+                  ),
+                const SizedBox(height: SpTokens.space12),
+                const Divider(height: 1),
+                const SizedBox(height: SpTokens.space12),
+                AnimatedSwitcher(
+                  duration: SpMotion.duration(
+                    context,
+                    const Duration(milliseconds: 240),
+                  ),
+                  switchInCurve: SpMotion.standardOut,
+                  switchOutCurve: SpMotion.standardOut,
+                  transitionBuilder: (child, animation) {
+                    if (SpMotion.isReduced(context)) {
+                      return FadeTransition(opacity: animation, child: child);
+                    }
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.12),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: Column(
+                    key: ValueKey(
+                      '${ws.reportRange.name}_${_selectedBucketIndex ?? 'all'}',
+                    ),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _MetricLine(
+                        label:
+                            'Total sales ($displayedBikesCount ${displayedBikesCount == 1 ? 'bike' : 'bikes'})',
+                        value: SpFormatters.formatPkr(displayedSalesPaisa),
+                        emphasized: true,
+                      ),
+                      const SizedBox(height: SpTokens.space8),
+                      _MetricLine(
+                        label: 'Net profit',
+                        value: SpFormatters.formatPkr(displayedNetProfitPaisa),
+                        emphasized: true,
+                      ),
+                      const SizedBox(height: SpTokens.space4),
+                      Text(
+                        'Gross profit ${SpFormatters.formatPkr(displayedGrossProfitPaisa)} − expenses ${SpFormatters.formatPkr(displayedExpensesPaisa)}',
+                        style: SpTypography.tabular(SpTypography.labelSm),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: SpTokens.space12),
-        const Divider(height: 1),
-        _SelectableReportRow(
-          title: 'Outstanding EMIs',
-          subtitle: '${summary.activeContractsCount} active contracts',
-          amount: SpFormatters.formatPkr(summary.outstandingEmisPaisa),
-          selected: selectedSection == ReportSectionKind.outstandingEmis,
-          onTap: () => controller
-              .setSelectedReportSection(ReportSectionKind.outstandingEmis),
-        ),
-        _SelectableReportRow(
-          title: 'Stock Valuation',
-          subtitle: '${summary.availableBikesCount} bikes at cost',
-          amount: SpFormatters.formatPkr(summary.stockValuationPaisa),
-          selected: selectedSection == ReportSectionKind.stockValuation,
-          onTap: () => controller
-              .setSelectedReportSection(ReportSectionKind.stockValuation),
-        ),
-        _SelectableReportRow(
-          title: 'Tax Collected',
-          subtitle: 'Liability separate from profit',
-          amount: SpFormatters.formatPkr(summary.taxCollectedPaisa),
-          selected: selectedSection == ReportSectionKind.taxSummary,
-          onTap: () =>
-              controller.setSelectedReportSection(ReportSectionKind.taxSummary),
-        ),
-        if (selectedSection != ReportSectionKind.salesAndProfit) ...[
           const SizedBox(height: SpTokens.space12),
-          _SelectedDetailCard(
-            section: selectedSection,
-            summary: summary,
+          const Divider(height: 1),
+          _SelectableReportRow(
+            title: 'Outstanding EMIs',
+            subtitle: '${summary.activeContractsCount} active contracts',
+            amount: SpFormatters.formatPkr(summary.outstandingEmisPaisa),
+            selected: selectedSection == ReportSectionKind.outstandingEmis,
+            onTap: () => controller
+                .setSelectedReportSection(ReportSectionKind.outstandingEmis),
+          ),
+          _SelectableReportRow(
+            title: 'Stock Valuation',
+            subtitle: '${summary.availableBikesCount} bikes at cost',
+            amount: SpFormatters.formatPkr(summary.stockValuationPaisa),
+            selected: selectedSection == ReportSectionKind.stockValuation,
+            onTap: () => controller
+                .setSelectedReportSection(ReportSectionKind.stockValuation),
+          ),
+          _SelectableReportRow(
+            title: 'Tax Collected',
+            subtitle: 'Liability separate from profit',
+            amount: SpFormatters.formatPkr(summary.taxCollectedPaisa),
+            selected: selectedSection == ReportSectionKind.taxSummary,
+            onTap: () => controller
+                .setSelectedReportSection(ReportSectionKind.taxSummary),
+          ),
+          if (selectedSection != ReportSectionKind.salesAndProfit) ...[
+            const SizedBox(height: SpTokens.space12),
+            _SelectedDetailCard(
+              section: selectedSection,
+              summary: summary,
+            ),
+          ],
+          const SizedBox(height: SpTokens.space24),
+          SpPrimaryButton(
+            label: 'Download PDF',
+            icon: Icons.picture_as_pdf_outlined,
+            onPressed: () {
+              final spec = ReportsCalculator.buildPdfSpec(
+                ds: ds,
+                range: ws.reportRange,
+                section: selectedSection,
+                asOf: ws.lastUpdated,
+                salesBucket: activeBucket,
+              );
+              SpWorkspaceNavigator.openPdfPreview(context, spec: spec);
+            },
           ),
         ],
-        const SizedBox(height: SpTokens.space24),
-        SpPrimaryButton(
-          label: 'Download PDF',
-          icon: Icons.picture_as_pdf_outlined,
-          onPressed: () {
-            final spec = ReportsCalculator.buildPdfSpec(
-              ds: ds,
-              range: ws.reportRange,
-              section: selectedSection,
-              asOf: ws.lastUpdated,
-              salesBucket: activeBucket,
-            );
-            SpWorkspaceNavigator.openPdfPreview(context, spec: spec);
-          },
-        ),
-      ],
+      ),
     );
   }
 }
@@ -528,9 +572,8 @@ class _InteractiveBarColumn extends StatelessWidget {
               vertical: SpTokens.space4,
             ),
             decoration: BoxDecoration(
-              color: showTopAmount
-                  ? SpColors.surfaceKpiCyan
-                  : Colors.transparent,
+              color:
+                  showTopAmount ? SpColors.surfaceKpiCyan : Colors.transparent,
               borderRadius: BorderRadius.circular(SpTokens.radiusControl),
               border: showTopAmount
                   ? Border.all(color: SpColors.cyan, width: 1.25)
@@ -546,7 +589,8 @@ class _InteractiveBarColumn extends StatelessWidget {
                       SpFormatters.formatCompactLakhs(bucket.salesPaisa),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: SpTypography.tabular(SpTypography.labelSm).copyWith(
+                      style:
+                          SpTypography.tabular(SpTypography.labelSm).copyWith(
                         color: SpColors.navy,
                         fontWeight: FontWeight.w700,
                       ),

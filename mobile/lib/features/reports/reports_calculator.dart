@@ -1,16 +1,15 @@
-import '../../data/app_clock.dart';
+import '../../core/utils/sp_formatters.dart';
 import '../../data/fixtures/fixture_ledger_builder.dart';
 import '../../data/models/expense_record.dart';
 import '../../data/models/pdf_document_spec.dart';
 import '../../data/models/sale_record.dart';
 import '../../state/app_scenarios.dart';
-import '../../core/utils/sp_formatters.dart';
 
 class ReportChartBucket {
   const ReportChartBucket({
     required this.label,
     required this.periodLabel,
-    required this.cashSalesCount,
+    required this.salesCount,
     required this.salesPaisa,
     required this.grossProfitPaisa,
     required this.expensesPaisa,
@@ -20,7 +19,7 @@ class ReportChartBucket {
 
   final String label;
   final String periodLabel;
-  final int cashSalesCount;
+  final int salesCount;
   final int salesPaisa;
   final int grossProfitPaisa;
   final int expensesPaisa;
@@ -34,8 +33,8 @@ class ReportPeriodSummary {
     required this.rangeLabel,
     required this.periodSubtitle,
     required this.chartTitleSuffix,
-    required this.cashSalesCount,
-    required this.cashSalesPaisa,
+    required this.salesCount,
+    required this.salesPaisa,
     required this.grossProfitPaisa,
     required this.expensesPaisa,
     required this.netProfitPaisa,
@@ -54,8 +53,8 @@ class ReportPeriodSummary {
   final String rangeLabel;
   final String periodSubtitle;
   final String chartTitleSuffix;
-  final int cashSalesCount;
-  final int cashSalesPaisa;
+  final int salesCount;
+  final int salesPaisa;
   final int grossProfitPaisa;
   final int expensesPaisa;
   final int netProfitPaisa;
@@ -68,6 +67,17 @@ class ReportPeriodSummary {
   final int netTaxLiabilityPaisa;
   final int remittedTaxPaisa;
   final List<ReportChartBucket> buckets;
+}
+
+class _ChartPeriod {
+  const _ChartPeriod(this.label, this.caption, this.start, this.end);
+
+  final String label;
+  final String caption;
+  final DateTime start;
+  final DateTime end;
+
+  bool contains(DateTime date) => !date.isBefore(start) && date.isBefore(end);
 }
 
 abstract final class ReportsCalculator {
@@ -89,8 +99,10 @@ abstract final class ReportsCalculator {
     ReportRangeFilter range,
   ) {
     final now = ds.clock.now();
-    final today = ds.clock.today();
-    final weekStart = today.subtract(const Duration(days: 6));
+    final today = DateTime(now.year, now.month, now.day);
+    final weekStart = _shiftDay(today, -6);
+    final monthStart = DateTime(now.year, now.month);
+    final monthEnd = DateTime(now.year, now.month + 1, 0);
 
     bool inRange(DateTime dt) {
       final d = DateTime(dt.year, dt.month, dt.day);
@@ -107,16 +119,13 @@ abstract final class ReportsCalculator {
     }
 
     final filteredSales = ds.sales.where((s) => inRange(s.saleDate)).toList();
-    final filteredCashSales =
-        filteredSales.where((s) => s.saleType == SaleType.cash).toList();
     final filteredExpenses = ds.expenses.where((e) => inRange(e.date)).toList();
-    final filteredTax = ds.taxReceipts
-        .where((r) => !r.isCancelled && inRange(r.date))
-        .toList();
+    final filteredTax =
+        ds.taxReceipts.where((r) => !r.isCancelled && inRange(r.date)).toList();
 
-    final cashSalesPaisa = filteredCashSales.fold<int>(
+    final salesPaisa = filteredSales.fold<int>(
       0,
-      (sum, s) => sum + s.netAmountPaisa,
+      (sum, s) => sum + s.receivedPaisa,
     );
     final grossProfitPaisa = filteredSales.fold<int>(
       0,
@@ -135,14 +144,14 @@ abstract final class ReportsCalculator {
     final (String periodSubtitle, String chartSuffix) = switch (range) {
       ReportRangeFilter.today => (
           SpFormatters.formatDate(today),
-          '10 Dec',
+          SpFormatters.formatDate(today),
         ),
       ReportRangeFilter.thisWeek => (
           SpFormatters.formatDateRange(weekStart, today),
           'This Week',
         ),
       ReportRangeFilter.thisMonth => (
-          SpFormatters.formatDateRange(DateTime(now.year, now.month, 1), today),
+          SpFormatters.formatDateRange(monthStart, monthEnd),
           SpFormatters.formatMonthYear(now),
         ),
       ReportRangeFilter.allTime => (
@@ -153,6 +162,7 @@ abstract final class ReportsCalculator {
 
     final buckets = _buildBuckets(
       range: range,
+      now: now,
       sales: filteredSales,
       expenses: filteredExpenses,
     );
@@ -162,8 +172,8 @@ abstract final class ReportsCalculator {
       rangeLabel: labelForRange(range),
       periodSubtitle: periodSubtitle,
       chartTitleSuffix: chartSuffix,
-      cashSalesCount: filteredCashSales.length,
-      cashSalesPaisa: cashSalesPaisa,
+      salesCount: filteredSales.length,
+      salesPaisa: salesPaisa,
       grossProfitPaisa: grossProfitPaisa,
       expensesPaisa: expensesPaisa,
       netProfitPaisa: netProfitPaisa,
@@ -181,92 +191,88 @@ abstract final class ReportsCalculator {
 
   static List<ReportChartBucket> _buildBuckets({
     required ReportRangeFilter range,
+    required DateTime now,
     required List<SaleRecord> sales,
     required List<ExpenseRecord> expenses,
   }) {
-    final specs = switch (range) {
-      ReportRangeFilter.today => const [
-          ('9–11', '09–11 AM', 0),
-          ('11–1', '11–01 PM', 1),
-          ('1–3', '01–03 PM', 2),
-          ('Now', '03–04 PM', 3),
-        ],
-      ReportRangeFilter.thisWeek => const [
-          ('D1–2', '04–05 Dec', 0),
-          ('D3–4', '06–07 Dec', 1),
-          ('D5–6', '08–09 Dec', 2),
-          ('Now', '10 Dec', 3),
-        ],
-      ReportRangeFilter.thisMonth => const [
-          ('W1', '01–07 Dec', 0),
-          ('W2', '08 Dec', 1),
-          ('W3', '09 Dec', 2),
-          ('Now', '10 Dec', 3),
-        ],
-      ReportRangeFilter.allTime => const [
-          ('Sep', 'Sep 2026', 0),
-          ('Oct', 'Oct 2026', 1),
-          ('Nov', 'Nov 2026', 2),
-          ('Now', 'Dec 2026', 3),
-        ],
-    };
-
-    int bucketIndex(DateTime dt) {
-      switch (range) {
-        case ReportRangeFilter.today:
-          if (dt.hour < 11) return 0;
-          if (dt.hour < 13) return 1;
-          if (dt.hour < 15) return 2;
-          return 3;
-        case ReportRangeFilter.thisWeek:
-          if (dt.day <= 5) return 0;
-          if (dt.day <= 7) return 1;
-          if (dt.day <= 9) return 2;
-          return 3;
-        case ReportRangeFilter.thisMonth:
-          if (dt.day <= 7) return 0;
-          if (dt.day == 8) return 1;
-          if (dt.day == 9) return 2;
-          return 3;
-        case ReportRangeFilter.allTime:
-          if (dt.month <= 9) return 0;
-          if (dt.month == 10) return 1;
-          if (dt.month == 11) return 2;
-          return 3;
-      }
-    }
-
-    final cashCounts = List<int>.filled(4, 0);
-    final salesTotals = List<int>.filled(4, 0);
-    final grossTotals = List<int>.filled(4, 0);
-    final expTotals = List<int>.filled(4, 0);
+    final periods = _chartPeriods(range, now);
+    final salesCounts = List<int>.filled(periods.length, 0);
+    final salesTotals = List<int>.filled(periods.length, 0);
+    final grossTotals = List<int>.filled(periods.length, 0);
+    final expTotals = List<int>.filled(periods.length, 0);
 
     for (final s in sales) {
-      final idx = bucketIndex(s.saleDate);
-      if (s.saleType == SaleType.cash) {
-        cashCounts[idx] += 1;
-        salesTotals[idx] += s.netAmountPaisa;
-      }
+      final idx = periods.indexWhere((p) => p.contains(s.saleDate));
+      if (idx == -1) continue;
+      salesCounts[idx] += 1;
+      salesTotals[idx] += s.receivedPaisa;
       grossTotals[idx] += s.profitPaisa;
     }
     for (final e in expenses) {
-      final idx = bucketIndex(e.date);
-      expTotals[idx] += e.amountPaisa;
+      final idx = periods.indexWhere((p) => p.contains(e.date));
+      if (idx != -1) expTotals[idx] += e.amountPaisa;
     }
 
     return [
-      for (final spec in specs)
+      for (final (index, period) in periods.indexed)
         ReportChartBucket(
-          label: spec.$1,
-          periodLabel: spec.$2,
-          cashSalesCount: cashCounts[spec.$3],
-          salesPaisa: salesTotals[spec.$3],
-          grossProfitPaisa: grossTotals[spec.$3],
-          expensesPaisa: expTotals[spec.$3],
-          netProfitPaisa: grossTotals[spec.$3] - expTotals[spec.$3],
-          isCurrent: spec.$3 == 3,
+          label: period.label,
+          periodLabel: period.caption,
+          salesCount: salesCounts[index],
+          salesPaisa: salesTotals[index],
+          grossProfitPaisa: grossTotals[index],
+          expensesPaisa: expTotals[index],
+          netProfitPaisa: grossTotals[index] - expTotals[index],
+          isCurrent: period.contains(now),
         ),
     ];
+  }
+
+  static DateTime _shiftDay(DateTime date, int days) =>
+      DateTime(date.year, date.month, date.day + days);
+
+  static _ChartPeriod _days(String label, DateTime start, DateTime end) {
+    final last = _shiftDay(end, -1);
+    final caption = start == last
+        ? SpFormatters.formatDate(start)
+        : SpFormatters.formatDateRange(start, last);
+    return _ChartPeriod(label, caption, start, end);
+  }
+
+  static List<_ChartPeriod> _chartPeriods(
+      ReportRangeFilter range, DateTime now) {
+    DateTime day(int day) => DateTime(now.year, now.month, day);
+    DateTime hour(int hour) => DateTime(now.year, now.month, now.day, hour);
+    DateTime month(int offset) => DateTime(now.year, now.month + offset);
+    String pad(int hour) => hour.toString().padLeft(2, '0');
+    final start = day(now.day - 6);
+    return switch (range) {
+      ReportRangeFilter.today => [
+          for (final (from, to) in [(0, 11), (11, 13), (13, 15), (15, 24)])
+            _ChartPeriod('${pad(from)}–${pad(to)}',
+                '${pad(from)}:00–${pad(to - 1)}:59', hour(from), hour(to)),
+        ],
+      ReportRangeFilter.thisWeek => [
+          _days('D1–2', start, _shiftDay(start, 2)),
+          _days('D3–4', _shiftDay(start, 2), _shiftDay(start, 4)),
+          _days('D5–6', _shiftDay(start, 4), _shiftDay(start, 6)),
+          _days('Today', _shiftDay(start, 6), _shiftDay(start, 7)),
+        ],
+      ReportRangeFilter.thisMonth => [
+          _days('W1', day(1), day(8)),
+          _days('W2', day(8), day(15)),
+          _days('W3', day(15), day(22)),
+          _days('W4', day(22), month(1)),
+        ],
+      ReportRangeFilter.allTime => [
+          for (var offset = -3; offset <= 0; offset++)
+            _ChartPeriod(
+                SpFormatters.formatMonthYear(month(offset)).split(' ').first,
+                SpFormatters.formatMonthYear(month(offset)),
+                month(offset),
+                month(offset + 1)),
+        ],
+    };
   }
 
   static List<(String, String)> summaryRowsFor(
@@ -278,12 +284,12 @@ abstract final class ReportsCalculator {
 
     switch (section) {
       case ReportSectionKind.salesAndProfit:
-        final bikes = salesBucket?.cashSalesCount ?? summary.cashSalesCount;
+        final bikes = salesBucket?.salesCount ?? summary.salesCount;
         final bikeLabel = bikes == 1 ? 'bike' : 'bikes';
         return [
           (
             'Total sales ($bikes $bikeLabel)',
-            pkr(salesBucket?.salesPaisa ?? summary.cashSalesPaisa)
+            pkr(salesBucket?.salesPaisa ?? summary.salesPaisa)
           ),
           (
             'Gross profit',

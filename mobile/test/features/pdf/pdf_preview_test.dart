@@ -33,7 +33,8 @@ void main() {
       150,
       scrollable: find.descendant(
         of: find.byType(ReportsScreen),
-        matching: find.byType(Scrollable),
+        matching: find.byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down),
       ),
     );
     await Scrollable.ensureVisible(
@@ -108,7 +109,8 @@ void main() {
       150,
       scrollable: find.descendant(
         of: find.byType(ReportsScreen),
-        matching: find.byType(Scrollable),
+        matching: find.byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down),
       ),
     );
     await Scrollable.ensureVisible(
@@ -166,7 +168,8 @@ void main() {
       150,
       scrollable: find.descendant(
         of: find.byType(ReportsScreen),
-        matching: find.byType(Scrollable),
+        matching: find.byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down),
       ),
     );
     await Scrollable.ensureVisible(

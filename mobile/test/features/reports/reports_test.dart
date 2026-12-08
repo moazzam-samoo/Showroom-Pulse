@@ -22,9 +22,9 @@ void main() {
       asOf: asOf,
       salesBucket: weekOne,
     );
-    expect(sales.periodLabel, 'This Month · 01–07 Dec');
-    expect(sales.summaryRows.first.label, 'Total sales (1 bike)');
-    expect(sales.summaryRows.first.value, 'Rs 1,65,000');
+    expect(sales.periodLabel, 'This Month · 01–07 Dec 2026');
+    expect(sales.summaryRows.first.label, 'Total sales (2 bikes)');
+    expect(sales.summaryRows.first.value, 'Rs 4,05,000');
     expect(sales.summaryRows.last.value, 'Rs 13,000');
     expect(sales.sections.single.items.single.label, weekOne.periodLabel);
 
@@ -36,7 +36,7 @@ void main() {
       salesBucket: weekOne,
     );
     expect(installments.title, 'Outstanding EMIs Report');
-    expect(installments.periodLabel, contains('01–10 Dec'));
+    expect(installments.periodLabel, contains('01–31 Dec'));
     expect(installments.summaryRows.first.value, '5');
     expect(installments.summaryRows.last.value, 'Rs 4,40,000');
     expect(installments.sections.single.items, hasLength(5));
@@ -63,10 +63,10 @@ void main() {
 
     // Default: This Month
     expect(find.text('Reports'), findsWidgets);
-    expect(find.text('Saddar · 01–10 Dec 2026'), findsOneWidget);
-    expect(find.text('This Month'), findsOneWidget);
+    expect(find.text('Saddar · 01–31 Dec 2026'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'This Month'), findsOneWidget);
     expect(find.text('Sales & Profit'), findsOneWidget);
-    expect(find.text('Rs 4,75,000'), findsOneWidget);
+    expect(find.text('Rs 7,15,000'), findsOneWidget);
     expect(find.text('Rs 53,000'), findsOneWidget);
 
     expect(find.text('Outstanding EMIs'), findsOneWidget);
@@ -95,16 +95,16 @@ void main() {
     // Tap W1 bar -> dynamically updates Sales & Profit card to W1 (01-07 Dec)
     await tester.tap(find.byKey(const Key('report_bar_0')));
     await tester.pumpAndSettle();
-    expect(find.text('W1 · 01–07 Dec'), findsOneWidget);
-    expect(find.text('Total sales (1 bike)'), findsOneWidget);
-    expect(find.text('Rs 1,65,000'), findsOneWidget);
+    expect(find.text('W1 · 01–07 Dec 2026'), findsOneWidget);
+    expect(find.text('Total sales (2 bikes)'), findsOneWidget);
+    expect(find.text('Rs 4,05,000'), findsOneWidget);
     expect(find.text('Rs 13,000'), findsOneWidget);
     expect(find.text('All'), findsOneWidget);
 
-    // Tap Now bar -> dynamically updates to 10 Dec
-    await tester.tap(find.byKey(const Key('report_bar_3')));
+    // Tap the current week's bar for the second week of December.
+    await tester.tap(find.byKey(const Key('report_bar_1')));
     await tester.pumpAndSettle();
-    expect(find.text('Now · 10 Dec'), findsOneWidget);
+    expect(find.text('W2 · 08–14 Dec 2026'), findsOneWidget);
     expect(find.text('Total sales (2 bikes)'), findsOneWidget);
     expect(find.text('Rs 3,10,000'), findsOneWidget);
     expect(find.text('Rs 40,000'), findsOneWidget);
@@ -112,27 +112,27 @@ void main() {
     // Tap All reset button -> restores full This Month totals
     await tester.tap(find.text('All'));
     await tester.pumpAndSettle();
-    expect(find.text('Rs 4,75,000'), findsOneWidget);
+    expect(find.text('Rs 7,15,000'), findsOneWidget);
     expect(find.text('Rs 53,000'), findsOneWidget);
 
     // Select W1 then switch range to Today -> clears selected bar
     await tester.tap(find.byKey(const Key('report_bar_0')));
     await tester.pumpAndSettle();
-    expect(find.text('W1 · 01–07 Dec'), findsOneWidget);
+    expect(find.text('W1 · 01–07 Dec 2026'), findsOneWidget);
 
     // Change range to Today
-    await tester.tap(find.text('This Month'));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'This Month'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Today').last);
+    await tester.tap(find.widgetWithText(ListTile, 'Today'));
     await tester.pumpAndSettle();
     expect(find.text('Saddar · 10 Dec 2026'), findsOneWidget);
     expect(find.text('Rs 3,10,000'), findsOneWidget);
-    expect(find.text('W1 · 01–07 Dec'), findsNothing);
+    expect(find.text('W1 · 01–07 Dec 2026'), findsNothing);
 
     // Change range to All Time -> Tax Collected updates to Rs 1,49,400
-    await tester.tap(find.text('Today').first);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Today'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('All Time'));
+    await tester.tap(find.widgetWithText(ListTile, 'All Time'));
     await tester.pumpAndSettle();
     expect(find.text('Rs 1,49,400'), findsOneWidget);
 
@@ -204,7 +204,8 @@ void main() {
     expect(find.text('Rs 4,40,000'), findsNothing);
   });
 
-  testWidgets('13 Reports handles 360dp width and 1.4x text scale without overflow',
+  testWidgets(
+      '13 Reports handles 360dp width and 1.4x text scale without overflow',
       (tester) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(360, 800);

@@ -49,10 +49,12 @@ void main() {
       await tester.scrollUntilVisible(
         investRow,
         120,
-        scrollable: find.descendant(
-          of: find.byType(MoreScreen),
-          matching: find.byType(Scrollable),
-        ).first,
+        scrollable: find
+            .descendant(
+              of: find.byType(MoreScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
       await Scrollable.ensureVisible(
         tester.element(investRow),
@@ -117,7 +119,11 @@ void main() {
       150,
       scrollable: find.descendant(
         of: find.byType(ReportsScreen),
-        matching: find.byType(Scrollable),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
       ),
     );
     await Scrollable.ensureVisible(
