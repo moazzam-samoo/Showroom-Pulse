@@ -1,4 +1,4 @@
-enum AlertKind { dueEmi, overdueEmi, systemSync }
+enum AlertKind { dueEmi, overdueEmi, systemSync, billing }
 
 class AlertRecord {
   const AlertRecord({

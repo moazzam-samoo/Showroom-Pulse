@@ -146,7 +146,8 @@ void main() {
     expect(find.text('Net Tax Liability'), findsNothing);
     expect(find.text('Remitted to authority'), findsNothing);
     await tester.tap(find.text('Download PDF'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     final spec =
         tester.widget<PdfPreviewScreen>(find.byType(PdfPreviewScreen)).spec;
     expect(

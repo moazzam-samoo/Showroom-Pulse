@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:showroom_domain/showroom_domain.dart';
+import 'package:showroom_pdf/showroom_pdf.dart';
 
 import '../../core/navigation/sp_workspace_navigator.dart';
 import '../../core/theme/sp_colors.dart';
@@ -50,6 +51,21 @@ class ContractDetailScreen extends StatelessWidget {
       pageCount: 2,
       suggestedFileName:
           'ShowroomPulse_${contract.contractNumber.replaceAll('#', '')}.pdf',
+      statement: StatementPdfData(
+        number: contract.contractNumber,
+        customer: (fullName: customer?.fullName ?? '—', cnicNumber: customer?.maskedCnic ?? '—',
+          phoneNumber: customer?.maskedPhone ?? '—', address: null),
+        bike: (maker: bike?.maker ?? '—', variant: bike?.variant ?? '—', modelYear: bike?.modelYear ?? 0,
+          color: bike?.color ?? '—', engineNumber: bike?.engineNumber ?? '—', chassisNumber: bike?.chassisNumber ?? '—',
+          used: bike?.condition == BikeCondition.usedBike, registrationNumber: bike?.registrationNumber),
+        contract: (totalAmount: contract.totalAmountPaisa / 100, downPayment: contract.downPaymentPaisa / 100,
+          monthlyEMI: contract.monthlyEmiPaisa / 100, months: contract.months, totalPaid: contract.totalPaidPaisa / 100,
+          remainingBalance: contract.remainingPaisa / 100, status: contract.derivedStatus(ds.clock.now()),
+          contractDate: contract.contractDate),
+        payments: [for (final payment in payments) (paymentDate: payment.paymentDate, amount: payment.amountPaisa / 100,
+          method: payment.method, collectorName: null, notes: null, isDownPayment: payment.isDownPayment)],
+        taxLabel: contract.taxPaisa > 0 ? SpFormatters.formatPkr(contract.taxPaisa) : null,
+      ),
       summaryRows: [
         PdfLineItem(
           label: 'Verified remaining balance',

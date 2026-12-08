@@ -32,8 +32,8 @@ class OwnerHomeScreen extends StatelessWidget {
     final sync = controller.syncScenario;
     final isDeleted = controller.isOnlineCopyDeleted;
     final needsPlanAttention = !controller.isDemo &&
-        (controller.cloudPlanKind == CloudPlanKind.expired ||
-            controller.cloudPlanKind == CloudPlanKind.unpaid);
+        (controller.subscription.kind == CloudPlanKind.expired ||
+            controller.subscription.kind == CloudPlanKind.unpaid);
 
     final seenText = SpFormatters.formatShortDateTime(ws.lastUpdated);
     final real = controller.ownerSource != null;

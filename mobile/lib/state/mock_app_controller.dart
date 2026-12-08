@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 
 import '../core/navigation/sp_routes.dart';
 import '../data/app_clock.dart';
+import '../data/alert_builder.dart';
+import '../data/emi_reminders.dart';
 import '../data/cloud/pairing_client.dart';
 import '../data/cloud/record_mapper.dart';
 import '../data/local_wipe.dart';
@@ -46,6 +48,8 @@ class MockAppController extends ChangeNotifier {
     Future<void> Function()? signOutLogin,
     Future<void> Function()? clearCache,
     this.pdfDir,
+    this.sharedPdfDir,
+    this.reminders,
     Duration Function()? uptime,
     Timer Function(Duration, void Function(Timer))? refreshTimer,
   })  : clock = clock ?? AppClock.fixture,
@@ -99,6 +103,8 @@ class MockAppController extends ChangeNotifier {
 
   /// Saved PDFs, removed by the wipe.
   final Directory? pdfDir;
+  final Directory? sharedPdfDir;
+  final EmiReminders? reminders;
 
   /// M8: gives this phone's slot back to the PC.
   late final ReleaseSlot releaseSlot;
@@ -194,6 +200,8 @@ class MockAppController extends ChangeNotifier {
   void _applyOwner(WorkspaceDataset dataset) {
     _ownerSession.updateSnapshot(dataset.withClock(clock));
     ownerHasCopy = true;
+    _refreshAlerts();
+    _scheduleReminders();
     notifyListeners();
   }
 
@@ -201,6 +209,10 @@ class MockAppController extends ChangeNotifier {
     pendingPhoneName = s.phoneName;
     final make = _ownerSourceFor;
     if (make != null) ownerSource = make(s);
+    _ownerSession.readAlertIds
+      ..clear()
+      ..addAll(sessions.readAlerts(s.ws));
+    _ownerSession.dueEmiAlertsEnabled = sessions.dueEmiAlerts(s.ws);
   }
 
   /// After the PIN: Home when a copy is on the phone, else 08 for the first pull.
@@ -242,7 +254,10 @@ class MockAppController extends ChangeNotifier {
             Failed(:final cached):
         keep = cached;
     }
-    if (keep != null) _applyOwner(keep);
+    if (keep != null) {
+      _ownerSession.updateSnapshot(keep.withClock(clock));
+      ownerHasCopy = true;
+    }
     // Plan §B: one value for the chip, the banners and the blocked states.
     final status = SyncStatusResolver.resolve(
       last: result,
@@ -250,6 +265,7 @@ class MockAppController extends ChangeNotifier {
       refreshing: false,
       now: clock.now(),
       heartbeat: ownerHeartbeat,
+      plan: subscription.kind,
     );
     syncScenario = status.scenario;
     pcBlock = status.blocked;
@@ -259,6 +275,8 @@ class MockAppController extends ChangeNotifier {
         : result is Offline
             ? WorkspaceAccessScenario.offlineCached
             : WorkspaceAccessScenario.assignedSingle;
+    _refreshAlerts();
+    if (result is Loaded) _scheduleReminders();
     notifyListeners();
   }
 
@@ -279,7 +297,11 @@ class MockAppController extends ChangeNotifier {
       pin: pin,
       sessions: sessions,
       pdfDir: pdfDir,
-      extras: [if (clear != null) clear],
+      extras: [
+        if (clear != null) clear,
+        if (sharedPdfDir case final dir?) () => _deletePdfDirectory(dir),
+        if (reminders != null) () => reminders!.replace(const []),
+      ],
     ).wipe();
     _pinWaitTimer?.cancel();
     _sessionMode = SessionMode.signedOut;
@@ -372,7 +394,7 @@ class MockAppController extends ChangeNotifier {
   bool get isOwner => _sessionMode == SessionMode.owner;
   bool get isOnlineCopyDeleted =>
       syncScenario == SyncScenario.onlineCopyDeleted ||
-      (!isDemo && cloudPlanKind == CloudPlanKind.deleted);
+      (!isDemo && ownerSource == null && cloudPlanKind == CloudPlanKind.deleted);
 
   WorkspaceSessionState get currentWorkspace =>
       isDemo ? _demoSession : _ownerSession;
@@ -393,8 +415,12 @@ class MockAppController extends ChangeNotifier {
     await write;
   }
 
-  SubscriptionInfo get subscription =>
-      SampleFixtures.subscriptionPreset(cloudPlanKind);
+  SubscriptionInfo get subscription {
+    if (isDemo || ownerSource == null) return SampleFixtures.subscriptionPreset(cloudPlanKind);
+    final ds = _ownerSession.dataset;
+    return SubscriptionInfo.fromCloud(ds.subscriptionFields, clock.now(),
+        proofState: ownerHeartbeat?.proofState ?? ds.paymentProofState);
+  }
 
   void startOwnerSession({bool requireLock = false}) {
     _sessionMode = SessionMode.owner;
@@ -820,6 +846,7 @@ class MockAppController extends ChangeNotifier {
 
   void markAlertRead(String id) {
     currentWorkspace.readAlertIds.add(id);
+    _saveAlertReads();
     notifyListeners();
   }
 
@@ -829,6 +856,7 @@ class MockAppController extends ChangeNotifier {
     } else {
       currentWorkspace.readAlertIds.add(id);
     }
+    _saveAlertReads();
     notifyListeners();
   }
 
@@ -836,12 +864,57 @@ class MockAppController extends ChangeNotifier {
     for (final a in currentWorkspace.alerts) {
       currentWorkspace.readAlertIds.add(a.id);
     }
+    _saveAlertReads();
     notifyListeners();
   }
 
-  void setDueEmiAlertsEnabled(bool enabled) {
-    currentWorkspace.dueEmiAlertsEnabled = enabled;
+  void _saveAlertReads() {
+    final session = savedSession;
+    if (!isDemo && session != null) {
+      unawaited(sessions.setReadAlerts(session.ws, currentWorkspace.readAlertIds));
+    }
+  }
+
+  void _refreshAlerts() {
+    if (ownerSource == null || !ownerHasCopy) return;
+    final ds = _ownerSession.dataset;
+    _ownerSession.updateSnapshot(ds.copyWith(alerts: AlertBuilder.build(
+      ds, syncScenario, clock.now(), heartbeat: ownerHeartbeat, subscription: subscription,
+    )));
+  }
+
+  void _scheduleReminders() {
+    final service = reminders;
+    if (service == null || !_ownerSession.dueEmiAlertsEnabled || !ownerHasCopy) return;
+    final dates = EmiReminder.forDataset(_ownerSession.dataset, DateTime.now());
+    unawaited(service.replace(dates).catchError((Object error) {
+      debugPrint('Could not schedule EMI reminders: $error');
+    }));
+  }
+
+  Future<bool> setDueEmiAlertsEnabled(bool enabled) async {
+    final session = savedSession;
+    final workspace = currentWorkspace;
+    final service = isDemo ? null : reminders;
+    final generation = LocalWipe.generation;
+    if (enabled && service != null) {
+      try {
+        if (!await service.requestPermission()) return false;
+      } catch (_) {
+        return false;
+      }
+    }
+    if (generation != LocalWipe.generation || workspace != currentWorkspace) return false;
+    workspace.dueEmiAlertsEnabled = enabled;
+    if (!isDemo && session != null) await sessions.setDueEmiAlerts(session.ws, enabled);
+    if (generation != LocalWipe.generation) return false;
     notifyListeners();
+    if (enabled) {
+      _scheduleReminders();
+    } else if (service != null) {
+      await service.replace(const []);
+    }
+    return true;
   }
 
   Future<void> pullToRefresh() async {
@@ -878,9 +951,39 @@ class MockAppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void clearCachedDocuments() {
+  Future<void> measureCachedDocuments() async {
+    if (isDemo || (pdfDir == null && sharedPdfDir == null)) return;
+    final ws = currentWorkspace;
+    final generation = LocalWipe.generation;
+    var bytes = 0;
+    try {
+      for (final directory in [pdfDir, sharedPdfDir].nonNulls) {
+        if (!await directory.exists()) continue;
+        await for (final entry in directory.list(followLinks: false)) {
+          if (entry is File) bytes += await entry.length();
+        }
+      }
+    } on FileSystemException {
+      return;
+    }
+    if (generation == LocalWipe.generation && ws == currentWorkspace) {
+      ws.cachedDocsMb = bytes / (1024 * 1024);
+      notifyListeners();
+    }
+  }
+
+  Future<void> clearCachedDocuments() async {
+    if (!isDemo) {
+      for (final directory in [pdfDir, sharedPdfDir].nonNulls) {
+        await _deletePdfDirectory(directory);
+      }
+    }
     currentWorkspace.cachedDocsMb = 0;
     notifyListeners();
+  }
+
+  static Future<void> _deletePdfDirectory(Directory directory) async {
+    if (await directory.exists()) await directory.delete(recursive: true);
   }
 
   Future<void> requestAccountDeletion() async {

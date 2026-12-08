@@ -60,6 +60,8 @@ dependencies:
   
   # PDF Generation
   pdf: ^3.11.1
+  showroom_pdf:
+    path: packages/showroom_pdf
   printing: ^5.13.3
   
 

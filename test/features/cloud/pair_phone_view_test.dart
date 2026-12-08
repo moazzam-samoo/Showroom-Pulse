@@ -82,11 +82,19 @@ void main() {
     expect(find.byType(QrImageView), findsOneWidget);
   });
 
-  testWidgets('all phones of the plan paired: the message, no QR', (tester) async {
+  testWidgets('a full plan with a legacy phone asks the owner to revoke it first', (tester) async {
     store.members['ws-1'] = {'p0': const PairedPhone(uid: 'p0', name: 'Old', active: true)};
     await show(tester);
     expect(find.byType(QrImageView), findsNothing);
-    expect(find.textContaining('Revoke one'), findsOneWidget);
+    expect(find.textContaining('Revoke a phone'), findsOneWidget);
+  });
+
+  testWidgets('a full plan with a recognized phone still shows a replacement QR', (tester) async {
+    store.members['ws-1'] = {
+      'p0': const PairedPhone(uid: 'p0', name: 'Existing', active: true, phoneId: 'device-id'),
+    };
+    await show(tester);
+    expect(find.byType(QrImageView), findsOneWidget);
   });
 
   for (final dark in [false, true]) {

@@ -14,6 +14,7 @@ class SaleRecord {
     required this.taxPaisa,
     required this.profitPaisa,
     this.contractUid,
+    this.discountPaisa = 0,
   });
 
   final String uid;
@@ -28,5 +29,6 @@ class SaleRecord {
   final int taxPaisa;
   final int profitPaisa;
   final String? contractUid;
+  final int discountPaisa;
 }
 // Authored by: Moazzam Samoo

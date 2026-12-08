@@ -168,6 +168,7 @@ abstract final class RecordMapper {
     required String workspace,
     required Heartbeat heartbeat,
     AppClock clock = AppClock.fixture,
+    Map<String, Object?>? subscription,
   }) {
     final live = <String, SyncRecord>{};
     for (final r in records) {
@@ -347,6 +348,7 @@ abstract final class RecordMapper {
         taxPaisa: liveTaxBySale[r.uid] ?? 0,
         profitPaisa: profit ?? 0,
         contractUid: contractUid,
+        discountPaisa: _int(d['discountAmountPaisa']),
       ));
     }
 
@@ -393,7 +395,7 @@ abstract final class RecordMapper {
           amountPaisa: entry.amountPaisa,
           profitPaisa: d['profitAmountPaisa'] is num ? _int(d['profitAmountPaisa']) : null,
         );
-        if (movement.isRevenue || movement.isSpending) investmentMovements.add(movement);
+        investmentMovements.add(movement);
       }
       final expenseUid = d['expenseUid'];
       if (category == InvestmentCategoryEnum.expense && expenseUid is String) {
@@ -467,6 +469,8 @@ abstract final class RecordMapper {
       taxRemittances: remittances,
       alerts: const [],
       investmentMovements: investmentMovements,
+      subscriptionFields: subscription,
+      paymentProofState: heartbeat.proofState,
       taxEnabled: _bool(taxConfig?.data['enabled']),
       clock: clock,
     );

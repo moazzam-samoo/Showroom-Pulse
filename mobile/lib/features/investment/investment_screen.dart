@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:showroom_pdf/showroom_pdf.dart';
 
 import '../../core/navigation/sp_workspace_navigator.dart';
 import '../../core/theme/sp_colors.dart';
@@ -29,6 +30,8 @@ class InvestmentScreen extends StatelessWidget {
     WorkspaceDataset ds,
   ) {
     final ws = controller.currentWorkspace;
+    final movements = [...ds.investmentMovements]
+      ..sort((a, b) => b.date.compareTo(a.date));
     return PdfDocumentSpec(
       kind: PdfDocumentKind.investmentSummary,
       title: 'Investment & Capital Summary',
@@ -38,6 +41,16 @@ class InvestmentScreen extends StatelessWidget {
       asOfLabel: 'As of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}',
       pageCount: 1,
       suggestedFileName: 'ShowroomPulse_${ds.branchName}_Investment.pdf',
+      reportContent: DesktopReports().investment([
+        for (final movement in movements)
+          PdfInvestmentRow(
+            type: movement.kind,
+            category: movement.category,
+            amount: movement.amountPaisa / 100,
+            profitAmount: (movement.profitPaisa ?? 0) / 100,
+            date: movement.date,
+          ),
+      ]),
       summaryRows: [
         PdfLineItem(
           label: 'Total invested capital',

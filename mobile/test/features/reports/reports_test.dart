@@ -158,11 +158,17 @@ void main() {
     expect(taxSpec.title, 'Sales Tax Summary');
     expect(taxSpec.periodLabel, contains('All Time'));
     expect(taxSpec.summaryRows.map((row) => row.label), [
-      'Collected (All Time)',
-      'Remitted to authority',
-      'Net tax liability',
+      'Opening liability',
+      'Collections',
+      'Cancellations',
+      'Net collected',
+      'Remittances',
+      'Closing liability',
     ]);
     expect(taxSpec.summaryRows.map((row) => row.value), [
+      'Rs 0',
+      'Rs 1,67,400',
+      'Rs 18,000',
       'Rs 1,49,400',
       'Rs 40,000',
       'Rs 1,09,400',

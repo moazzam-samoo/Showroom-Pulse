@@ -32,6 +32,8 @@ class WorkspaceDataset {
     required this.taxRemittances,
     required this.alerts,
     this.investmentMovements = const [],
+    this.subscriptionFields,
+    this.paymentProofState,
     this.taxEnabled = true,
     this.clock = AppClock.fixture,
   });
@@ -54,6 +56,8 @@ class WorkspaceDataset {
   final List<TaxRemittanceRecord> taxRemittances;
   final List<AlertRecord> alerts;
   final List<InvestmentMovement> investmentMovements;
+  final Map<String, Object?>? subscriptionFields;
+  final String? paymentProofState;
 
   /// Sales tax is switched on on the PC (`taxConfig.enabled`).
   final bool taxEnabled;
@@ -95,6 +99,8 @@ class WorkspaceDataset {
         taxRemittances: taxRemittances,
         alerts: alerts ?? this.alerts,
         investmentMovements: investmentMovements,
+        subscriptionFields: subscriptionFields,
+        paymentProofState: paymentProofState,
         taxEnabled: taxEnabled,
         clock: clock ?? this.clock,
       );

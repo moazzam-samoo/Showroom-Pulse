@@ -9,11 +9,13 @@ import 'package:showroom_firestore/showroom_firestore.dart';
 
 import 'app.dart';
 import 'core/firebase/firebase_bootstrap.dart';
+import 'data/android_emi_notifications.dart';
 import 'data/app_clock.dart';
 import 'data/cloud/cloud_session.dart';
 import 'data/cloud/cloud_workspace_source.dart';
 import 'data/cloud/pairing_client.dart';
 import 'data/cloud/record_cache.dart';
+import 'data/emi_reminders.dart';
 import 'data/pin_store.dart';
 import 'data/phone_id.dart';
 import 'data/session_store.dart';
@@ -29,7 +31,8 @@ Future<void> main() async {
   final sessions = await SessionStore.open();
   final support = await getApplicationSupportDirectory();
   final cache = RecordCache(File('${support.path}/records.bin'), SecureCacheKeyStore());
-  final pdfDir = Directory('${support.path}/pdfs');
+  final temporary = await getTemporaryDirectory();
+  final pdfDir = Directory('${temporary.path}/pdfs');
   final clock = SystemClock();
   final projectId = DefaultFirebaseOptions.android.projectId;
 
@@ -66,6 +69,8 @@ Future<void> main() async {
     signOutLogin: login?.signOut,
     clearCache: cache.clear,
     pdfDir: pdfDir,
+    sharedPdfDir: Directory('${temporary.path}/share_plus'),
+    reminders: EmiReminders(AndroidEmiNotifications()),
   );
   runApp(ShowroomPulseApp(controller: controller, firebaseReady: ready));
 }

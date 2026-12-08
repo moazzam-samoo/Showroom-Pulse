@@ -12,10 +12,10 @@ import '../../core/widgets/sp_state_view.dart';
 import '../../core/widgets/sp_status_badge.dart';
 import '../../core/widgets/sp_status_banner.dart';
 import '../../data/models/pdf_document_spec.dart';
-import '../../data/models/subscription_info.dart';
 import '../../state/app_scenarios.dart';
 import '../../state/app_state_scope.dart';
 import '../../state/mock_app_controller.dart';
+import 'live_pdf_preview.dart';
 
 class PdfPreviewScreen extends StatelessWidget {
   const PdfPreviewScreen({
@@ -154,10 +154,12 @@ class PdfPreviewScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = AppStateScope.of(context);
     final sync = controller.syncScenario;
-    final isDeleted = sync == SyncScenario.onlineCopyDeleted ||
-        (!controller.isDemo && controller.cloudPlanKind == CloudPlanKind.deleted);
+    final isDeleted = controller.isOnlineCopyDeleted;
     // Plan §B rows 4–6: blocked only when there is no saved copy.
     final isBlocked = !controller.showsCachedData || isDeleted;
+    if (!isBlocked && controller.ownerSource != null && !controller.isDemo) {
+      return LivePdfPreview(spec: spec, cache: controller.pdfDir);
+    }
 
     return Scaffold(
       appBar: SpAppBar(

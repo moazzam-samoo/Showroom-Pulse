@@ -60,13 +60,14 @@ class SettingsScreen extends StatelessWidget {
     final ws = controller.currentWorkspace;
     final ds = ws.dataset;
     final sub = controller.subscription;
+    final live = controller.ownerSource != null && !controller.isDemo;
 
     final isPlanError = sub.kind == CloudPlanKind.expired ||
         sub.kind == CloudPlanKind.unpaid ||
         sub.kind == CloudPlanKind.deleted;
     final isPlanPositive =
         sub.kind == CloudPlanKind.active || sub.kind == CloudPlanKind.trial;
-    final remainingLabel = sub.daysLeft > 0
+    final remainingLabel = sub.inReview ? 'In review' : sub.daysLeft > 0
         ? '${sub.daysLeft} ${sub.daysLeft == 1 ? 'day' : 'days'} left'
         : (sub.kind == CloudPlanKind.paymentPending ? 'In review' : '0 days left');
 
@@ -123,6 +124,8 @@ class SettingsScreen extends StatelessWidget {
                                   color: SpColors.textSecondary,
                                 ),
                               ),
+                              if (live && ds.ownerName.isNotEmpty)
+                                Text(ds.ownerName, style: SpTypography.labelSm),
                             ],
                           ),
                           SpStatusBadge(
@@ -222,9 +225,13 @@ class SettingsScreen extends StatelessWidget {
                         valueKey: const Key('settings_valid_until_value'),
                       ),
                       const SizedBox(height: SpTokens.space8),
+                      if (sub.paymentLine case final line?) ...[
+                        Text(line, style: SpTypography.bodyMd),
+                        const SizedBox(height: SpTokens.space8),
+                      ],
                       _PlanDetailRow(
-                        label: 'Phones used',
-                        value: sub.phonesUsageLabel,
+                        label: live ? 'Phones on your plan' : 'Phones used',
+                        value: live ? '${sub.phonesLimit}' : sub.phonesUsageLabel,
                         valueKey: const Key('settings_phones_used_value'),
                       ),
                       const SizedBox(height: SpTokens.space12),
@@ -275,8 +282,8 @@ class SettingsScreen extends StatelessWidget {
                 SpListRow(
                   title: 'App Lock',
                   subtitle: controller.isPinConfigured
-                      ? 'Ask for a PIN when the app opens'
-                      : 'No PIN set',
+                      ? (live ? 'PIN required on launch' : 'Ask for a PIN when the app opens')
+                      : (live ? 'No PIN configured' : 'No PIN set'),
                   trailing: const Icon(
                     Icons.chevron_right_rounded,
                     color: SpColors.textSecondary,
@@ -300,7 +307,14 @@ class SettingsScreen extends StatelessWidget {
                     ),
                   ),
                   value: ws.dueEmiAlertsEnabled,
-                  onChanged: controller.setDueEmiAlertsEnabled,
+                  onChanged: (enabled) async {
+                    final accepted = await controller.setDueEmiAlertsEnabled(enabled);
+                    if (!accepted && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text('Notifications are off for Showroom Pulse in Android settings.'),
+                      ));
+                    }
+                  },
                 ),
                 const Divider(height: 1),
                 SpListRow(

@@ -6,6 +6,7 @@
 library showroom_domain;
 
 export 'src/billing/cloud_billing.dart';
+export 'src/billing/cloud_plan_state.dart';
 export 'src/capital/capital_ledger.dart';
 export 'src/capital/capital_pools.dart';
 export 'src/installments/contract_enums.dart';

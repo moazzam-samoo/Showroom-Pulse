@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:showroom_domain/showroom_domain.dart';
+import 'package:showroom_pdf/showroom_pdf.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/navigation/sp_workspace_navigator.dart';
@@ -79,6 +81,8 @@ class CustomerProfileScreen extends StatelessWidget {
   ) {
     final ws = controller.currentWorkspace;
     final contracts = history.contracts;
+    final date = DateFormat('dd/MM/yyyy');
+    final sales = [...history.sales]..sort((a, b) => b.saleDate.compareTo(a.saleDate));
 
     return PdfDocumentSpec(
       kind: PdfDocumentKind.customerStatement,
@@ -90,6 +94,14 @@ class CustomerProfileScreen extends StatelessWidget {
       pageCount: 1,
       suggestedFileName:
           'ShowroomPulse_${customer.fullName.replaceAll(' ', '_')}.pdf',
+      reportContent: DesktopReports().customer({
+        'fullName': customer.fullName,
+        'phoneNumber': customer.maskedPhone,
+        'cnicNumber': customer.maskedCnic,
+      }, [
+        for (final sale in sales)
+          _statementRow(ds, sale, date),
+      ]),
       summaryRows: [
         PdfLineItem(
           label: 'Total business value',
@@ -131,6 +143,25 @@ class CustomerProfileScreen extends StatelessWidget {
           ),
       ],
     );
+  }
+
+  Map<String, dynamic> _statementRow(
+      WorkspaceDataset ds, SaleRecord sale, DateFormat date) {
+    final installment = sale.saleType == SaleType.installment;
+    final contract = ds.contractByUid(sale.contractUid ?? '');
+    final total = contract?.totalAmountPaisa ?? sale.netAmountPaisa;
+    final paid = installment
+        ? contract?.totalPaidPaisa ?? sale.receivedPaisa
+        : (sale.receivedPaisa > 0 ? sale.receivedPaisa : sale.netAmountPaisa);
+    return {
+      'date': date.format(sale.saleDate),
+      'vehicle': ds.bikeByUid(sale.bikeUid)?.displayName ?? 'Vehicle',
+      'type': installment ? 'Installment' : 'Cash',
+      'totalPrice': (total + sale.taxPaisa) / 100,
+      'amountPaid': (paid + sale.taxPaisa) / 100,
+      if (sale.taxPaisa != 0) 'saleTax': sale.taxPaisa / 100,
+      'amountRemaining': (total > paid ? total - paid : 0) / 100,
+    };
   }
 
   @override

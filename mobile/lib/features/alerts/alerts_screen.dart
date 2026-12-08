@@ -9,7 +9,6 @@ import '../../core/widgets/sp_amount_text.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_state_view.dart';
 import '../../data/models/alert_record.dart';
-import '../../state/app_scenarios.dart';
 import '../../state/app_state_scope.dart';
 import '../../state/mock_app_controller.dart';
 
@@ -29,6 +28,15 @@ class AlertsScreen extends StatelessWidget {
       );
       return;
     }
+    if (alert.kind == AlertKind.billing) {
+      SpWorkspaceNavigator.openSettings(context);
+      return;
+    }
+    if (controller.ownerSource != null) {
+      controller.setTabIndex(0);
+      Navigator.maybePop(context);
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('${alert.title} (sample alert)'),
@@ -42,8 +50,7 @@ class AlertsScreen extends StatelessWidget {
     final ws = controller.currentWorkspace;
     final ds = ws.dataset;
     final isDeleted = controller.isOnlineCopyDeleted;
-    final hasSnapshot =
-        !isDeleted && controller.syncScenario != SyncScenario.offlineNoCache;
+    final hasSnapshot = !isDeleted && controller.showsCachedData;
     final alerts = hasSnapshot && !controller.simulateEmptyAlerts
         ? ds.alerts
         : const <AlertRecord>[];
@@ -112,7 +119,7 @@ class AlertsScreen extends StatelessWidget {
               padding: const EdgeInsets.all(SpTokens.space16),
               children: [
                 if (todayAlerts.isNotEmpty) ...[
-                  const _AlertGroupHeader(label: 'Today · 10 Dec 2026'),
+                  _AlertGroupHeader(label: 'Today · ${SpFormatters.formatDate(ds.clock.now())}'),
                   const Divider(height: 1),
                   for (final alert in todayAlerts)
                     _AlertItemRow(

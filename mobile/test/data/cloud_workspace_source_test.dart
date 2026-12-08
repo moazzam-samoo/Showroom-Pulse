@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -63,6 +64,39 @@ void main() {
     expect(saved.appliedSeq, 4);
     expect(saved.records, hasLength(4));
     expect((await source().cached())!.bikes, hasLength(3));
+  });
+
+  test('decrypting the stored pull reveals only the allowed owner fields', () async {
+    await cloud.publish([
+      RecordSamples.rec('customer', 'buyer', {
+        'fullName': 'Fixture buyer', 'phoneNumber': '03001234567',
+        'cnicNumber': '35202-1234567-1', 'fatherName': 'Hidden father',
+        'address': 'Hidden address', 'alternativePhone': 'Hidden number',
+        'notes': 'Hidden note',
+      }),
+      RecordSamples.rec('bike', 'bike', {
+        ...RecordSamples.bike('bike').data,
+        'purchaserPhone': 'Hidden seller', 'notes': 'Hidden vehicle note',
+      }),
+      RecordSamples.rec('witness', 'witness', {'fullName': 'Hidden witness'}),
+      RecordSamples.rec('supplier', 'supplier', {'name': 'Hidden supplier'}),
+      RecordSamples.rec('batch', 'batch', {'billImageFilename': 'Hidden bill'}),
+      RecordSamples.rec('taxConfig', 'tax', {'enabled': true, 'strn': 'Hidden STRN'}),
+    ]);
+    cloud.publishedSeq = await cloud.store.changeSeq(ws);
+    expect(await source().refresh(), isA<Loaded>());
+
+    final snapshot = (await cache.load())!;
+    final plain = jsonEncode(snapshot.toJson());
+    expect(snapshot.records.values.map((record) => record.type).toSet(),
+        {'bike', 'customer', 'taxConfig'});
+    expect(plain, contains('Fixture buyer'));
+    expect(plain, contains('03001234567'));
+    expect(plain, isNot(contains('35202-1234567-1')));
+    expect(plain, isNot(contains('Hidden')));
+    final encrypted = File('${dir.path}/records.cache').readAsBytesSync();
+    expect(utf8.decode(encrypted, allowMalformed: true),
+        isNot(contains('Fixture buyer')));
   });
 
   test('pulls in pages and resumes after appliedSeq', () async {

@@ -1,14 +1,10 @@
 import 'package:intl/intl.dart';
-import 'package:showroom_domain/showroom_domain.dart' show BillingPeriod;
+import 'package:showroom_domain/showroom_domain.dart'
+    show BillingPeriod, CloudPlanKind, CloudPlanState, cloudGraceDays;
+
+export 'package:showroom_domain/showroom_domain.dart' show CloudPlanKind, cloudGraceDays;
 
 import 'payment_proof.dart';
-
-/// Where the online showroom stands, for screen 5 and the banner.
-enum CloudPlanKind { trial, trialEnding, unpaid, paymentPending, active, grace, expired, deleted }
-
-/// Days a paid plan keeps syncing after its last paid day (plan §4.3; the
-/// License Manager writes the same into `syncUntil`).
-const cloudGraceDays = 14;
 
 enum BannerSeverity { info, warning, error }
 
@@ -190,8 +186,8 @@ class CloudSubscription {
 
   CloudPlanStatus _planOn(DateTime now, {required bool pending}) {
     final paymentPending = pending;
-    final today = DateTime.utc(now.year, now.month, now.day);
-    int until(DateTime d) => d.difference(today).inDays;
+    final state = CloudPlanState.on(now, trialEndsAt: trialEndsAt, deleteAt: deleteAt,
+      paidUntil: paidUntil, deletedAt: deletedAt, paymentPending: pending);
     const safe = 'Your data on this PC is safe.';
 
     final deleted = deletedAt;
@@ -209,10 +205,10 @@ class CloudSubscription {
     }
     final paid = paidUntil;
     if (paid != null) {
-      final left = until(paid);
+      final left = state.daysLeft;
       final name = planName.isEmpty ? 'Cloud plan' : planName;
-      final graceLeft = left + 1 + cloudGraceDays;
-      if (left < 0 && graceLeft > 0) {
+      final graceLeft = state.daysLeft;
+      if (state.kind == CloudPlanKind.grace) {
         return CloudPlanStatus(
           kind: CloudPlanKind.grace,
           title: name,
@@ -227,7 +223,7 @@ class CloudSubscription {
           severity: paymentPending ? BannerSeverity.info : BannerSeverity.warning,
         );
       }
-      if (left < 0) {
+      if (state.kind == CloudPlanKind.expired) {
         return CloudPlanStatus(
           kind: CloudPlanKind.expired,
           title: name,
@@ -258,11 +254,11 @@ class CloudSubscription {
         severity: paymentPending ? BannerSeverity.info : BannerSeverity.warning,
       );
     }
-    final trialLeft = until(trialEndsAt);
+    final trialLeft = state.daysLeft;
     final lastFree = trialEndsAt.subtract(const Duration(days: 1));
-    if (trialLeft > 0) {
+    if (state.kind == CloudPlanKind.trial || state.kind == CloudPlanKind.trialEnding) {
       return CloudPlanStatus(
-        kind: trialLeft <= 3 ? CloudPlanKind.trialEnding : CloudPlanKind.trial,
+        kind: state.kind,
         title: 'Free trial',
         untilText: 'Free until ${_show(lastFree)}',
         daysLeft: trialLeft,
@@ -283,7 +279,7 @@ class CloudSubscription {
         banner: 'Your payment is being checked. Sync starts again once it is confirmed. $safe',
       );
     }
-    final deleteIn = until(deleteAt).clamp(0, 9999);
+    final deleteIn = state.daysLeft;
     return CloudPlanStatus(
       kind: CloudPlanKind.unpaid,
       title: 'Free trial',

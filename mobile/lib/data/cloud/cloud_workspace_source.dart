@@ -49,7 +49,7 @@ class CloudWorkspaceSource implements WorkspaceSource {
   String get _wsPath => 'workspaces/$workspace';
 
   WorkspaceDataset _map(CacheSnapshot s) => RecordMapper.toDataset(s.records.values.toList(),
-      workspace: workspace, heartbeat: s.heartbeat, clock: _clock);
+      workspace: workspace, heartbeat: s.heartbeat, clock: _clock, subscription: s.subscription);
 
   Future<CacheSnapshot?> _snapshot() async {
     final s = await _cache.load();
@@ -184,11 +184,15 @@ class CloudWorkspaceSource implements WorkspaceSource {
     if (_generation() != generation) return const Discarded();
 
     if (!complete && saved == null) return Incomplete(null, uploadStuck: stuck);
+    final plan = subscription == null ? null : <String, Object?>{
+      for (final key in ['trialEndsAt', 'deleteAt', 'paidUntil', 'deletedAt', 'planName', 'paymentPending', 'period', 'phones'])
+        if (subscription.containsKey(key)) key: subscription[key],
+    };
     final next = CacheSnapshot(
       workspace: workspace,
       appliedSeq: appliedSeq,
       heartbeat: hb,
-      subscription: subscription,
+      subscription: plan,
       records: records,
       behindSince: behindSince,
       schemaVersion: complete ? CacheSnapshot.currentSchemaVersion : saved!.schemaVersion,
@@ -200,7 +204,7 @@ class CloudWorkspaceSource implements WorkspaceSource {
     }
     final dataset = _map(next);
     if (!complete) return Incomplete(dataset, uploadStuck: stuck);
-    return Loaded(dataset, hb, subscription, uploadStuck: stuck);
+    return Loaded(dataset, hb, plan, uploadStuck: stuck);
   }
 }
 // Authored by: Moazzam Samoo

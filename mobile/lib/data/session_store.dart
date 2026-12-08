@@ -67,6 +67,8 @@ class SessionStore {
   static const _autoLock = 'lock.autoLock';
   static const _pinSkipped = 'lock.pinSkipped';
   static const _homeKpis = 'home.kpiOrder';
+  static const _readAlerts = 'alerts.read';
+  static const _emiAlerts = 'alerts.reminders';
 
   T? _read<T>(String key, T Function(Map<String, Object?>) from) {
     final text = _prefs.getString(key);
@@ -95,6 +97,16 @@ class SessionStore {
 
   Future<void> setHomeKpiOrder(List<String> order) => _write(_homeKpis, {'order': order});
 
+  Set<String> readAlerts(String workspace) => _read(_readAlerts, (json) =>
+      json['workspace'] == workspace ? (json['ids'] as List).whereType<String>().toSet() : <String>{}) ?? <String>{};
+
+  Future<void> setReadAlerts(String workspace, Set<String> ids) =>
+      _write(_readAlerts, {'workspace': workspace, 'ids': ids.toList()});
+
+  bool dueEmiAlerts(String workspace) => _prefs.getString(_emiAlerts) == workspace;
+  Future<void> setDueEmiAlerts(String workspace, bool enabled) =>
+      enabled ? _prefs.setString(_emiAlerts, workspace) : _prefs.remove(_emiAlerts);
+
   /// App Lock's "Auto-lock after 1 minute" (on unless turned off).
   bool get autoLock => _prefs.getString(_autoLock) != 'off';
   Future<void> setAutoLock(bool on) => on ? _prefs.remove(_autoLock) : _prefs.setString(_autoLock, 'off');
@@ -110,6 +122,8 @@ class SessionStore {
     await _prefs.remove(_saved);
     await _prefs.remove(_pinSkipped);
     await _prefs.remove(_homeKpis);
+    await _prefs.remove(_readAlerts);
+    await _prefs.remove(_emiAlerts);
   }
 }
 /// M8: Sign Out, Forgot PIN and Remove this phone give the phone's slot

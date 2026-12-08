@@ -3,7 +3,6 @@ import 'package:showroom_domain/showroom_domain.dart';
 import 'package:showroom_pulse_mobile/data/fixtures/fixture_clock.dart';
 import 'package:showroom_pulse_mobile/data/fixtures/sample_fixtures.dart';
 import 'package:showroom_pulse_mobile/data/models/bike_record.dart';
-import 'package:showroom_pulse_mobile/data/models/subscription_info.dart';
 
 void main() {
   test('owner and demo workspaces preserve branch, masked IDs, and bike counts', () {

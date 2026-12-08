@@ -1,3 +1,5 @@
+import 'package:showroom_pdf/showroom_pdf.dart';
+
 enum PdfDocumentKind {
   reports,
   stock,
@@ -30,6 +32,8 @@ class PdfDocumentSpec {
     required this.suggestedFileName,
     required this.summaryRows,
     required this.sections,
+    this.statement,
+    this.reportContent,
   });
 
   final PdfDocumentKind kind;
@@ -42,6 +46,8 @@ class PdfDocumentSpec {
   final String suggestedFileName;
   final List<PdfLineItem> summaryRows;
   final List<PdfSection> sections;
+  final StatementPdfData? statement;
+  final PdfReportContent? reportContent;
 }
 
 class PdfSection {

@@ -1,3 +1,7 @@
+import 'package:intl/intl.dart';
+import 'package:showroom_domain/showroom_domain.dart';
+import 'package:showroom_pdf/showroom_pdf.dart';
+
 import '../../core/utils/sp_formatters.dart';
 import '../../data/fixtures/fixture_ledger_builder.dart';
 import '../../data/models/expense_record.dart';
@@ -104,19 +108,8 @@ abstract final class ReportsCalculator {
     final monthStart = DateTime(now.year, now.month);
     final monthEnd = DateTime(now.year, now.month + 1, 0);
 
-    bool inRange(DateTime dt) {
-      final d = DateTime(dt.year, dt.month, dt.day);
-      switch (range) {
-        case ReportRangeFilter.today:
-          return d == today;
-        case ReportRangeFilter.thisWeek:
-          return !d.isBefore(weekStart) && !d.isAfter(today);
-        case ReportRangeFilter.thisMonth:
-          return dt.year == now.year && dt.month == now.month;
-        case ReportRangeFilter.allTime:
-          return true;
-      }
-    }
+    final bounds = _bounds(range, now);
+    bool inRange(DateTime dt) => bounds?.contains(dt) ?? true;
 
     final filteredSales = ds.sales.where((s) => inRange(s.saleDate)).toList();
     final filteredExpenses = ds.expenses.where((e) => inRange(e.date)).toList();
@@ -231,6 +224,19 @@ abstract final class ReportsCalculator {
   static DateTime _shiftDay(DateTime date, int days) =>
       DateTime(date.year, date.month, date.day + days);
 
+  static _ChartPeriod? _bounds(ReportRangeFilter range, DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    final tomorrow = _shiftDay(today, 1);
+    return switch (range) {
+      ReportRangeFilter.today => _ChartPeriod('', '', today, tomorrow),
+      ReportRangeFilter.thisWeek =>
+        _ChartPeriod('', '', _shiftDay(today, -6), tomorrow),
+      ReportRangeFilter.thisMonth => _ChartPeriod('', '',
+          DateTime(now.year, now.month), DateTime(now.year, now.month + 1)),
+      ReportRangeFilter.allTime => null,
+    };
+  }
+
   static _ChartPeriod _days(String label, DateTime start, DateTime end) {
     final last = _shiftDay(end, -1);
     final caption = start == last
@@ -334,6 +340,13 @@ abstract final class ReportsCalculator {
     final summary = compute(ds, range);
     final activeBucket =
         section == ReportSectionKind.salesAndProfit ? salesBucket : null;
+    final now = ds.clock.now();
+    var bounds = _bounds(range, now);
+    if (activeBucket != null) {
+      for (final period in _chartPeriods(range, now)) {
+        if (period.caption == activeBucket.periodLabel) bounds = period;
+      }
+    }
     final periodLabel = activeBucket == null
         ? '${summary.rangeLabel} (${summary.periodSubtitle})'
         : '${summary.rangeLabel} · ${activeBucket.periodLabel}';
@@ -366,7 +379,12 @@ abstract final class ReportsCalculator {
                   PdfLineItem(
                     label: contract.contractNumber,
                     value: SpFormatters.formatPkr(contract.remainingPaisa),
-                    sublabel: ds.bikeByUid(contract.bikeUid)?.displayName,
+                    sublabel: [
+                      if (ds.bikeByUid(contract.bikeUid) case final bike?)
+                        bike.displayName,
+                      if (contract.nextDueDate(now) case final due?)
+                        'Next due ${SpFormatters.formatDate(due)}',
+                    ].join(' · '),
                   ),
               ],
             ),
@@ -406,11 +424,109 @@ abstract final class ReportsCalculator {
       suggestedFileName:
           'ShowroomPulse_${ds.branchName}_${section.name}_${range.name}.pdf',
       summaryRows: [
-        for (final (label, value)
-            in summaryRowsFor(summary, section, salesBucket: activeBucket))
+        for (final (label, value) in section == ReportSectionKind.taxSummary
+            ? _taxPdfRows(ds, bounds)
+            : summaryRowsFor(summary, section, salesBucket: activeBucket))
           PdfLineItem(label: label, value: value),
       ],
       sections: sections,
+      reportContent: section == ReportSectionKind.salesAndProfit
+          ? _profitPdfContent(ds, range, bounds, summary, activeBucket)
+          : null,
+    );
+  }
+
+  static List<(String, String)> _taxPdfRows(
+      WorkspaceDataset ds, _ChartPeriod? bounds) {
+    var opening = 0;
+    var collected = 0;
+    var cancelled = 0;
+    var remitted = 0;
+    bool isBefore(DateTime date) =>
+        bounds != null && date.isBefore(bounds.start);
+    bool includes(DateTime date) => bounds?.contains(date) ?? true;
+    for (final receipt in ds.taxReceipts) {
+      if (isBefore(receipt.date)) opening += receipt.taxPaisa;
+      if (includes(receipt.date)) collected += receipt.taxPaisa;
+      if (receipt.cancelledAt case final date?) {
+        if (isBefore(date)) opening -= receipt.taxPaisa;
+        if (includes(date)) cancelled += receipt.taxPaisa;
+      }
+    }
+    for (final payment in ds.taxRemittances) {
+      if (isBefore(payment.date)) opening -= payment.amountPaisa;
+      if (includes(payment.date)) remitted += payment.amountPaisa;
+    }
+    return [
+      ('Opening liability', SpFormatters.formatPkr(opening)),
+      ('Collections', SpFormatters.formatPkr(collected)),
+      ('Cancellations', SpFormatters.formatPkr(cancelled)),
+      ('Net collected', SpFormatters.formatPkr(collected - cancelled)),
+      ('Remittances', SpFormatters.formatPkr(remitted)),
+      (
+        'Closing liability',
+        SpFormatters.formatPkr(opening + collected - cancelled - remitted)
+      ),
+    ];
+  }
+
+  static PdfReportContent _profitPdfContent(
+    WorkspaceDataset ds,
+    ReportRangeFilter range,
+    _ChartPeriod? bounds,
+    ReportPeriodSummary summary,
+    ReportChartBucket? bucket,
+  ) {
+    bool includes(DateTime date) => bounds?.contains(date) ?? true;
+    final byModel = <String, Map<String, double>>{};
+    final month = DateFormat('MMM yyyy');
+    for (final sale in ds.sales.where((sale) => includes(sale.saleDate))) {
+      final bike = ds.bikeByUid(sale.bikeUid);
+      if (bike == null) continue;
+      final contract = ds.contractByUid(sale.contractUid ?? '');
+      final installment = sale.saleType == SaleType.installment;
+      if (installment && contract?.status != ContractStatusEnum.completed) {
+        continue;
+      }
+      final paid = installment
+          ? contract!.totalPaidPaisa
+          : (sale.receivedPaisa > 0 ? sale.receivedPaisa : sale.netAmountPaisa);
+      final basePrice = (contract?.cashPricePaisa ?? paid) - sale.discountPaisa;
+      final markup = installment && paid > basePrice ? paid - basePrice : 0;
+      final name =
+          '${bike.displayName.trim().toUpperCase()} MODEL ${bike.modelYear}';
+      final key = range == ReportRangeFilter.allTime
+          ? '${month.format(sale.saleDate)} | $name'
+          : name;
+      final row = byModel.putIfAbsent(
+          key,
+          () => {
+                'assetValue': 0,
+                'cash': 0,
+                'installment': 0,
+                'earned': 0,
+              });
+      row['assetValue'] = row['assetValue']! + paid / 100;
+      row['cash'] = row['cash']! + (sale.profitPaisa - markup) / 100;
+      row['installment'] = row['installment']! + markup / 100;
+      row['earned'] = row['earned']! + sale.profitPaisa / 100;
+    }
+    final stock = <String, int>{};
+    for (final bike in ds.availableBikes) {
+      stock.update(bike.displayName, (count) => count + 1, ifAbsent: () => 1);
+    }
+    return DesktopReports().profit(
+      totalRevenue:
+          (bucket?.grossProfitPaisa ?? summary.grossProfitPaisa) / 100,
+      totalExpenses: (bucket?.expensesPaisa ?? summary.expensesPaisa) / 100,
+      netProfit: (bucket?.netProfitPaisa ?? summary.netProfitPaisa) / 100,
+      profitByBrand: byModel,
+      stockDistribution: stock,
+      expenses: [
+        for (final expense in ds.expenses.where((e) => includes(e.date)))
+          PdfExpenseRow(expense.category, expense.amountPaisa / 100,
+              expense.date, expense.description),
+      ],
     );
   }
 }
