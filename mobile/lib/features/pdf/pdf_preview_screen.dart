@@ -156,10 +156,8 @@ class PdfPreviewScreen extends StatelessWidget {
     final sync = controller.syncScenario;
     final isDeleted = sync == SyncScenario.onlineCopyDeleted ||
         (!controller.isDemo && controller.cloudPlanKind == CloudPlanKind.deleted);
-    final isBlocked = sync == SyncScenario.loading ||
-        sync == SyncScenario.offlineNoCache ||
-        sync == SyncScenario.errorRetry ||
-        isDeleted;
+    // Plan §B rows 4–6: blocked only when there is no saved copy.
+    final isBlocked = !controller.showsCachedData || isDeleted;
 
     return Scaffold(
       appBar: SpAppBar(

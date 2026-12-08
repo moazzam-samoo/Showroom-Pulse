@@ -282,7 +282,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.textContaining('08 Dec, 4:12 pm'), findsWidgets);
+    expect(find.textContaining('Offline · 10 Dec, 4:12 pm'), findsWidgets);
     expect(tester.takeException(), isNull);
 
     controller.setSyncScenario(SyncScenario.synced);

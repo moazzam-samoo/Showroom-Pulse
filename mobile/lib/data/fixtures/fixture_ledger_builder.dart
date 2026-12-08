@@ -218,6 +218,18 @@ class WorkspaceDataset {
   /// what was withdrawn (expenses and withdrawals).
   int get capitalAllocatedPaisa => totalAllocatedCostPaisa + allTimeExpensesPaisa;
 
+  /// Home's Recent Activity (plan Task 4): sales and EMI payments, newest
+  /// first. A down payment is part of its installment sale, so it is not a
+  /// row of its own.
+  List<ActivityItem> recentActivity({int max = 10}) {
+    final items = [
+      for (final s in sales) ActivityItem(s.saleDate, sale: s),
+      for (final p in payments)
+        if (!p.isDownPayment) ActivityItem(p.paymentDate, payment: p),
+    ]..sort((a, b) => b.date.compareTo(a.date));
+    return items.take(max).toList();
+  }
+
   int get availableCashPaisa =>
       poolSummaries.fold<int>(0, (sum, p) => sum + p.availablePaisa);
 
@@ -424,5 +436,12 @@ abstract final class FixtureLedgerBuilder {
       status: derived,
     );
   }
+}
+/// One row of Home's Recent Activity: a sale or an EMI payment.
+class ActivityItem {
+  const ActivityItem(this.date, {this.sale, this.payment});
+  final DateTime date;
+  final SaleRecord? sale;
+  final PaymentRecord? payment;
 }
 // Authored by: Moazzam Samoo

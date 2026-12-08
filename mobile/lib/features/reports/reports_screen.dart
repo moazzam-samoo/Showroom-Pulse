@@ -87,10 +87,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final sync = controller.syncScenario;
     final isDeleted = sync == SyncScenario.onlineCopyDeleted ||
         (!controller.isDemo && controller.cloudPlanKind == CloudPlanKind.deleted);
-    final isBlocked = sync == SyncScenario.loading ||
-        sync == SyncScenario.offlineNoCache ||
-        sync == SyncScenario.errorRetry ||
-        isDeleted;
+    // Plan §B rows 4–6: blocked only when there is no saved copy.
+    final isBlocked = !controller.showsCachedData || isDeleted;
 
     final summary = ReportsCalculator.compute(ds, ws.reportRange);
 
@@ -170,7 +168,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
       );
     }
 
-    if (sync == SyncScenario.offlineNoCache || sync == SyncScenario.errorRetry) {
+    if (!controller.showsCachedData &&
+        (sync == SyncScenario.offlineNoCache || sync == SyncScenario.errorRetry)) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(SpTokens.space16),

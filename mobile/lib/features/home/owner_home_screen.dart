@@ -14,8 +14,10 @@ import '../../core/widgets/sp_status_banner.dart';
 import '../../core/widgets/sp_sync_subtitle.dart';
 import '../../data/app_clock.dart';
 import '../../data/fixtures/fixture_ledger_builder.dart';
+import '../../data/models/payment_record.dart';
 import '../../data/models/sale_record.dart';
 import '../../data/models/subscription_info.dart';
+import '../../data/sync_status.dart';
 import '../../state/app_scenarios.dart';
 import '../../state/app_state_scope.dart';
 import '../../state/mock_app_controller.dart';
@@ -34,6 +36,10 @@ class OwnerHomeScreen extends StatelessWidget {
         (controller.cloudPlanKind == CloudPlanKind.expired ||
             controller.cloudPlanKind == CloudPlanKind.unpaid);
 
+    final seenText = SpFormatters.formatShortDateTime(ws.lastUpdated);
+    final real = controller.ownerSource != null;
+
+    // Plan §B: the Home chip for every sync row.
     final (
       IconData syncIcon,
       String? syncHighlight,
@@ -55,28 +61,23 @@ class OwnerHomeScreen extends StatelessWidget {
                     'Needs attention',
                     SpColors.errorText,
                     SpColors.errorText,
-                    SpFormatters.formatShortDateTime(ws.lastUpdated),
+                    seenText,
                   )
                 : (
                     Icons.cloud_done_outlined,
-                    controller.isDemo ? 'Sample data' : 'Updated',
+                    controller.isDemo ? 'Sample data' : (real ? 'Synced' : 'Updated'),
                     SpColors.successText,
                     SpColors.successText,
-                    SpFormatters.formatShortDateTime(ws.lastUpdated),
+                    seenText,
                   ),
-            SyncScenario.offlineCached => (
-                Icons.cloud_off_rounded,
+            SyncScenario.offlineCached || SyncScenario.staleOverOneDay => (
+                sync == SyncScenario.offlineCached
+                    ? Icons.cloud_off_rounded
+                    : Icons.schedule_rounded,
                 'Offline',
                 SpColors.warningText,
                 SpColors.warningText,
-                SpFormatters.formatShortDateTime(ws.lastUpdated),
-              ),
-            SyncScenario.staleOverOneDay => (
-                Icons.schedule_rounded,
-                'Offline',
-                SpColors.warningText,
-                SpColors.warningText,
-                '08 Dec, 4:12 pm',
+                seenText,
               ),
             SyncScenario.cloudTurnedOff => (
                 Icons.cloud_off_outlined,
@@ -90,7 +91,7 @@ class OwnerHomeScreen extends StatelessWidget {
                 'Needs attention',
                 SpColors.errorText,
                 SpColors.errorText,
-                'No saved data',
+                real ? 'No snapshot' : 'No saved data',
               ),
             SyncScenario.onlineCopyDeleted => (
                 Icons.error_outline_rounded,
@@ -100,18 +101,24 @@ class OwnerHomeScreen extends StatelessWidget {
                 'Copy deleted',
               ),
             SyncScenario.loading => (
-                Icons.sync_rounded,
+                controller.pcBlock != null
+                    ? Icons.hourglass_empty_rounded
+                    : Icons.sync_rounded,
                 null,
                 null,
                 SpColors.textSecondary,
-                'Updating showroom data...',
+                controller.pcBlock != null
+                    ? 'Waiting for PC'
+                    : (real ? 'Refreshing snapshot...' : 'Updating showroom data...'),
               ),
             SyncScenario.errorRetry => (
                 Icons.error_outline_rounded,
                 'Needs attention',
                 SpColors.errorText,
                 SpColors.errorText,
-                'Update failed',
+                controller.syncNote == SyncNote.updatePcApp
+                    ? 'Update PC app'
+                    : (real ? 'Sync failed' : 'Update failed'),
               ),
           };
 
@@ -173,13 +180,38 @@ class OwnerHomeScreen extends StatelessWidget {
   }) {
     final sync = controller.syncScenario;
 
+    final hasData = controller.showsCachedData;
+
+    // §A / §B row 3a: no copy yet and the PC cannot give a complete one.
+    final block = controller.pcBlock;
+    if (!hasData && block != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(SpTokens.space16),
+          child: SpStateView.empty(
+            icon: Icons.hourglass_empty_rounded,
+            title: block == PcBlock.needsPcUpdate
+                ? 'Update Showroom Pulse on your PC'
+                : 'Waiting for your PC',
+            message: block == PcBlock.needsPcUpdate
+                ? 'Your PC needs the latest Showroom Pulse before this phone can show data.'
+                : "Waiting for your PC's first complete upload. Keep Showroom Pulse open on the PC.",
+            actionLabel: 'Check Again',
+            onAction: controller.pullToRefresh,
+          ),
+        ),
+      );
+    }
+
     if (sync == SyncScenario.loading ||
-        (sync == SyncScenario.errorRetry && controller.isRefreshing)) {
+        (!hasData && sync == SyncScenario.errorRetry && controller.isRefreshing)) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(SpTokens.space16),
           child: SpStateView.loading(
-            message: 'Updating ${ds.showroomName}...',
+            message: controller.ownerSource == null
+                ? 'Updating ${ds.showroomName}...'
+                : 'Loading showroom data...',
           ),
         ),
       );
@@ -201,7 +233,7 @@ class OwnerHomeScreen extends StatelessWidget {
       );
     }
 
-    if (sync == SyncScenario.offlineNoCache) {
+    if (!hasData && sync == SyncScenario.offlineNoCache) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(SpTokens.space16),
@@ -215,23 +247,22 @@ class OwnerHomeScreen extends StatelessWidget {
       );
     }
 
-    if (sync == SyncScenario.errorRetry) {
+    if (!hasData && sync == SyncScenario.errorRetry) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(SpTokens.space16),
           child: SpStateView.error(
             title: 'Could not update showroom data',
-            message:
-                'Check your internet connection and try again.',
+            message: controller.ownerSource == null
+                ? 'Check your internet connection and try again.'
+                : 'Could not load showroom data. Check your connection and try again.',
             onRetry: controller.pullToRefresh,
           ),
         ),
       );
     }
 
-    final sortedSales = [...ds.sales]
-      ..sort((a, b) => b.saleDate.compareTo(a.saleDate));
-    final recentSales = sortedSales.take(5).toList();
+    final activity = ds.recentActivity();
 
     return RefreshIndicator(
       color: SpColors.navy,
@@ -240,6 +271,13 @@ class OwnerHomeScreen extends StatelessWidget {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(SpTokens.space16),
         children: [
+          if (controller.isRefreshing && controller.ownerSource != null) ...[
+            Text(
+              'Refreshing ${ds.showroomName} snapshot...',
+              style: SpTypography.labelSm.copyWith(color: SpColors.textSecondary),
+            ),
+            const SizedBox(height: SpTokens.space8),
+          ],
           ..._buildBanners(controller),
           _MonthlySalesCard(ds: ds, onTap: () => controller.setTabIndex(1)),
           const SizedBox(height: SpTokens.space12),
@@ -320,8 +358,11 @@ class OwnerHomeScreen extends StatelessWidget {
           ),
           const SizedBox(height: SpTokens.space8),
           const Divider(height: 1),
-          for (final sale in recentSales)
-            _buildSaleActivityRow(context, ds, sale),
+          for (final item in activity)
+            if (item.sale != null)
+              _buildSaleActivityRow(context, ds, item.sale!)
+            else
+              _buildPaymentActivityRow(context, ds, item.payment!),
         ],
       ),
     );
@@ -344,9 +385,9 @@ class OwnerHomeScreen extends StatelessWidget {
         );
       case SyncScenario.staleOverOneDay:
         banners.add(
-          const SpStatusBanner(
+          SpStatusBanner(
             message:
-                'The PC has not sent updates since 08 Dec, 4:12 pm; open Showroom Pulse on the PC.',
+                'The PC has not sent updates since ${SpFormatters.formatShortDateTime(controller.currentWorkspace.lastUpdated)}; open Showroom Pulse on the PC.',
             icon: Icons.schedule_rounded,
             tone: SpBannerTone.warning,
           ),
@@ -360,11 +401,20 @@ class OwnerHomeScreen extends StatelessWidget {
             tone: SpBannerTone.warning,
           ),
         );
+      case SyncScenario.errorRetry:
+        banners.add(
+          SpStatusBanner(
+            message: 'Could not refresh. Showing the last saved copy.',
+            icon: Icons.error_outline_rounded,
+            tone: SpBannerTone.error,
+            actionLabel: 'Retry',
+            onAction: controller.pullToRefresh,
+          ),
+        );
       case SyncScenario.synced:
       case SyncScenario.offlineNoCache:
       case SyncScenario.onlineCopyDeleted:
       case SyncScenario.loading:
-      case SyncScenario.errorRetry:
         break;
     }
 
@@ -394,6 +444,35 @@ class OwnerHomeScreen extends StatelessWidget {
         const SizedBox(height: SpTokens.space12),
       ],
     ];
+  }
+
+  Widget _buildPaymentActivityRow(
+    BuildContext context,
+    WorkspaceDataset ds,
+    PaymentRecord payment,
+  ) {
+    final contract = ds.contractByUid(payment.contractUid);
+    final customerName = contract == null
+        ? 'Customer'
+        : ds.customerByUid(contract.customerUid)?.fullName ?? 'Customer';
+    final bike = contract == null ? null : ds.bikeByUid(contract.bikeUid);
+    final bikeLabel = bike == null ? 'Motorcycle' : bike.displayName;
+    return SpListRow(
+      title: 'EMI received · $customerName',
+      subtitle: contract == null
+          ? bikeLabel
+          : '$bikeLabel · Contract ${contract.contractNumber}',
+      trailing: SpAmountText(
+        SpFormatters.formatPkr(payment.amountPaisa),
+        style: SpTypography.bodyStrong,
+      ),
+      onTap: contract == null
+          ? null
+          : () => SpWorkspaceNavigator.openContractDetail(
+                context,
+                contractUid: contract.uid,
+              ),
+    );
   }
 
   Widget _buildSaleActivityRow(

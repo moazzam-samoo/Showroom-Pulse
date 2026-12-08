@@ -13,6 +13,7 @@ import '../data/fixtures/fixture_ledger_builder.dart';
 import '../data/fixtures/sample_fixtures.dart';
 import '../data/fixtures/sample_pairing_client.dart';
 import '../data/session_store.dart';
+import '../data/sync_status.dart';
 import '../features/entry/qr_scanner.dart';
 import '../data/models/subscription_info.dart';
 import '../data/workspace_source.dart';
@@ -114,6 +115,20 @@ class MockAppController extends ChangeNotifier {
 
   /// The PC heartbeat read with the last copy (08 card).
   Heartbeat? ownerHeartbeat;
+
+  /// §B row 3a: no copy yet and the PC cannot give a complete one.
+  PcBlock? pcBlock;
+
+  /// An extra note while cached data is shown (Update PC app, upload stuck).
+  SyncNote? syncNote;
+
+  /// Screens show data (§B rows 5–6 show the cache too). Demo keeps its
+  /// scenarios: loading, offline without a copy and errors block.
+  bool get showsCachedData => ownerSource != null
+      ? ownerHasCopy
+      : !(syncScenario == SyncScenario.loading ||
+          syncScenario == SyncScenario.offlineNoCache ||
+          syncScenario == SyncScenario.errorRetry);
 
   /// True while 08 runs the first pull.
   bool ownerLoading = false;
@@ -221,21 +236,26 @@ class MockAppController extends ChangeNotifier {
         return;
       case Loaded(:final dataset, :final heartbeat):
         ownerHeartbeat = heartbeat;
-        syncScenario = SyncScenario.synced;
         keep = dataset;
-      case Offline(:final cached):
-        syncScenario = SyncScenario.offlineCached;
-        keep = cached;
-      case Incomplete(:final cached):
-        keep = cached;
-      case NeedsPcUpdate(:final cached):
-        keep = cached;
-      case WaitingFirstUpload(:final cached):
-        keep = cached;
-      case Failed(:final cached):
+      case Offline(:final cached) ||
+            Incomplete(:final cached) ||
+            NeedsPcUpdate(:final cached) ||
+            WaitingFirstUpload(:final cached) ||
+            Failed(:final cached):
         keep = cached;
     }
     if (keep != null) _applyOwner(keep);
+    // Plan §B: one value for the chip, the banners and the blocked states.
+    final status = SyncStatusResolver.resolve(
+      last: result,
+      hasCache: ownerHasCopy,
+      refreshing: false,
+      now: clock.now(),
+      heartbeat: ownerHeartbeat,
+    );
+    syncScenario = status.scenario;
+    pcBlock = status.blocked;
+    syncNote = status.note;
     workspaceScenario = !ownerHasCopy
         ? WorkspaceAccessScenario.offlineNoCache
         : result is Offline
@@ -273,6 +293,8 @@ class MockAppController extends ChangeNotifier {
     ownerSource = null;
     ownerHasCopy = false;
     ownerHeartbeat = null;
+    pcBlock = null;
+    syncNote = null;
     pairedAt = null;
     pairingShowroom = null;
     pendingPhoneName = phone;
