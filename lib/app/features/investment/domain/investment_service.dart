@@ -682,10 +682,21 @@ class InvestmentService extends GetxService {
     return saleProfit + installmentProfit;
   }
 
-  /// Returns total expenses 
-  Future<double> getTotalExpenses() async {
+  /// Returns total realized net profit (gross realized profit minus expenses)
+  Future<double> getNetProfit({DateTime? start, DateTime? end}) async {
+    final realized = await getTotalProfit(start: start, end: end);
+    final expenses = await getTotalExpenses(start: start, end: end);
+    return realized - expenses;
+  }
+
+  /// Returns total expenses
+  Future<double> getTotalExpenses({DateTime? start, DateTime? end}) async {
     final expenses = await _isar.expenses.where().findAll();
-    return expenses.fold<double>(0.0, (sum, exp) => sum + exp.amount);
+    return expenses
+        .where((exp) =>
+            (start == null || !exp.date.isBefore(start)) &&
+            (end == null || !exp.date.isAfter(end)))
+        .fold<double>(0.0, (sum, exp) => sum + exp.amount);
   }
 
   /// Returns total withdrawals 
@@ -757,8 +768,8 @@ class InvestmentService extends GetxService {
   Future<double> calculateROI() async {
     final totalCapital = await getTotalCapital();
     if (totalCapital <= 0) return 0.0;
-    final totalProfit = await getTotalProfit();
-    return (totalProfit / totalCapital) * 100;
+    final netProfit = await getNetProfit();
+    return (netProfit / totalCapital) * 100;
   }
 
   // ==================== FUTURE INSTALLMENT PREDICTIONS ====================

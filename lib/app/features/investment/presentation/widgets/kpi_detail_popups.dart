@@ -222,13 +222,17 @@ class KpiDetailPopups {
 
     showDialog(
       context: context,
-      builder: (_) => _buildReactiveContent<List<CategoryFinancials>>(
+      builder: (_) => _buildReactiveContent<({List<CategoryFinancials> fin, double expenses})>(
         title: 'Net Profit — Category Breakdown',
         icon: Icons.trending_up, // Static icon for consistency, can be dynamic
         accentColor: const Color(0xFF10B981),
-        dataFetcher: (start, end) => service.getCategoryFinancials(start: start, end: end),
+        dataFetcher: (start, end) async => (
+          fin: await service.getCategoryFinancials(start: start, end: end),
+          expenses: await service.getTotalExpenses(start: start, end: end),
+        ),
         bodyBuilder: (data, isDark) {
-          final totalProfit = data.fold(0.0, (sum, c) => sum + c.earnedProfit);
+          final finList = data.fin;
+          final totalProfit = finList.fold(0.0, (sum, c) => sum + c.earnedProfit);
           return Table(
             border: TableBorder.all(
               color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
@@ -244,11 +248,11 @@ class KpiDetailPopups {
                 decoration: BoxDecoration(color: headerBg),
                 children: const [
                   KpiTableHeaderCell('Category'),
-                  KpiTableHeaderCell('Net Profit', align: TextAlign.right),
+                  KpiTableHeaderCell('Earned Profit', align: TextAlign.right),
                   KpiTableHeaderCell('Share %', align: TextAlign.right),
                 ],
               ),
-              ...data.asMap().entries.map((e) {
+              ...finList.asMap().entries.map((e) {
                 final idx = e.key;
                 final fin = e.value;
                 final share = totalProfit != 0 ? (fin.earnedProfit / totalProfit * 100) : 0.0;
@@ -266,14 +270,24 @@ class KpiDetailPopups {
           );
         },
         footerBuilder: (data, isDark) {
-          final totalProfit = data.fold(0.0, (sum, c) => sum + c.earnedProfit);
+          final grossProfit = data.fin.fold(0.0, (sum, c) => sum + c.earnedProfit);
+          final netProfit = grossProfit - data.expenses;
           return Column(
             children: [
               KpiSummaryRow(
+                label: 'Gross Realized Profit',
+                value: _currencyFormat.format(grossProfit),
+              ),
+              KpiSummaryRow(
+                label: 'Less: Total Expenses',
+                value: '- ${_currencyFormat.format(data.expenses)}',
+                valueColor: const Color(0xFFF97316),
+              ),
+              KpiSummaryRow(
                 label: 'Total Net Profit',
-                value: _currencyFormat.format(totalProfit),
+                value: _currencyFormat.format(netProfit),
                 bold: true,
-                valueColor: totalProfit >= 0 ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                valueColor: netProfit >= 0 ? const Color(0xFF10B981) : const Color(0xFFEF4444),
               ),
               KpiSummaryRow(
                 label: 'ROI',
@@ -998,3 +1012,4 @@ class _KpiDetailReactiveWrapperState<T> extends State<_KpiDetailReactiveWrapper<
     );
   }
 }
+// Authored by: Moazzam Samoo

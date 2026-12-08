@@ -260,5 +260,31 @@ void main() {
     final ds = map([R.contract('contract-1'), R.payment('p1', 'contract-1'), R.payment('p2', 'contract-gone')]);
     expect(ds.payments.map((p) => p.uid), ['p1']);
   });
+
+  test('investment keeps description and bikeUid while still dropping banned fields', () {
+    final rec = R.rec('investment', 'inv-1', {
+      'type': 'bikePurchase',
+      'category': 'personalCapital',
+      'amountPaisa': 15000000,
+      'profitAmountPaisa': 0,
+      'date': '2026-12-08T10:00:00.000',
+      'description': 'Honda CD70 Red stock',
+      'bikeUid': 'bike-1',
+      'expenseUid': 'exp-1',
+      'notes': 'secret',
+      'cnicNumber': '35202-1234567-1',
+    });
+    final slim = RecordMapper.slim(rec)!;
+    expect(slim['description'], 'Honda CD70 Red stock');
+    expect(slim['bikeUid'], 'bike-1');
+    expect(slim['expenseUid'], 'exp-1');
+    expect(slim.containsKey('notes'), isFalse);
+    expect(slim.containsKey('cnicNumber'), isFalse);
+
+    final movement = map([rec]).investmentMovements.single;
+    expect(movement.description, 'Honda CD70 Red stock');
+    expect(movement.bikeUid, 'bike-1');
+    expect(movement.expenseUid, 'exp-1');
+  });
 }
 // Authored by: Moazzam Samoo

@@ -144,5 +144,73 @@ void main() {
       await tester.pumpAndSettle();
     }
   });
+
+  testWidgets(
+      'Total Profit deducts expenses and Total Expenses avoids double-counting linked expenses',
+      (tester) async {
+    final records = [
+      RecordSamples.settings(),
+      RecordSamples.rec('investment', 'inv-sale', {
+        ...RecordSamples.investment('inv-sale', type: 'bikeSale').data,
+        'profitAmountPaisa': 18000000, // Rs 1,80,000
+      }),
+      RecordSamples.rec('expense', 'exp-elec', {
+        'category': 'Utilities',
+        'description': 'Electricity Bill',
+        'amountPaisa': 1200000, // Rs 12,000
+        'date': '2026-12-08T10:00:00.000',
+      }),
+      RecordSamples.rec('investment', 'inv-elec', {
+        'type': 'withdrawal',
+        'category': 'expense',
+        'amountPaisa': 1200000,
+        'profitAmountPaisa': 0,
+        'date': '2026-12-08T10:00:00.000',
+        'description': 'Expense (Utilities): Electricity Bill',
+        'expenseUid': 'exp-elec',
+      }),
+    ];
+    final controller = MockAppController()..startOwnerSession();
+    controller.currentWorkspace.updateSnapshot(RecordMapper.toDataset([
+      for (final record in records)
+        SyncRecord(
+          type: record.type,
+          uid: record.uid,
+          branchId: record.branchId,
+          data: RecordMapper.slim(record)!,
+        ),
+    ], workspace: 'ws-1', heartbeat: Heartbeat(pcSeenAt: AppClock.fixture.now())));
+
+    await pumpMobileWidget(tester,
+        controller: controller, child: const OwnerHomeScreen());
+
+    // Replace Monthly Sales -> Total Profit (must be 1,80,000 - 12,000 = 1,68,000)
+    await replace(tester, 'Monthly Sales', 'Total Profit');
+    expect(find.text('Rs 1,68,000'), findsOneWidget);
+    await tester.tap(find.text('Total Profit'));
+    await tester.pumpAndSettle();
+    final profitSheet = find.byType(BottomSheet);
+    expect(find.descendant(of: profitSheet, matching: find.text('Profit details')),
+        findsOneWidget);
+    expect(find.descendant(of: profitSheet, matching: find.textContaining('Electricity Bill')),
+        findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+
+    // Replace Total Profit -> Total Expenses (must be Rs 12,000 once, not Rs 24,000)
+    await replace(tester, 'Total Profit', 'Total Expenses');
+    expect(find.text('Rs 12,000'), findsOneWidget);
+    await tester.tap(find.text('Total Expenses'));
+    await tester.pumpAndSettle();
+    final expSheet = find.byType(BottomSheet);
+    expect(find.descendant(of: expSheet, matching: find.text('Expense details')),
+        findsOneWidget);
+    expect(find.descendant(of: expSheet, matching: find.textContaining('Utilities')),
+        findsOneWidget);
+    expect(find.descendant(of: expSheet, matching: find.textContaining('Electricity Bill')),
+        findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+  });
 }
 // Authored by: Moazzam Samoo

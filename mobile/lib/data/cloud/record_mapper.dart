@@ -40,8 +40,9 @@ abstract final class RecordMapper {
     },
     'expense': {'category', 'amountPaisa', 'date', 'description'},
     'investment': {
-      'type', 'category', 'amountPaisa', 'profitAmountPaisa', 'date', 'expenseUid', //
-      'returnPersonalPaisa', 'returnPartnershipPaisa', 'returnOtherPaisa', 'returnLoanPaisa',
+      'type', 'category', 'amountPaisa', 'profitAmountPaisa', 'date', 'description', //
+      'bikeUid', 'expenseUid', 'returnPersonalPaisa', 'returnPartnershipPaisa', //
+      'returnOtherPaisa', 'returnLoanPaisa',
     },
     'taxConfig': {'enabled'},
     'taxRecord': {
@@ -394,6 +395,9 @@ abstract final class RecordMapper {
           category: category,
           amountPaisa: entry.amountPaisa,
           profitPaisa: d['profitAmountPaisa'] is num ? _int(d['profitAmountPaisa']) : null,
+          description: _str(d['description']).trim(),
+          bikeUid: d['bikeUid'] is String ? d['bikeUid'] as String : null,
+          expenseUid: d['expenseUid'] is String ? d['expenseUid'] as String : null,
         );
         investmentMovements.add(movement);
       }

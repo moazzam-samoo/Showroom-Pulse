@@ -7,6 +7,9 @@ class InvestmentMovement {
     required this.category,
     required this.amountPaisa,
     this.profitPaisa,
+    this.description = '',
+    this.bikeUid,
+    this.expenseUid,
   });
 
   final DateTime date;
@@ -16,6 +19,9 @@ class InvestmentMovement {
 
   /// Missing in snapshots made before the phone kept the PC's profit amount.
   final int? profitPaisa;
+  final String description;
+  final String? bikeUid;
+  final String? expenseUid;
 
   bool get isRevenue =>
       kind == LedgerKind.bikeSale || kind == LedgerKind.installmentPayment;

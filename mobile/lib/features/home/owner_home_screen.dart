@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:showroom_domain/showroom_domain.dart';
 
 import '../../core/navigation/sp_workspace_navigator.dart';
 import '../../core/theme/sp_colors.dart';
@@ -7,19 +8,24 @@ import '../../core/theme/sp_typography.dart';
 import '../../core/utils/sp_formatters.dart';
 import '../../core/widgets/sp_amount_text.dart';
 import '../../core/widgets/sp_app_bar.dart';
+import '../../core/widgets/sp_bottom_sheet.dart';
 import '../../core/widgets/sp_list_row.dart';
 import '../../core/widgets/sp_state_view.dart';
 import '../../core/widgets/sp_status_banner.dart';
 import '../../core/widgets/sp_sync_subtitle.dart';
 import '../../data/fixtures/fixture_ledger_builder.dart';
+import '../../data/models/expense_record.dart';
+import '../../data/models/home_kpi.dart';
+import '../../data/models/investment_record.dart';
 import '../../data/models/payment_record.dart';
 import '../../data/models/sale_record.dart';
-import '../../data/models/subscription_info.dart';
+import '../../data/models/tax_record.dart';
 import '../../data/sync_status.dart';
 import '../../state/app_scenarios.dart';
 import '../../state/app_state_scope.dart';
 import '../../state/mock_app_controller.dart';
 import 'home_kpi_board.dart';
+import 'home_kpi_details.dart';
 
 class OwnerHomeScreen extends StatelessWidget {
   const OwnerHomeScreen({super.key});
@@ -261,7 +267,8 @@ class OwnerHomeScreen extends StatelessWidget {
       );
     }
 
-    final activity = ds.recentActivity();
+    final allActivity = ds.allActivity();
+    final activity = allActivity.take(15).toList();
 
     return RefreshIndicator(
       color: SpColors.navy,
@@ -328,21 +335,29 @@ class OwnerHomeScreen extends StatelessWidget {
               const Expanded(
                 child: Text('Recent Activity', style: SpTypography.headlineMd),
               ),
-              Text(
-                ds.branchName,
-                style: SpTypography.labelSm.copyWith(
-                  color: SpColors.textSecondary,
+              if (allActivity.isNotEmpty)
+                TextButton(
+                  onPressed: () => _showAllActivity(context, ds, allActivity),
+                  style: TextButton.styleFrom(
+                    foregroundColor: SpColors.navy,
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: SpTokens.space8),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: SpTypography.labelSm,
+                  ),
+                  child: const Text('View all'),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: SpTokens.space8),
           const Divider(height: 1),
-          for (final item in activity)
-            if (item.sale != null)
-              _buildSaleActivityRow(context, ds, item.sale!)
-            else
-              _buildPaymentActivityRow(context, ds, item.payment!),
+          if (activity.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: SpTokens.space16),
+              child: Text('No transactions yet.', style: SpTypography.bodyMd),
+            )
+          else
+            for (final item in activity) _buildActivityRow(context, ds, item),
         ],
       ),
     );
@@ -424,6 +439,181 @@ class OwnerHomeScreen extends StatelessWidget {
         const SizedBox(height: SpTokens.space12),
       ],
     ];
+  }
+
+  Future<void> _showAllActivity(
+    BuildContext context,
+    WorkspaceDataset ds,
+    List<ActivityItem> items,
+  ) async {
+    await SpBottomSheet.show<void>(
+      context,
+      builder: (sheet) => ConstrainedBox(
+        constraints:
+            BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.85),
+        child: Padding(
+          padding: const EdgeInsets.all(SpTokens.space16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'All Activity (${items.length})',
+                      style: SpTypography.headlineMd,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.pop(sheet),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              Text(ds.branchName, style: SpTypography.labelSm),
+              const SizedBox(height: SpTokens.space8),
+              const Divider(height: 1),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: items.length,
+                  itemBuilder: (_, index) =>
+                      _buildActivityRow(sheet, ds, items[index]),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActivityRow(
+    BuildContext context,
+    WorkspaceDataset ds,
+    ActivityItem item,
+  ) {
+    if (item.sale != null) {
+      return _buildSaleActivityRow(context, ds, item.sale!);
+    }
+    if (item.payment != null) {
+      return _buildPaymentActivityRow(context, ds, item.payment!);
+    }
+    if (item.expense != null) {
+      return _buildExpenseActivityRow(context, ds, item.expense!);
+    }
+    if (item.movement != null) {
+      return _buildMovementActivityRow(context, ds, item.movement!);
+    }
+    if (item.taxRemittance != null) {
+      return _buildTaxRemittanceActivityRow(context, item.taxRemittance!);
+    }
+    return const SizedBox.shrink();
+  }
+
+  static String _poolLabel(InvestmentCategoryEnum category) =>
+      switch (category) {
+        InvestmentCategoryEnum.personalCapital => 'Personal',
+        InvestmentCategoryEnum.partnership => 'Partnership',
+        InvestmentCategoryEnum.other => 'Other',
+        InvestmentCategoryEnum.loan => 'Borrowed Capital',
+        InvestmentCategoryEnum.maintenance => 'Maintenance',
+        InvestmentCategoryEnum.expense => 'Expense',
+        InvestmentCategoryEnum.personalUse => 'Personal Use',
+      };
+
+  Widget _buildExpenseActivityRow(
+    BuildContext context,
+    WorkspaceDataset ds,
+    ExpenseRecord expense,
+  ) {
+    final categoryLabel =
+        expense.category.isEmpty ? 'General' : expense.category;
+    final dateText = SpFormatters.formatDate(expense.date);
+    final subtitle = expense.description.isNotEmpty
+        ? '${expense.description} · $dateText'
+        : dateText;
+    return SpListRow(
+      title: 'Expense · $categoryLabel',
+      subtitle: subtitle,
+      trailing: SpAmountText(
+        '-${SpFormatters.formatPkr(expense.amountPaisa)}',
+        style: SpTypography.bodyStrong.copyWith(color: SpColors.errorText),
+      ),
+      onTap: () => HomeKpiDetails(HomeKpi.totalExpenses, ds).show(context),
+    );
+  }
+
+  Widget _buildMovementActivityRow(
+    BuildContext context,
+    WorkspaceDataset ds,
+    InvestmentMovement movement,
+  ) {
+    final dateText = SpFormatters.formatDate(movement.date);
+    final desc = movement.description;
+    final subtitle = desc.isNotEmpty ? '$desc · $dateText' : dateText;
+
+    if (movement.kind == LedgerKind.bikePurchase) {
+      final bike =
+          movement.bikeUid == null ? null : ds.bikeByUid(movement.bikeUid!);
+      final title = bike != null
+          ? 'Stock Added · ${bike.displayName}'
+          : 'Stock Purchased';
+      return SpListRow(
+        title: title,
+        subtitle: subtitle,
+        trailing: SpAmountText(
+          '-${SpFormatters.formatPkr(movement.amountPaisa)}',
+          style: SpTypography.bodyStrong,
+        ),
+        onTap: bike != null
+            ? () => SpWorkspaceNavigator.openBikeDetail(context, bikeUid: bike.uid)
+            : () => SpWorkspaceNavigator.openStock(context),
+      );
+    }
+
+    if (movement.kind == LedgerKind.capitalInjection) {
+      return SpListRow(
+        title: 'Capital Added · ${_poolLabel(movement.category)}',
+        subtitle: subtitle,
+        trailing: SpAmountText(
+          '+${SpFormatters.formatPkr(movement.amountPaisa)}',
+          style: SpTypography.bodyStrong.copyWith(color: SpColors.successText),
+        ),
+        onTap: () => SpWorkspaceNavigator.openInvestment(context),
+      );
+    }
+
+    return SpListRow(
+      title: 'Withdrawal · ${_poolLabel(movement.category)}',
+      subtitle: subtitle,
+      trailing: SpAmountText(
+        '-${SpFormatters.formatPkr(movement.amountPaisa)}',
+        style: SpTypography.bodyStrong.copyWith(color: SpColors.errorText),
+      ),
+      onTap: () => SpWorkspaceNavigator.openInvestment(context),
+    );
+  }
+
+  Widget _buildTaxRemittanceActivityRow(
+    BuildContext context,
+    TaxRemittanceRecord remit,
+  ) {
+    final dateText = SpFormatters.formatDate(remit.date);
+    final subtitle = remit.reference.isNotEmpty
+        ? '${remit.reference} · $dateText'
+        : dateText;
+    return SpListRow(
+      title: 'Tax Remitted · ${remit.federal ? 'Federal' : 'Provincial'}',
+      subtitle: subtitle,
+      trailing: SpAmountText(
+        '-${SpFormatters.formatPkr(remit.amountPaisa)}',
+        style: SpTypography.bodyStrong,
+      ),
+      onTap: () => SpWorkspaceNavigator.openInvestment(context),
+    );
   }
 
   Widget _buildPaymentActivityRow(

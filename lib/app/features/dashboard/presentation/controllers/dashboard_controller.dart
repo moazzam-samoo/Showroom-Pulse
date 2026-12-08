@@ -168,7 +168,7 @@ class DashboardController extends GetxController {
       totalInvestment.value = await investmentService.getTotalCapital();
       allocatedInvestment.value = await investmentService.getTotalAllocated();
       availableInvestment.value = await investmentService.getAvailableBalance();
-      netProfit.value = await investmentService.getTotalProfit();
+      netProfit.value = await investmentService.getNetProfit();
 
       final bikes = await _isarService.isar.bikes.where().findAll();
       unitsInStock.value = bikes.where((b) => 
@@ -391,4 +391,5 @@ class DashboardController extends GetxController {
     }
   }
 }
+// Authored by: Moazzam Samoo
 

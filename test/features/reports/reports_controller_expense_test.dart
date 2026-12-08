@@ -1,8 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:isar_community/isar.dart';
+import 'package:tahir_showroom/app/core/services/walkthrough_service.dart';
+import 'package:tahir_showroom/app/data/models/bike.dart';
 import 'package:tahir_showroom/app/data/models/expense.dart';
+import 'package:tahir_showroom/app/data/models/sale.dart';
+import 'package:tahir_showroom/app/features/dashboard/presentation/controllers/dashboard_controller.dart';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
+import 'package:tahir_showroom/app/features/investment/presentation/controllers/investment_controller.dart';
 import 'package:tahir_showroom/app/features/reports/presentation/controllers/reports_controller.dart';
 
 import '../../helpers/test_env.dart';
@@ -65,4 +70,61 @@ void main() {
   test('an invalid amount returns an error instead of throwing', () async {
     expect(await controller.addExpense(expense(0)), isNotNull);
   });
+
+  test('adding and deleting an expense refreshes Dashboard and Investment Net Profit', () async {
+    final walk = await WalkthroughService().init();
+    await walk.markTabComplete('investment');
+    Get.put<WalkthroughService>(walk);
+
+    final cust = await env.addCustomer();
+    final bike = await env.addBike(purchase: 100000, price: 280000)
+      ..fundedByPersonal = 100000
+      ..status = BikeStatusEnum.sold
+      ..dateAdded = DateTime.now()
+      ..dateSold = DateTime.now();
+    await env.isar.writeTxn(() async {
+      await env.isar.bikes.put(bike);
+      await env.isar.sales.put(Sale()
+        ..saleDate = DateTime.now()
+        ..saleType = SaleType.cash
+        ..bikeId = bike.id
+        ..customerId = cust.id
+        ..totalAmount = 280000
+        ..receivedAmount = 280000);
+    });
+    await invest.recordBikeSaleRevenue(
+      bikeId: bike.id,
+      saleAmount: 280000,
+      purchasePrice: 100000,
+      saleId: 1,
+    );
+
+    final dashboard = Get.put(DashboardController());
+    final investment = Get.put(InvestmentController());
+    await dashboard.loadAllDashboardData();
+    await investment.loadInvestmentData();
+    await controller.loadData();
+
+    expect(dashboard.netProfit.value, 180000);
+    expect(investment.totalProfit.value, 180000);
+
+    final error = await controller.addExpense(Expense()
+      ..category = 'Utilities'
+      ..description = 'Electricity bill'
+      ..amount = 12000
+      ..date = DateTime.now());
+    expect(error, isNull);
+
+    expect(controller.netProfit.value, 168000);
+    expect(dashboard.netProfit.value, 168000);
+    expect(investment.totalProfit.value, 168000);
+
+    final id = (await env.isar.expenses.where().findFirst())!.id;
+    await controller.deleteExpense(id);
+
+    expect(controller.netProfit.value, 180000);
+    expect(dashboard.netProfit.value, 180000);
+    expect(investment.totalProfit.value, 180000);
+  });
 }
+// Authored by: Moazzam Samoo

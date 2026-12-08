@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:tahir_showroom/app/features/investment/presentation/controllers/investment_controller.dart';
+import 'package:tahir_showroom/app/features/dashboard/presentation/controllers/dashboard_controller.dart';
 import 'package:tahir_showroom/app/features/reports/domain/expense_service.dart';
 import 'package:intl/intl.dart';
 
@@ -185,16 +186,18 @@ class ReportsController extends GetxController {
   Future<void> deleteExpense(int id) async {
     await _expenseService.deleteExpense(id);
     await loadData();
-    _refreshInvestmentScreen();
+    await _refreshLinkedScreens();
   }
 
-  /// Expenses move cash, so the Investment screen must show the new balance.
-  void _refreshInvestmentScreen() {
-    if (Get.isRegistered<InvestmentController>()) {
-      try {
-        Get.find<InvestmentController>().loadInvestmentData();
-      } catch (_) {}
-    }
+  /// Expenses move cash and affect Net Profit across Dashboard and Investment.
+  Future<void> _refreshLinkedScreens() async {
+    final jobs = <Future<void>>[
+      if (Get.isRegistered<InvestmentController>())
+        Get.find<InvestmentController>().loadInvestmentData(),
+      if (Get.isRegistered<DashboardController>())
+        Get.find<DashboardController>().loadAllDashboardData(),
+    ];
+    await Future.wait(jobs.map((j) => j.catchError((_) {})));
   }
 
   Future<String?> _runExpenseAction(Future<void> Function() action) async {
@@ -207,7 +210,7 @@ class ReportsController extends GetxController {
       return '${e.message}';
     }
     await loadData();
-    _refreshInvestmentScreen();
+    await _refreshLinkedScreens();
     return null;
   }
 
@@ -255,3 +258,4 @@ class ReportsController extends GetxController {
     }
   }
 }
+// Authored by: Moazzam Samoo

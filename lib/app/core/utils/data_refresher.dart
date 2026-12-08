@@ -6,6 +6,8 @@ import 'package:tahir_showroom/app/features/customers/presentation/controllers/c
 import 'package:tahir_showroom/app/features/procurement/presentation/controllers/supplier_controller.dart';
 import 'package:tahir_showroom/app/features/installments/presentation/controllers/installments_controller.dart';
 import 'package:tahir_showroom/app/features/dashboard/presentation/controllers/dashboard_controller.dart';
+import 'package:tahir_showroom/app/features/investment/presentation/controllers/investment_controller.dart';
+import 'package:tahir_showroom/app/features/reports/presentation/controllers/reports_controller.dart';
 
 class DataRefresher {
   /// Reloads every open screen. Returns when all reloads have finished;
@@ -18,6 +20,8 @@ class DataRefresher {
       if (Get.isRegistered<SupplierController>()) Get.find<SupplierController>().loadSuppliers(),
       if (Get.isRegistered<InstallmentsController>()) Get.find<InstallmentsController>().loadContracts(),
       if (Get.isRegistered<DashboardController>()) Get.find<DashboardController>().loadAllDashboardData(),
+      if (Get.isRegistered<InvestmentController>()) Get.find<InvestmentController>().loadInvestmentData(),
+      if (Get.isRegistered<ReportsController>()) Get.find<ReportsController>().loadData(),
     ];
     await Future.wait(jobs.map((j) => j.catchError((Object e) => debugPrint('DataRefresher: $e'))));
   }

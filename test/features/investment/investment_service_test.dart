@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
+import 'package:tahir_showroom/app/data/models/expense.dart';
 import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/investment.dart';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
+import 'package:tahir_showroom/app/features/reports/domain/expense_service.dart';
 
 import '../../helpers/test_env.dart';
 
@@ -115,6 +117,53 @@ void main() {
       await service.recordBikeSaleRevenue(
           bikeId: bike.id, saleAmount: 150000, purchasePrice: 100000, saleId: 1);
       expect(await service.calculateROI(), 25);
+    });
+
+    test('getTotalExpenses supports optional start/end date range', () async {
+      await service.addCapitalInvestment(amount: 200000, date: DateTime(2026, 1, 1));
+      final expSvc = ExpenseService();
+      await expSvc.addExpense(Expense()
+        ..category = 'Rent'
+        ..amount = 10000
+        ..date = DateTime(2026, 11, 15));
+      await expSvc.addExpense(Expense()
+        ..category = 'Utilities'
+        ..amount = 12000
+        ..date = DateTime(2026, 12, 5));
+
+      expect(await service.getTotalExpenses(), 22000);
+      expect(
+        await service.getTotalExpenses(
+          start: DateTime(2026, 12, 1),
+          end: DateTime(2026, 12, 31, 23, 59),
+        ),
+        12000,
+      );
+    });
+
+    test('getNetProfit deducts expenses from realized profit and updates ROI', () async {
+      await service.addCapitalInvestment(amount: 200000, date: DateTime(2026, 1, 1));
+      final bike = await fundedBike(personal: 100000, price: 100000, added: DateTime(2026, 12, 1));
+      await service.recordBikeSaleRevenue(
+          bikeId: bike.id, saleAmount: 280000, purchasePrice: 100000, saleId: 1);
+
+      await ExpenseService().addExpense(Expense()
+        ..category = 'Utilities'
+        ..description = 'Electricity bill'
+        ..amount = 12000
+        ..date = DateTime.now());
+
+      expect(await service.getTotalProfit(), 180000);
+      expect(await service.getTotalExpenses(), 12000);
+      expect(await service.getNetProfit(), 168000);
+      expect(
+        await service.getNetProfit(
+          start: DateTime(2020, 1, 1),
+          end: DateTime(2030, 12, 31),
+        ),
+        168000,
+      );
+      expect(await service.calculateROI(), 84); // 168000 / 200000 * 100
     });
   });
 
@@ -254,3 +303,4 @@ void main() {
     expect(await service.getAssetsValue(), 70000 + 100000 + 120000);
   });
 }
+// Authored by: Moazzam Samoo

@@ -2,12 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:showroom_pulse_mobile/app.dart';
 import 'package:showroom_pulse_mobile/core/navigation/sp_routes.dart';
+import 'package:showroom_pulse_mobile/data/app_clock.dart';
+import 'package:showroom_pulse_mobile/data/cloud/record_mapper.dart';
+import 'package:showroom_pulse_mobile/data/workspace_source.dart';
 import 'package:showroom_pulse_mobile/features/installments/contract_detail_screen.dart';
 import 'package:showroom_pulse_mobile/core/theme/sp_colors.dart';
 import 'package:showroom_pulse_mobile/core/widgets/sp_sync_subtitle.dart';
 import 'package:showroom_pulse_mobile/data/models/subscription_info.dart';
 import 'package:showroom_pulse_mobile/state/app_scenarios.dart';
 import 'package:showroom_pulse_mobile/state/mock_app_controller.dart';
+import 'package:showroom_sync/showroom_sync.dart';
+
+import '../../data/record_samples.dart';
 
 void main() {
   testWidgets('11 Retry restores the mock snapshot after a sync error',
@@ -285,6 +291,119 @@ void main() {
     await tester.pump();
     expect(find.textContaining('10 Dec, 4:12 pm'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      '11 Recent Activity shows all showroom transactions without duplicating linked expenses and View all shows complete history',
+      (tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = const Size(390, 884);
+    addTearDown(tester.view.reset);
+
+    final records = [
+      RecordSamples.settings(),
+      RecordSamples.bike('bike-1', maker: 'Honda', variant: 'CG125'),
+      RecordSamples.customer('customer-1', name: 'Ali Raza Khan'),
+      RecordSamples.sale('sale-1', date: '2026-12-10T15:00:00.000', received: 29000000),
+      RecordSamples.rec('expense', 'exp-1', {
+        'category': 'Utilities',
+        'description': 'Electricity Bill',
+        'amountPaisa': 1200000,
+        'date': '2026-12-10T14:00:00.000',
+      }),
+      RecordSamples.rec('investment', 'inv-exp-1', {
+        'type': 'withdrawal',
+        'category': 'expense',
+        'amountPaisa': 1200000,
+        'profitAmountPaisa': 0,
+        'date': '2026-12-10T14:00:00.000',
+        'description': 'Expense (Utilities): Electricity Bill',
+        'expenseUid': 'exp-1',
+      }),
+      RecordSamples.rec('investment', 'inv-buy', {
+        'type': 'bikePurchase',
+        'category': 'personalCapital',
+        'amountPaisa': 25000000,
+        'profitAmountPaisa': 0,
+        'date': '2026-12-09T12:00:00.000',
+        'description': 'Purchased Honda CG125',
+        'bikeUid': 'bike-1',
+      }),
+      RecordSamples.rec('investment', 'inv-cap', {
+        'type': 'capitalInjection',
+        'category': 'loan',
+        'amountPaisa': 50000000,
+        'profitAmountPaisa': 0,
+        'date': '2026-12-08T10:00:00.000',
+        'description': 'Working facility',
+      }),
+      RecordSamples.rec('investment', 'inv-wd', {
+        'type': 'withdrawal',
+        'category': 'maintenance',
+        'amountPaisa': 500000,
+        'profitAmountPaisa': 0,
+        'date': '2026-12-07T09:00:00.000',
+        'description': 'Showroom paint',
+      }),
+      RecordSamples.rec('taxRemittance', 'remit-1', {
+        'date': '2026-12-06T09:00:00.000',
+        'federal': false,
+        'amountPaisa': 1000000,
+        'reference': 'PRA-2026-12',
+      }),
+    ];
+
+    final controller = MockAppController()..startOwnerSession();
+    controller.currentWorkspace.updateSnapshot(RecordMapper.toDataset([
+      for (final rec in records)
+        if (RecordMapper.slim(rec) case final slim?)
+          SyncRecord(type: rec.type, uid: rec.uid, branchId: rec.branchId, data: slim),
+    ], workspace: 'ws-1', heartbeat: Heartbeat(pcSeenAt: AppClock.fixture.now())));
+
+    await tester.pumpWidget(
+      ShowroomPulseApp(controller: controller, initialRoute: SpRoutes.shell),
+    );
+    await tester.pump();
+
+    await tester.scrollUntilVisible(find.text('Expense · Utilities'), 150);
+    expect(find.text('Expense · Utilities'), findsOneWidget);
+    expect(find.textContaining('Electricity Bill'), findsOneWidget);
+    expect(find.text('-Rs 12,000'), findsOneWidget);
+    // Linked withdrawal row must NOT be duplicated.
+    expect(find.text('Withdrawal · Expense'), findsNothing);
+
+    await tester.scrollUntilVisible(find.text('Stock Added · Honda CG125'), 150);
+    expect(find.text('Stock Added · Honda CG125'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Capital Added · Borrowed Capital'), 150);
+    expect(find.text('Capital Added · Borrowed Capital'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Withdrawal · Maintenance'), 150);
+    expect(find.text('Withdrawal · Maintenance'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Tax Remitted · Provincial'), 150);
+    expect(find.text('Tax Remitted · Provincial'), findsOneWidget);
+
+    // Tapping Expense opens Expense details sheet
+    await tester.ensureVisible(find.text('Expense · Utilities'));
+    await tester.tap(find.text('Expense · Utilities'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Expense details')),
+        findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+
+    // Tapping View all opens complete All Activity sheet
+    await tester.drag(find.byType(ListView).first, const Offset(0, 400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('View all'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    expect(find.descendant(of: sheet, matching: find.textContaining('All Activity')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Tax Remitted · Provincial'),
+      150,
+      scrollable: find.descendant(of: sheet, matching: find.byType(Scrollable)),
+    );
+    expect(find.descendant(of: sheet, matching: find.text('Tax Remitted · Provincial')),
+        findsOneWidget);
   });
 }
 // Authored by: Moazzam Samoo

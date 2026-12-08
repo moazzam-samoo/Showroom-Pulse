@@ -227,17 +227,34 @@ class WorkspaceDataset {
   /// what was withdrawn (expenses and withdrawals).
   int get capitalAllocatedPaisa => totalAllocatedCostPaisa + allTimeExpensesPaisa;
 
-  /// Home's Recent Activity (plan Task 4): sales and EMI payments, newest
-  /// first. A down payment is part of its installment sale, so it is not a
-  /// row of its own.
-  List<ActivityItem> recentActivity({int max = 10}) {
-    final items = [
+  /// Every showroom activity (sales, EMI payments, expenses, stock purchases,
+  /// capital injections/withdrawals, and tax remittances), newest first.
+  /// A down payment is part of its installment sale, and an expense withdrawal
+  /// linked via [expenseUid] is represented by its [ExpenseRecord] so neither
+  /// is duplicated.
+  List<ActivityItem> allActivity() {
+    final expenseUids = {for (final e in expenses) e.uid};
+    final items = <ActivityItem>[
       for (final s in sales) ActivityItem(s.saleDate, sale: s),
       for (final p in payments)
         if (!p.isDownPayment) ActivityItem(p.paymentDate, payment: p),
+      for (final e in expenses) ActivityItem(e.date, expense: e),
+      for (final m in investmentMovements)
+        if (m.kind == LedgerKind.capitalInjection ||
+            m.kind == LedgerKind.bikePurchase ||
+            (m.kind == LedgerKind.withdrawal &&
+                !(m.category == InvestmentCategoryEnum.expense &&
+                    m.expenseUid != null &&
+                    expenseUids.contains(m.expenseUid))))
+          ActivityItem(m.date, movement: m),
+      for (final r in taxRemittances) ActivityItem(r.date, taxRemittance: r),
     ]..sort((a, b) => b.date.compareTo(a.date));
-    return items.take(max).toList();
+    return items;
   }
+
+  /// Home's Recent Activity feed, newest first.
+  List<ActivityItem> recentActivity({int max = 10}) =>
+      allActivity().take(max).toList();
 
   int get availableCashPaisa =>
       poolSummaries.fold<int>(0, (sum, p) => sum + p.availablePaisa);
@@ -446,11 +463,21 @@ abstract final class FixtureLedgerBuilder {
     );
   }
 }
-/// One row of Home's Recent Activity: a sale or an EMI payment.
+/// One row of Home's Recent Activity across all Windows showroom events.
 class ActivityItem {
-  const ActivityItem(this.date, {this.sale, this.payment});
+  const ActivityItem(
+    this.date, {
+    this.sale,
+    this.payment,
+    this.expense,
+    this.movement,
+    this.taxRemittance,
+  });
   final DateTime date;
   final SaleRecord? sale;
   final PaymentRecord? payment;
+  final ExpenseRecord? expense;
+  final InvestmentMovement? movement;
+  final TaxRemittanceRecord? taxRemittance;
 }
 // Authored by: Moazzam Samoo
