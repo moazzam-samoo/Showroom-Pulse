@@ -40,7 +40,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(CustomersScreen), findsOneWidget);
-    expect(find.text('Saddar'), findsOneWidget);
+    expect(find.textContaining('Saddar ·'), findsOneWidget);
     expect(find.text('Ali Demo'), findsOneWidget);
     expect(find.text('Sara Demo'), findsOneWidget);
     expect(find.textContaining('0300-••••-4821'), findsOneWidget);

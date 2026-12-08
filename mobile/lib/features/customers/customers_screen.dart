@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:showroom_domain/showroom_domain.dart';
 
 import '../../core/navigation/sp_workspace_navigator.dart';
 import '../../core/theme/sp_colors.dart';
@@ -9,12 +8,11 @@ import '../../core/utils/sp_formatters.dart';
 import '../../core/widgets/sp_app_bar.dart';
 import '../../core/widgets/sp_search_field.dart';
 import '../../core/widgets/sp_state_view.dart';
-import '../../core/widgets/sp_status_banner.dart';
 import '../../data/models/customer_record.dart';
-import '../../data/models/subscription_info.dart';
-import '../../state/app_scenarios.dart';
 import '../../state/app_state_scope.dart';
 import '../../state/mock_app_controller.dart';
+import 'customer_history.dart';
+import 'customer_sync_state.dart';
 
 class CustomersScreen extends StatefulWidget {
   const CustomersScreen({super.key});
@@ -48,12 +46,25 @@ class _CustomersScreenState extends State<CustomersScreen> {
     String query,
   ) {
     final q = query.trim().toLowerCase();
-    if (q.isEmpty) return customers;
-    return customers.where((c) {
-      return c.fullName.toLowerCase().contains(q) ||
-          c.maskedPhone.toLowerCase().contains(q) ||
-          c.maskedCnic.toLowerCase().contains(q);
+    final digits = q.replaceAll(RegExp(r'[\s()+.\-]'), '');
+    final isNumber = RegExp(r'^\d+$').hasMatch(digits);
+    final matching = customers.indexed.where((entry) {
+      final c = entry.$2;
+      return q.isEmpty ||
+          c.fullName.toLowerCase().contains(q) ||
+          c.maskedPhone.contains(q) ||
+          c.maskedCnic.contains(q) ||
+          (isNumber && c.searchKeys.contains(digits));
     }).toList();
+    matching.sort((a, b) {
+      final first = a.$2.dateRegistered;
+      final second = b.$2.dateRegistered;
+      if (first == second) return a.$1.compareTo(b.$1);
+      if (first == null) return 1;
+      if (second == null) return -1;
+      return second.compareTo(first);
+    });
+    return [for (final entry in matching) entry.$2];
   }
 
   @override
@@ -61,11 +72,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
     final controller = AppStateScope.of(context);
     final ws = controller.currentWorkspace;
     final ds = ws.dataset;
-    final sync = controller.syncScenario;
-    final isDeleted = sync == SyncScenario.onlineCopyDeleted ||
-        (!controller.isDemo && controller.cloudPlanKind == CloudPlanKind.deleted);
-    // Plan §B rows 4–6: blocked only when there is no saved copy.
-    final isBlocked = !controller.showsCachedData || isDeleted;
+    final isBlocked =
+        !controller.showsCachedData || controller.isOnlineCopyDeleted;
 
     final filtered = isBlocked
         ? const <CustomerRecord>[]
@@ -75,11 +83,13 @@ class _CustomersScreenState extends State<CustomersScreen> {
     return Scaffold(
       appBar: SpAppBar(
         title: 'Customers',
-        subtitle: ds.branchName,
+        subtitle: isBlocked
+            ? ds.branchName
+            : '${ds.branchName} · ${ds.customers.length} ${ds.customers.length == 1 ? 'customer' : 'customers'}',
         showBack: true,
       ),
       body: isBlocked
-          ? _buildBlocked(controller, sync, isDeleted)
+          ? CustomerBlockedView(controller: controller)
           : Column(
               children: [
                 Padding(
@@ -92,15 +102,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (sync == SyncScenario.offlineCached) ...[
-                        SpStatusBanner(
-                          message:
-                              'Offline. Showing saved customers as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
-                          icon: Icons.cloud_off_rounded,
-                          tone: SpBannerTone.warning,
-                        ),
-                        const SizedBox(height: SpTokens.space12),
-                      ],
+                      CustomerCacheBanner(controller: controller),
                       SpSearchField(
                         controller: _searchController,
                         hintText: 'Name, phone or masked CNIC',
@@ -111,100 +113,72 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 ),
                 const Divider(height: 1),
                 Expanded(
-                  child: filtered.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(SpTokens.space16),
-                            child: SpStateView.empty(
-                              icon: Icons.people_outline_rounded,
-                              title: ws.customersQuery.trim().isEmpty
-                                  ? 'No customers yet'
-                                  : 'No matching customers',
-                              message: ws.customersQuery.trim().isEmpty
-                                  ? 'Customers from your showroom computer will appear here.'
-                                  : 'Try searching by a different name, masked phone, or masked CNIC.',
-                              actionLabel: ws.customersQuery.trim().isNotEmpty
-                                  ? 'Clear Search'
-                                  : null,
-                              onAction: ws.customersQuery.trim().isNotEmpty
-                                  ? () {
-                                      _searchController.clear();
-                                      controller.setCustomersQuery('');
-                                    }
-                                  : null,
+                  child: RefreshIndicator(
+                    onRefresh: controller.pullToRefresh,
+                    child: filtered.isEmpty
+                        ? _emptyDirectory(controller)
+                        : ListView.separated(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: SpTokens.space16,
                             ),
+                            itemCount: filtered.length,
+                            separatorBuilder: (_, __) =>
+                                const Divider(height: 1),
+                            itemBuilder: (context, index) {
+                              final customer = filtered[index];
+                              final history =
+                                  CustomerHistory.forCustomer(ds, customer.uid);
+                              return _CustomerTile(
+                                customer: customer,
+                                bikeCount: history.bikeUids.length,
+                                remainingPaisa:
+                                    history.activeRemainingPaisa(now),
+                                hasContracts: history.contracts.isNotEmpty,
+                                onTap: () =>
+                                    SpWorkspaceNavigator.openCustomerProfile(
+                                  context,
+                                  customerUid: customer.uid,
+                                ),
+                              );
+                            },
                           ),
-                        )
-                      : ListView.separated(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: SpTokens.space16,
-                          ),
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, __) => const Divider(height: 1),
-                          itemBuilder: (context, index) {
-                            final customer = filtered[index];
-                            final activeEmiCount = ds.contracts
-                                .where(
-                                  (c) =>
-                                      c.customerUid == customer.uid &&
-                                      c.derivedStatus(now) !=
-                                          ContractStatusEnum.completed,
-                                )
-                                .length;
-                            return _CustomerTile(
-                              customer: customer,
-                              activeEmiCount: activeEmiCount,
-                              onTap: () => SpWorkspaceNavigator.openCustomerProfile(
-                                context,
-                                customerUid: customer.uid,
-                              ),
-                            );
-                          },
-                        ),
+                  ),
                 ),
               ],
             ),
     );
   }
 
-  Widget _buildBlocked(
-    MockAppController controller,
-    SyncScenario sync,
-    bool isDeleted,
-  ) {
-    if (sync == SyncScenario.loading) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(SpTokens.space16),
-          child: SpStateView.loading(message: 'Loading customer directory...'),
-        ),
-      );
-    }
-    if (isDeleted) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(SpTokens.space16),
-          child: SpStateView.empty(
-            icon: Icons.cloud_off_rounded,
-            title: 'Online copy deleted',
-            message:
-                'Customer records are unavailable until you Go Online again on your Windows PC.',
+  Widget _emptyDirectory(MockAppController controller) {
+    final hasQuery =
+        controller.currentWorkspace.customersQuery.trim().isNotEmpty;
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(SpTokens.space16),
+              child: SpStateView.empty(
+                icon: Icons.people_outline_rounded,
+                title: hasQuery ? 'No matching customers' : 'No customers yet',
+                message: hasQuery
+                    ? 'Try another name, phone number, or masked CNIC.'
+                    : 'Customers from your showroom computer will appear here.',
+                actionLabel: hasQuery ? 'Clear Search' : null,
+                onAction: hasQuery
+                    ? () {
+                        _searchController.clear();
+                        controller.setCustomersQuery('');
+                      }
+                    : null,
+              ),
+            ),
           ),
         ),
-      );
-    }
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(SpTokens.space16),
-        child: SpStateView.error(
-          title: sync == SyncScenario.offlineNoCache
-              ? 'Offline: No saved data'
-              : 'Unable to load customers',
-          message:
-              'Connect to the internet at least once to load customer records onto this phone.',
-          onRetry: controller.pullToRefresh,
-        ),
-      ),
+      ],
     );
   }
 }
@@ -212,19 +186,23 @@ class _CustomersScreenState extends State<CustomersScreen> {
 class _CustomerTile extends StatelessWidget {
   const _CustomerTile({
     required this.customer,
-    required this.activeEmiCount,
+    required this.bikeCount,
+    required this.remainingPaisa,
+    required this.hasContracts,
     required this.onTap,
   });
 
   final CustomerRecord customer;
-  final int activeEmiCount;
+  final int bikeCount;
+  final int remainingPaisa;
+  final bool hasContracts;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final emiLabel = activeEmiCount == 0
-        ? 'Cash buyer'
-        : (activeEmiCount == 1 ? '1 active EMI' : '$activeEmiCount active EMIs');
+    final emiLabel = remainingPaisa > 0
+        ? '${SpFormatters.formatPkr(remainingPaisa)} remaining'
+        : (hasContracts ? 'No active EMIs' : 'Cash buyer');
 
     return Material(
       color: SpColors.white,
@@ -267,21 +245,22 @@ class _CustomerTile extends StatelessWidget {
                         '${customer.maskedPhone} · ${customer.maskedCnic}',
                         style: SpTypography.tabular(SpTypography.labelSm),
                       ),
+                      const SizedBox(height: SpTokens.space4),
+                      Wrap(
+                        spacing: SpTokens.space12,
+                        children: [
+                          Text(
+                              '$bikeCount ${bikeCount == 1 ? 'bike' : 'bikes'}',
+                              style: SpTypography.labelSm),
+                          Text(emiLabel,
+                              style: SpTypography.labelSm
+                                  .copyWith(fontWeight: FontWeight.w600)),
+                        ],
+                      ),
                     ],
                   ),
                 ),
                 const SizedBox(width: SpTokens.space8),
-                Text(
-                  emiLabel,
-                  style: SpTypography.labelSm.copyWith(
-                    color: activeEmiCount > 0
-                        ? SpColors.navy
-                        : SpColors.textSecondary,
-                    fontWeight:
-                        activeEmiCount > 0 ? FontWeight.w600 : FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(width: SpTokens.space4),
                 const Icon(
                   Icons.chevron_right_rounded,
                   color: SpColors.textSecondary,

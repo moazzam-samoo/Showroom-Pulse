@@ -59,11 +59,13 @@ void main() {
     await tester.pumpAndSettle();
 
     // Documents section has PC-only CNIC guidance
+    await tester.scrollUntilVisible(find.text('CNIC & Sale Agreement'), 120);
     expect(find.text('Documents'), findsOneWidget);
     expect(find.text('CNIC & Sale Agreement'), findsOneWidget);
     expect(find.textContaining('showroom computer'), findsOneWidget);
 
     // Contract link -> 28 Contract Detail
+    await tester.ensureVisible(find.textContaining('Contract #SP-409'));
     await tester.tap(find.textContaining('Contract #SP-409'));
     await tester.pumpAndSettle();
     expect(find.byType(ContractDetailScreen), findsOneWidget);
@@ -72,6 +74,7 @@ void main() {
     expect(find.byType(CustomerProfileScreen), findsOneWidget);
 
     // Linked bike -> 20 Bike Detail
+    await tester.ensureVisible(find.text('Honda CG125 · 2026').first);
     await tester.tap(find.text('Honda CG125 · 2026').first);
     await tester.pumpAndSettle();
     expect(find.byType(BikeDetailScreen), findsOneWidget);
