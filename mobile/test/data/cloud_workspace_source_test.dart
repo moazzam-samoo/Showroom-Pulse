@@ -376,6 +376,23 @@ void main() {
       cloud.workspaceGone = true;
       expect(await s.hasNews(), isTrue);
     });
+
+    test('Cloud turned off then back on without new records returns pcCloudOn true on refresh',
+        () async {
+      final s = await synced();
+
+      cloud.pcCloudOn = false;
+      expect(await s.hasNews(), isTrue);
+      final offLoad = await s.refresh();
+      expect(offLoad, isA<Loaded>());
+      expect((offLoad as Loaded).heartbeat.pcCloudOn, isFalse);
+
+      cloud.pcCloudOn = true;
+      expect(await s.hasNews(), isTrue);
+      final onLoad = await s.refresh();
+      expect(onLoad, isA<Loaded>());
+      expect((onLoad as Loaded).heartbeat.pcCloudOn, isTrue);
+    });
   });
 
   test('the cache keeps slim records only', () async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:get/get.dart';
@@ -16,6 +18,7 @@ import '../../domain/cloud_offer.dart';
 import '../../domain/cloud_status_service.dart';
 import '../../domain/cloud_sync_service.dart';
 import '../../domain/cloud_upload.dart';
+import '../../domain/workspace_status.dart';
 import '../controllers/go_online_controller.dart';
 import '../controllers/pay_controller.dart';
 import 'pay_binding.dart';
@@ -47,9 +50,11 @@ class GoOnlineBinding {
             .run(onStage: onStage);
       },
       releaseHold: () => Publisher.releaseHold(hold),
-      onConnected: () {
-        if (Get.isRegistered<CloudSyncService>()) Get.find<CloudSyncService>().syncNow();
-        if (Get.isRegistered<CloudStatusService>()) Get.find<CloudStatusService>().refresh();
+      onConnected: () async {
+        final ws = await CloudSyncService.connectedWorkspace();
+        await WorkspaceStatus.turnOn(WorkspaceStatus(CloudConnection.statusWriter()), ws);
+        if (Get.isRegistered<CloudSyncService>()) unawaited(Get.find<CloudSyncService>().syncNow());
+        if (Get.isRegistered<CloudStatusService>()) unawaited(Get.find<CloudStatusService>().refresh());
       },
       fallbackDetails: settings == null
           ? null

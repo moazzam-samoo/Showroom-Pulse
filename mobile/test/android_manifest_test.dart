@@ -14,6 +14,13 @@ void main() {
     );
   });
 
+  test('main manifest declares https VIEW query for external browser links', () {
+    final manifest = main.readAsStringSync();
+    expect(manifest, contains('<queries>'));
+    expect(manifest, contains('<action android:name="android.intent.action.VIEW"'));
+    expect(manifest, contains('<data android:scheme="https"'));
+  });
+
   test('allowBackup is false and dataExtractionRules exclude everything', () {
     final manifest = main.readAsStringSync();
     expect(manifest, contains('android:allowBackup="false"'));

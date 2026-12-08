@@ -50,5 +50,16 @@ class WorkspaceStatus {
     }
     await signOut();
   }
+
+  /// Turn on Cloud: `pcCloudOn: true` right away so the phone leaves "Cloud off"
+  /// on the next refresh even before a publish finishes (or while sync is paused).
+  static Future<void> turnOn(WorkspaceStatus? status, String? workspace) async {
+    if (status == null || workspace == null) return;
+    try {
+      await status.writer.writeStatus(workspace, cloudOn: true);
+    } on Object catch (e) {
+      debugPrint('Cloud on not written for the phone: $e');
+    }
+  }
 }
 // Authored by: Moazzam Samoo

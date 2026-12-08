@@ -3,8 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:showroom_pulse_mobile/app.dart';
 import 'package:showroom_pulse_mobile/core/navigation/sp_routes.dart';
 import 'package:showroom_pulse_mobile/data/fixtures/sample_fixtures.dart';
+import 'package:showroom_pulse_mobile/data/policy_links.dart';
 import 'package:showroom_pulse_mobile/data/workspace_source.dart';
 import 'package:showroom_pulse_mobile/features/more/more_screen.dart';
+import 'package:showroom_pulse_mobile/features/settings/account_privacy_screen.dart';
+import 'package:showroom_pulse_mobile/state/app_state_scope.dart';
 import 'package:showroom_pulse_mobile/state/mock_app_controller.dart';
 
 void main() {
@@ -154,6 +157,86 @@ void main() {
     );
     await tester.pump();
     expect(tester.takeException(), isNull);
+  });
+
+  test('default policy links point to live showroompulse.web.app HTTPS pages', () {
+    expect(
+      publicPolicyUri(kPrivacyPageUrl),
+      Uri.parse('https://showroompulse.web.app/privacy/'),
+    );
+    expect(
+      publicPolicyUri(kDeletionPageUrl),
+      Uri.parse('https://showroompulse.web.app/account-deletion/'),
+    );
+  });
+
+  testWidgets('live owner Request account deletion launches deletion URL',
+      (tester) async {
+    final controller = MockAppController(
+      owner: FixtureWorkspaceSource(SampleFixtures.buildOwnerWorkspace()),
+    );
+    addTearDown(controller.dispose);
+    await controller.loadOwnerFromSource();
+    controller.startOwnerSession();
+
+    final opened = <Uri>[];
+    await tester.pumpWidget(
+      AppStateScope(
+        controller: controller,
+        child: MaterialApp(
+          home: AccountPrivacyScreen(
+            openUrl: (uri) async {
+              opened.add(uri);
+              return true;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final button = find.text('Request account deletion');
+    await tester.scrollUntilVisible(button, 120);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    expect(
+      opened,
+      [Uri.parse('https://showroompulse.web.app/account-deletion/')],
+    );
+  });
+
+  testWidgets(
+      'public-only policy view launches online privacy and deletion URLs',
+      (tester) async {
+    final opened = <Uri>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AccountPrivacyScreen(
+          publicOnly: true,
+          openUrl: (uri) async {
+            opened.add(uri);
+            return true;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final privacyBtn = find.text('Read full Privacy Policy online');
+    await tester.scrollUntilVisible(privacyBtn, 160);
+    await tester.tap(privacyBtn);
+    await tester.pumpAndSettle();
+
+    final deletionBtn = find.text('Request online account deletion');
+    await tester.scrollUntilVisible(deletionBtn, 160);
+    await tester.tap(deletionBtn);
+    await tester.pumpAndSettle();
+
+    expect(opened, [
+      Uri.parse('https://showroompulse.web.app/privacy/'),
+      Uri.parse('https://showroompulse.web.app/account-deletion/'),
+    ]);
   });
 }
 // Authored by: Moazzam Samoo

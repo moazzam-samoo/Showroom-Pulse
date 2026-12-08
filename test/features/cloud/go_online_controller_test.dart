@@ -201,6 +201,25 @@ void main() {
     expect(c.step.value, GoOnlineStep.connected, reason: 'remembered');
   });
 
+  test('turn off then sign in again: goes straight to Connected and fires onConnected once', () async {
+    await toUploadStep();
+    uploads.add(const CloudUploadResult(synced, matching));
+    await c.startUpload();
+    await c.approveTotals();
+    expect(connectedCalls, 1);
+
+    await account.signOut(keepUploadApproval: true);
+    connectedCalls = 0;
+    c = make();
+
+    expect(await c.signIn('ali@x.pk', 'secret123'), isTrue);
+    expect(c.step.value, GoOnlineStep.connected);
+    expect(connectedCalls, 1);
+
+    await c.refreshStatus();
+    expect(connectedCalls, 1, reason: 'already connected: does not fire twice');
+  });
+
   test('upload: totals that do not match cannot be approved', () async {
     await toUploadStep();
     uploads.add(const CloudUploadResult(synced, [TotalsRow('Bikes in stock', 3, 2, money: false)]));

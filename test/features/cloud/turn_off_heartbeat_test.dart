@@ -36,5 +36,21 @@ void main() {
     await WorkspaceStatus.turnOff(WorkspaceStatus(writer), null, signOut);
     expect(steps, ['sign out']);
   });
+
+  test('Turn on writes pcCloudOn true immediately', () async {
+    await WorkspaceStatus.turnOn(WorkspaceStatus(writer), 'ws-1');
+    expect(writer.statuses, [('ws-1', true, null)]);
+  });
+
+  test('Turn on swallows status write failure without throwing', () async {
+    writer.failStatus = const SocketException('down');
+    await WorkspaceStatus.turnOn(WorkspaceStatus(writer), 'ws-1');
+    expect(writer.statuses, isEmpty);
+  });
+
+  test('Turn on with null workspace does nothing', () async {
+    await WorkspaceStatus.turnOn(WorkspaceStatus(writer), null);
+    expect(writer.statuses, isEmpty);
+  });
 }
 // Authored by: Moazzam Samoo

@@ -60,7 +60,7 @@ class GoOnlineController extends GetxController {
   final Future<void> Function()? releaseHold;
 
   /// The showroom just went online (starts the sync indicator).
-  final void Function()? onConnected;
+  final FutureOr<void> Function()? onConnected;
 
   /// From the showroom settings, for a login that signed in on this PC
   /// without signing up here.
@@ -220,7 +220,7 @@ class GoOnlineController extends GetxController {
   Future<void> refreshStatus({bool quiet = false}) async {
     if (!_restored) await restoreSaved();
     try {
-      _apply(await account.status());
+      await _apply(await account.status());
       if (!quiet) error.value = '';
     } on CloudAccountException catch (e) {
       if (!quiet) error.value = e.message;
@@ -285,7 +285,8 @@ class GoOnlineController extends GetxController {
     if (last != null && step.value == GoOnlineStep.account) step.value = last;
   }
 
-  void _apply(GoOnlineStatus s) {
+  Future<void> _apply(GoOnlineStatus s) async {
+    final was = step.value;
     if (s.step != step.value) info.value = '';
     step.value = s.step;
     email.value = s.email;
@@ -295,6 +296,9 @@ class GoOnlineController extends GetxController {
       paidPlan.value = s.paidPlan;
       copyDeletedOn.value = s.copyDeletedOn;
       _pickPlanIfNoTrial();
+      if (was != GoOnlineStep.connected && s.step == GoOnlineStep.connected) {
+        await onConnected?.call();
+      }
     }
   }
 
@@ -333,12 +337,12 @@ class GoOnlineController extends GetxController {
 
   Future<bool> signUp(OwnerDetails details, String password) => _act(() async {
         await account.signUp(details, password);
-        _apply(await account.status());
+        await _apply(await account.status());
       });
 
   Future<bool> signIn(String email, String password) => _act(() async {
         await account.signIn(email, password);
-        _apply(await account.status());
+        await _apply(await account.status());
         if (step.value == GoOnlineStep.requestTrial || step.value == GoOnlineStep.rejected) {
           _trialDaysLoaded = false;
           await _loadTrialDays();
@@ -362,7 +366,7 @@ class GoOnlineController extends GetxController {
     await _act(() async {
       await _saveChoice();
       await account.requestTrial(details: await _detailsIfNoneSaved());
-      _apply(await account.status());
+      await _apply(await account.status());
     });
   }
 
@@ -405,7 +409,7 @@ class GoOnlineController extends GetxController {
     if (proof.period != null) await choosePeriod(proof.period!);
     await _saveChoice();
     await account.requestTrial(details: await _detailsIfNoneSaved(), payment: proof);
-    _apply(await account.status());
+    await _apply(await account.status());
     paying.value = false;
     _closePay();
   }
@@ -460,7 +464,7 @@ class GoOnlineController extends GetxController {
     if (!canApprove) return;
     await account.markUploadApproved();
     step.value = GoOnlineStep.connected;
-    onConnected?.call();
+    await onConnected?.call();
   }
 
   /// Signs out of the online account (the PC data stays as it is).
@@ -468,7 +472,7 @@ class GoOnlineController extends GetxController {
         await account.signOut();
         uploadResult.value = null;
         uploadError.value = '';
-        _apply(await account.status());
+        await _apply(await account.status());
       });
 }
 
