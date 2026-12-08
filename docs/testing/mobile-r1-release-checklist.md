@@ -2,31 +2,65 @@
 
 The Windows suite passed 769 tests. The mobile suite passed 415 tests, followed by 92 startup, entry and settings tests after isolating the production startup from fixtures. Firestore emulator runs passed 29 rules tests and 7 sync tests. The Android debug APK targets API 36 and passed 16 KB ZIP and 64-bit ELF alignment checks.
 
-## Manual verification
+After adding the credits screen, the offline Privacy policy, Windows/mobile Net Profit and Recent Activity parity fixes, and the `packages/showroom_pdf` ASCII + maker Total Profit fixes, the mobile suite passed 422 tests (`flutter analyze`: 0 issues), `packages/showroom_pdf` passed 9 tests (`dart analyze`: 0 issues), and the Windows core, investment, reports and PDF suites passed (including unchanged `parity_fixture_test`). The public website is now live on Firebase Hosting at `https://showroompulse.web.app/` (`/privacy/`, `/account-deletion/`) using `moazzamsamoo819@gmail.com` with Play-Store-safe companion wording.
 
-Use a separate test showroom on Windows with Cloud enabled. Prepare one cash sale, an open installment contract, a completed contract, an expense and at least one available bike. In the Windows Cloud panel, confirm the last publish has finished before comparing figures.
+## A–Z manual testing
 
-Build the current Windows branch before testing the pairing change. The Android debug build is available under `mobile/build/app/outputs/flutter-apk/app-debug.apk` after running `flutter build apk --debug --target-platform android-arm64` from `mobile/`.
+Is checklist ko updated Windows app, Showroom Pulse Admin aur Android phone se test karein. **Alag test showroom use karein.** Pairing removal, receipt processing aur account deletion ke liye isi test showroom ka data use karein. Har check ko `Pass`, `Fail` ya `Pending` mark karein. Fail par Android version, screen, steps, expected result aur actual result note karein. Screenshot mein personal details hide karein.
 
-| Check | Steps and expected result |
-| --- | --- |
-| First launch and Demo | With airplane mode on, launch a fresh install. Welcome opens and View Demo works. Review Home, Reports and its sample PDF. Exit Demo and reconnect. |
-| Pairing and App Lock | Open Settings → Cloud → Pair a phone on Windows. Scan the QR on Android or type the six-digit code. Approve on Windows, set the phone PIN, then restart and unlock with it. |
-| Reinstall and phone limit | Use a one-phone plan with the test phone already paired. Uninstall and reinstall with the same app signing key. Pair again and approve. The old entry is replaced and the plan still shows one linked phone. Try a different handset while the slot is full and confirm it cannot join. A pre-upgrade entry with no device match may need to be revoked once. |
-| Home | Pull to refresh and compare available cash, monthly sales and outstanding installments with the PC. Drag KPI cards, replace one of the four and open its detail sheet. Reopen the app and confirm the order remains. |
-| Stock, Installments and Customers | Test filters and search, open a bike and a contract, compare balances and payment history, and verify the customer's CNIC stays masked. Try Call and confirm the dialer opens with the customer's number. |
-| Reports and Investment | Compare the selected period on both devices. Check the four capital pools, available cash, tax collected, cancellations, remittances and closing liability against the PC. Date ranges should match before comparing totals. |
-| PDF documents | From Stock, Contract Detail, Customer Profile, Investment and all four Reports sections, open the PDF. Compare the figures and check the real pages and As of line. Save one in Downloads, tap Open, reopen from Files, and send one through Share. Confirm cancel and retry both work. |
-| Alerts and reminders | Verify due today, overdue and upcoming alerts open the right contract. Read one and restart. Turn on Due EMI Alerts, allow Android permission, and verify a reminder around 9 AM with a payment due. Turn off the toggle and verify future reminders are cancelled. |
-| Settings and privacy | Check the current Cloud plan, expiry or payment status and phone usage against Windows. Test privacy and deletion links. Clear cached documents after sharing a PDF and confirm the saved PDF in Downloads remains available. |
-| Offline, pause and revoke | Airplane mode keeps the last complete snapshot. Reconnect, turn Cloud off on the PC and confirm the status changes. Turn it back on, publish a small change and verify it syncs. Use Remove this phone with the PIN, or revoke the phone from Windows, and confirm it returns to Welcome and releases the slot. |
-| Owner-request deletion | In Showroom Pulse Admin use a disposable workspace with a paid plan and a pending proof. Under Online, choose Delete on owner’s request, enter a request reference and the exact name. Confirm the cloud copy and login are removed, the Windows local database still opens, the phone loses access, and the billing log records the request. |
+### Build aur install
+
+- Windows repo root se `flutter run -d windows` chalayein. Purani instance system tray se exit karein agar single-instance guard usay dobara kholta hai. Showroom Pulse Admin ke liye `tools/license_manager` se wahi command chalayein. Test workspace mein production wali nayi Firestore rules version verify karein.
+- Android par `mobile/build/app/outputs/flutter-apk/app-debug.apk` install karein. Naya debug APK banane ke liye `mobile` se `flutter build apk --debug --target-platform android-arm64` chalayein. USB debugging ke saath `adb devices` aur phir `adb install -r build/app/outputs/flutter-apk/app-debug.apk` use kar sakte hain. Update aur reinstall checks ke liye same signing key aur wahi phone use karein.
+
+### A–I · Setup, Welcome aur pairing
+
+| Check | Status | Kya karein | Expected result |
+| --- | --- | --- | --- |
+| **A · Test setup** | Pass | Test Windows showroom ka backup lein. Test phone, Wi-Fi aur ek alag owner Cloud email ready rakhein. | Test showroom Windows aur Admin mein pehchana ja sakta hai. |
+| **B · Windows Cloud** | Pass | Windows **Settings → Cloud** mein owner login, trial/plan aur first sync complete karein. Admin **Online** mein wahi showroom aur current plan kholein. | PC ka upload complete ho. Workspace aur plan dono taraf match karein. |
+| **C · Test data** | Pass | Windows par available new/used bikes, ek cash sale, due-today/upcoming/overdue installments, ek completed contract, ek payment, ek expense aur capital pools mein entries banayein. Tax report ke liye test sale par tax aur ek remittance add karein. Last sync complete hone dein. | Windows par har test record aur uska expected total note ho. |
+| **D · Fresh launch** | Pass | Fresh install ko airplane mode mein kholein. | Splash ke baad Welcome aaye. About Us top left, Privacy top right, aur Pairing aur View Demo dikhain. |
+| **E · About Us aur Privacy** | Pass | Welcome ke top par **About Us** kholein. Dono logos, Moazam, Tameer aur Shumaila ka order, roll numbers, roles aur **About the App** section verify karein. Back karke **Privacy** offline kholein. Owner mode mein **More** aur **Settings** se About Us phir check karein. | University of Sindh aur IMCS ke logos side by side ek size mein dikhain. Offline policy readable ho. Back sahi screen par aaye. |
+| **F · Demo** | Pass | Airplane mode mein **View Demo → Start Demo**. Home, Reports, Stock, Installments aur sample PDF dekhein. **More → Exit Demo**. | Demo sample data dikhaye. Exit par Welcome aaye. |
+| **G · QR pairing** | Pass | Internet lagayein. Windows **Settings → Cloud → Pair a phone** kholein. Android **Enter Pairing Code → Scan QR**, camera permission dein aur Windows par **Allow** karein. | Sahi showroom aur phone name aaye. Android waiting se PIN setup par jaye. PC par ek phone linked ho. |
+| **H · Typed pairing aur errors** | Pass | Test slot remove karke type karne wali pairing bhi try karein. Galat, expired aur used code try karein. Ek fresh request Windows par **Deny** karein. Phir fresh code approve karein. | Har case ka clear message aaye. Sirf valid approval access de. |
+| **I · App Lock** | Pass | PIN set karein, app close/reopen karein, wrong PIN phir correct PIN. Test ke end mein **Forgot PIN** bhi try karein aur dobara pair karein. | Correct PIN access de. Bar-bar wrong PIN par wait aaye. Forgot PIN phone ka access release karke pairing mangta hai. |
+
+### J–S · Screens aur figures
+
+| Check | Status | Kya karein | Expected result |
+| --- | --- | --- | --- |
+| **J · Home** | Pass | Pull to refresh karein. Available cash, monthly sales, stock aur upcoming installments PC se compare karein. Recent Activity mein har transaction (sale, payment, expense, stock added, capital, withdrawal) aur View All check karein. | Synced status aur As of time update hon. Totals same date range ke liye match karein. |
+| **K · KPI cards** | Pass | **Customize cards** se ek card replace karein. Available Cash ko Monthly Sales ki position mein drag karein. Total Profit, Total Expenses aur Maintenance Spend ke popups check karein. App reopen karein. | Chaar cards hon. Card move par destination ka theme le aur order save rahe. Details Windows ledger se match karein. |
+| **L · Stock** | Pending | Search maker/model/engine/chassis, status aur new/used filters. Bike kholo, papers aur prices compare karo, phir Back. | Filter aur scroll preserved hon. Bike detail Windows se match kare. |
+| **M · Installments** | Pending | Today, Overdue, This Week aur All try karein. Active aur completed contract kholein. Windows par payment record karke publish karein. | Status chips clearly readable hon. Schedule, due dates, payment history aur remaining balance update hon. |
+| **N · Customers** | Pending | Name, phone aur masked CNIC digits se search karein. Profile, contract aur bike links kholein. **Call** karke dialer check karein. | CNIC masked ho, matching customer aaye aur dialer correct number dikhaye. |
+| **O · Investment** | Pending | Personal, Partnership, Other aur Loan pools kholein. Invested, allocated, returned aur available figures compare karein. | Har pool Windows Investment se match kare. Tax liability alag dikhe jab applicable ho. |
+| **P · Reports** | Pass | Today, This Week, This Month, All Time aur chart bucket change karein. Sales & Profit, Expenses, Outstanding EMIs, Stock Valuation, Tax aur Profit PDF check karein. | Dates aur chart selection sahi hon. Same period ka profit, expenses aur tax totals Windows se match karein. Tax cancellation ya remittance apni actual date mein lage. |
+| **Q · Alerts** | Pending | Due today, overdue aur upcoming alerts check karein. Ek alert kholein aur Mark all read use karein. App restart karein. | Alert correct contract khole. Read state aur unread badge restart ke baad sahi hon. |
+| **R · EMI reminders** | Pending | **Settings → Due EMI Alerts** on karein. Ek dafa permission deny, phir Android Settings se allow karein. Due-payment test phone par next scheduled morning check karein. Toggle off bhi test karein. | Permission deny par clear feedback aaye. Allowed hone par reminder local time mein taqriban 9 baje aaye. Off par scheduled reminders cancel hon. |
+| **S · Settings aur plan** | Pending | App **Settings** mein Cloud plan, end date, phone usage aur payment status dekhein. Disposable workspace mein Admin/PC par plan ya proof state change karke sync karein. | Sahi current plan aur paid/trial/expired ya receipt status reflect ho. |
+
+### T–Z · PDFs, privacy, offline aur release
+
+| Check | Status | Kya karein | Expected result |
+| --- | --- | --- | --- |
+| **T · 8 PDF documents** | Pending | Stock filtered list, Contract Detail, Customer Profile, Investment aur Reports ki chaar sections se PDF open karein. Ek multi-page PDF check karein. **Save PDF → Downloads → Open**, Files app se reopen, **Share**, aur Save dialog cancel test karein. | Real pages, correct totals, As of line aur filename dikhain. Cancel par koi file write na ho. Share mein PDF attachment mile. |
+| **U · Private cache** | Pending | Ek PDF share karne ke baad **More → Account & Privacy → Clear cached documents**. Privacy Policy khol kar offline text check karein. Files app mein Downloads wala PDF phir kholein. | Temporary PDF copies aur cache size clear hon. Export ki hui Downloads copy ab bhi khule. |
+| **V · Offline sync** | Pending | Paired phone par airplane mode karein. Home, Stock, Customer aur contract dobara kholein. Internet wapas kar ke PC par test change publish karein. | Offline mein last complete copy aur status aaye. Reconnect par naya complete snapshot aaye. |
+| **W · Cloud off/on** | Pending | Windows par Cloud off karein jab phone online ho. Phone refresh karein. Phir PC se Cloud on karke test update publish karein. | Phone Cloud status change dikhaye. On ke baad naya data phir sync ho. |
+| **X · Phone slot aur revoke** | Pending | One-phone plan par same phone uninstall/reinstall kar ke pair karein. Doosra phone full slot par try karein. Pehle Windows **Revoke**, phir alag pairing par phone ka **Remove this phone** aur PIN test karein. | Same phone ek hi slot use kare. Doosra handset full plan par join na kare. Old entry mein device identity absent ho to ek baar revoke karein. Revoked/removed phone access aur cache clear kare. |
+| **Y · Public pages aur account deletion** | Partial (Pages live at `https://showroompulse.web.app/`; Admin disposable deletion Pending) | Live HTTPS **Privacy** aur **Account deletion** pages browser/incognito se kholein. Delete button se request email khol kar recipient aur subject check karein. Sirf disposable paid workspace mein Admin → Online → **Delete on owner’s request** test karein. Request reference aur exact showroom name dein. | Public pages login ke baghair khulein. Request verified support inbox (`moazzamsamoo819@gmail.com`) ko address ho. Admin deletion ke baad phone access, Cloud login aur Cloud copy remove hon. Windows local data aur billing record verify karein. |
+| **Z · Final release smoke** | Pending | Small phone, large text, rotation, offline launch aur signed APK par A–Y dobara check karein. QR scan, cache reopen aur PDF preview 16 KB Android image par bhi check karein. | Layout readable rahe, koi crash na ho, signed build par official policy links work karein. |
 
 ## Release build
 
-The owner supplies two publicly reachable HTTPS pages and an Android upload key. Set `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in `mobile/android/key.properties`, which Git ignores. Keep the key and credentials out of the repo. From `mobile/`, pass the same defines to both builds.
+The [policy website](../../website/README.md) is live at `https://showroompulse.web.app/` with support inbox `moazzamsamoo819@gmail.com`. Set `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in `mobile/android/key.properties`, which Git ignores. Keep the key and credentials out of the repo. From `mobile/`, pass both live HTTPS URLs to the release builds:
 
 ```powershell
+$env:SHOWROOM_PRIVACY_URL="https://showroompulse.web.app/privacy/"
+$env:SHOWROOM_DELETION_URL="https://showroompulse.web.app/account-deletion/"
 flutter build appbundle --release --dart-define=SHOWROOM_PRIVACY_URL=$env:SHOWROOM_PRIVACY_URL --dart-define=SHOWROOM_DELETION_URL=$env:SHOWROOM_DELETION_URL
 flutter build apk --release --dart-define=SHOWROOM_PRIVACY_URL=$env:SHOWROOM_PRIVACY_URL --dart-define=SHOWROOM_DELETION_URL=$env:SHOWROOM_DELETION_URL
 ```

@@ -27,6 +27,7 @@ The app's code is in `lib/` and its tests are in `test/`. Start with [`../README
 - [MASTER_IMPLEMENTATION_PLAN.md](architecture/MASTER_IMPLEMENTATION_PLAN.md): master technical documentation (v3.0)
 
 **testing/**
+- [Mobile A–Z manual and release checklist](testing/mobile-r1-release-checklist.md) covers Windows setup, Android owner flows, PDFs, privacy and Play release validation.
 - [TESTING_GUIDE.md](testing/TESTING_GUIDE.md): the tests to write for each kind of change, how to write them here, and known gaps. **Read before changing code.**
 
 **design/**
@@ -34,7 +35,8 @@ The app's code is in `lib/` and its tests are in `test/`. Start with [`../README
 - [mobile-design-system.md](design/mobile-design-system.md): mobile brand, tokens, components, responsive layouts, transaction states and Figma handoff
 - [mobile-figma-ui-ux-prompt.md](design/mobile-figma-ui-ux-prompt.md): prompt for the Figma design of the mobile app (46 screens) and six Windows cloud-setup frames
 - [mobile-r1-ui-master-prompt.md](design/mobile-r1-ui-master-prompt.md): Android-only Flutter UI prototype brief with R1 screen mapping, local fixtures, read-only navigation and PDF preview flows
-- [website-figma-ui-ux-prompt.md](design/website-figma-ui-ux-prompt.md): 14 website pages and eight Windows update frames, including setup downloads, release notes and support
+- [website-figma-ui-ux-prompt.md](design/website-figma-ui-ux-prompt.md) covers setup downloads, release notes, support, public policies and eight Windows update frames.
+- [Public policy pages](../website/README.md) contains the Privacy Policy and Account Deletion pages with local preview and hosting steps.
 - [website-design-system.md](design/website-design-system.md): shared brand, responsive layouts, components and feedback for website downloads and Windows updates
 - [website-admin-figma-ui-ux-prompt.md](design/website-admin-figma-ui-ux-prompt.md): 18 private admin screens for Windows releases, Google Play, website content, media and publishing history
 

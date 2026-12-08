@@ -7,7 +7,7 @@ This is the historical UI prototype checklist. The current owner app uses real C
 - **Source of truth:** [mobile-r1-ui-master-prompt.md](../design/mobile-r1-ui-master-prompt.md) · [multi-branch-sync-mobile.md](multi-branch-sync-mobile.md#7-mobile-app) · [mobile-design-system.md](../design/mobile-design-system.md) · [showroom_pulse_mobile_design_system.md](../design/showroom_pulse_mobile_design_system.md)
 - **Implementation plan:** [mobile-r1-ui-implementation.md](mobile-r1-ui-implementation.md)
 - **Status values:** `todo` | `built` | `tested by owner` | `committed`
-- **Progress:** `22 / 25` done (1 Foundation + 22 screen families + 1 shared PDF preview + 1 final verification & README)
+- **Progress:** `24 / 25` original tasks implemented and committed. Final live-device and release verification remains. About Us was added after the original screen inventory.
 
 ---
 
@@ -49,9 +49,11 @@ This is the historical UI prototype checklist. The current owner app uses real C
 | [x] | `28` | Contract Detail (read-only) | `Mobile App UI/28 · Contract Detail.png` | Verified balance, customer/bike links (→ `31` / → `20`), terms, payment history, **full** installment schedule (all 6 EMIs on `#SP-409`), `Download PDF` → `P1`. Excludes `Collect Payment` button & `28 · Collect Payment.png` sheet | `committed` |
 | [x] | `30` | Customers (read-only) | `Mobile App UI/30 · Customers.png` | Search name/phone/masked CNIC, initials avatars (no photos), masked identifiers only, row → `31`, empty & No results variants | `committed` |
 | [x] | `31` | Customer Profile (read-only) | `Mobile App UI/31 · Customer Profile.png` | Masked phone/CNIC, simulated `Call` preview action (no dialer/permission), Contracts & Bikes links (→ `28` / → `20`), CNIC unavailable PC-guidance card, `Download PDF` → `P1` | `committed` |
-| [ ] | `44` | Investment & Capital (read-only) | `Mobile App UI/44 · Investment & Capital.png` | Invested/Allocated/Returned/Available summary, all 4 capital pools (`Personal`, `Partnership`, `Other`, `Borrowed Capital`), separate `Tax Liability`, `Download PDF` → `P1`. Excludes capital add/edit/withdraw | `built` |
-| [ ] | `P1` | Shared PDF Preview & Mock Save/Share | `multi-branch-sync-mobile.md` §7 | Reusable full-screen preview from `13`, `19`, `28`, `31`, `44`; showroom, `Saddar`, period, page count, `As of` timestamp; mock Save picker (cancel/success/fail+retry), mock Share sheet; Demo preview disables Save & Share with explanation; incomplete/no-cache unavailable state | `built` |
+| [x] | `44` | Investment & Capital (read-only) | `Mobile App UI/44 · Investment & Capital.png` | Invested, allocated, returned and available for all four pools. Tax liability and PDF download. | `committed` |
+| [x] | `P1` | Shared PDF Preview and Save/Share | `multi-branch-sync-mobile.md` §7 | Real preview and Android file actions on owner screens, simulated flows in Demo. | `committed` |
 | [ ] | `V1` | Final Verification & `mobile/README.md` | All R1 refs | Responsive matrix (`360`, `390×844`, `390×884`, `430`), large text (`1.3×`/`1.6×`), open keyboard, reduced motion, store-safe copy audit test, `mobile/README.md` (run steps, credentials, screen list, known diffs), clean `flutter analyze` + `flutter test` + debug APK / offline launch check | `built` |
+
+About Us and offline Privacy are available from Welcome. About Us is also in More and Settings. The [A–Z checklist](../testing/mobile-r1-release-checklist.md) covers current device checks.
 
 ---
 

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Request deletion of your Showroom Pulse Cloud account and online showroom copy.">
+  <meta property="og:title" content="Account Deletion | Showroom Pulse">
+  <meta property="og:image" content="../assets/app_logo.jpeg">
+  <title>Account Deletion | Showroom Pulse</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/app_logo.svg">
+  <link rel="apple-touch-icon" href="../assets/app_logo.jpeg">
+  <link rel="stylesheet" href="../policy.css">
+  <script src="../policy-contact.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="page-width header-inner">
+      <a class="brand-link" href="../">
+        <img class="brand-logo" src="../assets/app_logo.svg" alt="Showroom Pulse logo" width="34" height="34">
+        <span>Showroom Pulse</span>
+      </a>
+      <nav aria-label="Primary pages">
+        <a href="../">Home</a>
+        <a href="../privacy/">Privacy Policy</a>
+        <a href="./" aria-current="page">Account Deletion</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-width">
+    <div class="intro">
+      <span class="eyebrow">Showroom Pulse · Account &amp; Data Deletion</span>
+      <h1>Request Account Deletion</h1>
+      <p>Showroom owners can request permanent deletion of their Showroom Pulse Cloud account and online showroom data copy here.</p>
+    </div>
+
+    <section aria-labelledby="request">
+      <h2 id="request">Send Your Deletion Request</h2>
+      <ol>
+        <li>Enter your showroom name and the email address registered with your Showroom Pulse Cloud account (optional, to pre-fill your email).</li>
+        <li>Click <strong>Start Deletion Request</strong> to open an email from your registered Cloud email address, or click <strong>Copy Request Text</strong> to paste into webmail.</li>
+        <li>Reply to our team's ownership confirmation message from your registered Cloud email.</li>
+      </ol>
+
+      <div class="callout-warn">
+        <strong>Security reminder:</strong> Never send passwords, App Lock PINs, pairing codes, customer CNIC photos, or private documents.
+      </div>
+
+      <form class="deletion-form" data-deletion-form onsubmit="return false;">
+        <div class="field">
+          <label for="showroomName">Showroom name</label>
+          <input id="showroomName" name="showroomName" type="text" placeholder="e.g., E-Motors">
+        </div>
+        <div class="field">
+          <label for="cloudEmail">Registered Cloud email</label>
+          <input id="cloudEmail" name="cloudEmail" type="email" placeholder="owner@example.com">
+        </div>
+        <div class="field">
+          <label for="extraNotes">Additional notes (optional)</label>
+          <textarea id="extraNotes" name="extraNotes" placeholder="Optional details for our support team"></textarea>
+        </div>
+      </form>
+
+      <div class="btn-row">
+        <a class="button primary" data-policy-contact="deletion" hidden>Start Deletion Request</a>
+        <button class="button" type="button" data-copy-deletion hidden>Copy Request Text</button>
+        <button class="button" type="button" data-copy-email hidden>Copy Email Address</button>
+      </div>
+      <p class="contact-meta" data-contact-status>Support email: moazzamsamoo819@gmail.com</p>
+      <p class="copy-feedback" data-copy-feedback hidden></p>
+    </section>
+
+    <section aria-labelledby="effects">
+      <h2 id="effects">What Happens After Verification</h2>
+      <p>Verified deletion requests are completed within <strong>30 days</strong>, and a confirmation email is sent to your registered Cloud address.</p>
+      <dl>
+        <dt>Deleted online</dt>
+        <dd>Your Firebase Cloud login, online showroom records, connected phone entries, and pending pairing requests are permanently removed. Paired Android phones immediately lose sync access and clear their local offline showroom cache.</dd>
+        <dt>Minimal service records</dt>
+        <dd>Only minimal technical or security records required to prevent abuse or meet legal obligations may be retained.</dd>
+        <dt>Kept safely on your devices</dt>
+        <dd>Your local Windows showroom database, local checkpoints/backups, and any PDF files you already exported or shared remain untouched on your devices.</dd>
+      </dl>
+    </section>
+
+    <section aria-labelledby="phone">
+      <h2 id="phone">Unlink Only an Android Phone</h2>
+      <p>If you only want to disconnect your phone without deleting your Windows Cloud account, open the Android app and go to <strong>More → Account &amp; Privacy → Remove this phone</strong> (or click <strong>Revoke</strong> in Windows <strong>Settings → Cloud</strong>). Both actions immediately clear the phone's offline cache and require a new QR pairing to reconnect.</p>
+      <div class="btn-row">
+        <a class="button" href="../privacy/">Read Privacy Policy</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="page-width footer-inner">
+      <span class="footer-brand">
+        <img src="../assets/app_logo.svg" alt="" width="24" height="24">
+        <span>Showroom Pulse</span>
+      </span>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="../privacy/">Privacy Policy</a>
+        <a href="./">Account Deletion</a>
+      </div>
+      <span>Updated December 2026</span>
+    </div>
+  </footer>
+</body>
+</html>

@@ -12,6 +12,29 @@
 
 **Review history:** written 2026-12-07; decisions M1–M12 made by the owner the same day; revised the same day after an external review (sign-out slot, pairing protocol, privacy, complete copies, figure parity, settings parity, PDF save, reminders, deletion, release gate, wording) and a second self-review (release INTERNET permission, Android backup, reinstall slots, status order). Revised again after a second external review: no fallback for old PCs, rules written field by field and tested on the emulator before publishing (new Task 1b), payment status written apart from uploads, pairing and sign-out survive an app kill, one immediate wipe, last saved copy kept on errors, paid deletion that resumes and keeps Windows' "deleted" signal, business time zone, server-corrected clock, target API / 16 KB / tester rule in the release gate.
 
+## Implementation status
+
+The baseline tasks below are implemented. Commit references identify where each feature landed. Use the [A–Z test checklist](../testing/mobile-r1-release-checklist.md) to record device and release results.
+
+| Task | Status and evidence |
+| --- | --- |
+| 0 · Firebase bootstrap and Android manifest | Complete in `465d08f`. Startup, Demo and manifest tests passed. Current release signing is tracked under Task 13. |
+| 1 · Sync data core and encrypted cache | Complete in `5f7fec9`. Pull, cache, mapping and PC/mobile fixture parity are covered by automated tests. |
+| 1b · Windows heartbeat and rules | Complete in `2e4902b`. Firestore emulator rules and sync suites passed. Confirm the deployed rules version in the target Firebase project before live testing. |
+| 2 · QR and code pairing | Complete in `f7c1cbd`. Reinstall and full-plan same-phone replacement are covered in `d058970` and `4dff80e`. |
+| 3 · PIN, session and revoke | Complete in `1e22a85`. Offline startup, App Lock, revoke and local cleanup have automated coverage. |
+| 4 · Home and sync status | Complete in `24b0bcc` + follow-up parity fix. Draggable KPI cards, full showroom Recent Activity + View All sheet, and Net Profit expense-deduction parity are tested. |
+| 5 · Stock and Bike Detail | Complete in `64518d3`. Owner authorized commit after the screen and debug launch checks. |
+| 6 · Installments and Contract Detail | Complete in `a031cfd`. Owner accepted the screen and darker status chips. |
+| 7 · Customers and Customer Profile | Complete in `7b5346b`. Owner accepted the screen. |
+| 8 · Investment & Capital | Complete in `870e106`. Owner accepted the screen. |
+| 9 · Reports | Complete in `f117e96` + follow-up Expenses breakdown sheet and Windows Net Profit/refresh alignment. Automated parity and UI checks pass. |
+| 10 · Alerts and reminders | Complete in `c86c4d8`. Automated checks passed. The Android notification permission and morning delivery checks are in the A–Z checklist. |
+| 11 · Settings, More and privacy | Complete in `c86c4d8` and `9422f3e`. Offline privacy copy, direct policy navigation and the About Us page are implemented. |
+| 11b · Owner-request deletion | Complete in `96431d0`. Admin and interrupted deletion tests passed. The disposable live workspace check remains. |
+| 12a–e · PDFs | Complete in `c86c4d8` + `ReportPdfKit.safeText` ASCII normalization and `Profit By Maker` per-row `Total Profit` fix (`packages/showroom_pdf`: 9/9 passed). Native file picker, viewer and share-sheet verification is in the A–Z checklist. |
+| 13 · Release gate | Mobile (422 tests, `flutter analyze` 0 issues) and Windows suites, encrypted cache checks, Firestore emulator suites, debug build, 16 KB static verification, and live Firebase Hosting (`https://showroompulse.web.app/` with `moazzamsamoo819@gmail.com`) are complete. Remaining: Android upload keystore (`mobile/android/key.properties`), signed release APK/AAB, and checklist checks `L–O`, `Q–X`, disposable deletion, `Z`. |
+
 ## Global Constraints
 
 - Repo rules in [AGENTS.md](../../AGENTS.md): test first (failing test, watch it fail, then code); every Dart file ends with `// Authored by: Moazzam Samoo`; commits end with the `Co-Authored-By` line; branch `feature/multi-branch-sync`; never push unless asked.
@@ -324,7 +347,7 @@ class SessionStore {
 - [ ] **Step 3:** Add `android/app/google-services.json` and `flutter_*.png` to `mobile/.gitignore`; delete the stray `mobile/flutter_01.png`.
 - [ ] **Step 4:** `flutter analyze` and `flutter test` are clean; `flutter build apk --debug` **and** `flutter build apk --release` both succeed. Print the debug SHA-1 (`gradlew signingReport`) for the owner's optional API-key restriction.
 - [ ] **Owner check:** install the debug APK → Welcome looks the same → View Demo works → Exit Demo.
-- [ ] **Step 5: Commit** `feat(mobile): Firebase on Android, release manifest (no screen change)`.
+- [x] Committed in `465d08f`.
 
 ### Task 1: Data core — clock, parity fixture, pull, complete copies, encrypted cache, map (no screen change)
 
@@ -391,10 +414,10 @@ It writes `test/fixtures/parity/records.json` (`CloudRecords.snapshot`) and `tes
     - `403 throws PermissionDenied`
   - `app_clock_test`: `screens use the injected clock` (pump Home with `FixedClock(2027-01-05)` → "05 Jan 2027" under Today's Sales).
 - [ ] **Step 2:** Run them; all fail.
-- [ ] **Step 3:** Implement. Where a parity figure differs, move that Windows rule into `showroom_domain` and call it from both apps (Windows tests must stay green).
+- [x] **Step 3:** Implement. Where a parity figure differs, move that Windows rule into `showroom_domain` and call it from both apps (Windows tests must stay green).
 - [ ] **Step 4:** `dart test` in `packages/showroom_firestore` and `packages/showroom_domain`; `flutter test` in `mobile/` and the Windows sync tests — all pass.
 - [ ] **Owner check:** nothing on screen; the agent shows the test run and the parity table (each figure, Windows vs phone). The phone app still runs on fixtures.
-- [ ] **Step 5: Commit** `feat(mobile): pull complete copies, encrypted cache and parity-checked mapping`.
+- [x] Committed in `5f7fec9`.
 
 ### Task 1b: PC heartbeat, payment status and Firestore rules (rules tested on the emulator, published before Task 2)
 
@@ -487,12 +510,12 @@ allow update: if signedIn() && request.auth.uid == uid
     - `a failed heartbeat or status write does not fail the publish or the payment`
   - license_admin `member_delete_test`: `revoke sets revoked and never deletes the member doc`; `only the workspace delete removes member docs` (the §A step 1 rule).
 - [ ] **Step 2:** Run (`npm test` in `firebase/rules_test`, which runs `firebase emulators:exec`, and the Windows tests); they fail.
-- [ ] **Step 3:** Change `firebase/firestore.rules` and the Windows code; all pass. The existing live tests in `tools/sync_spike` still pass on the emulator when pointed at it. The full Windows suite stays green.
+- [x] **Step 3:** Change `firebase/firestore.rules` and the Windows code; all pass. The existing live tests in `tools/sync_spike` still pass on the emulator when pointed at it. The full Windows suite stays green.
 - [ ] **Step 4 (owner):** publish `firebase/firestore.rules` in the Firebase console (Firestore → Rules → paste → Publish). This is the only rules publish in this plan. Publish the rules **before** running the new Windows build: the old rules refuse the heartbeat (harmless, it is retried), but the new rules must be live before the phone needs it.
 - [ ] **Owner check:**
   1. After publishing, run the new Windows build: the PC keeps syncing (indicator green), and Settings → Cloud still works (the Pair a phone screen opens, the Pay screen opens).
   2. The agent reads `workspaces/<ws>` (sync_spike tool) and shows `pcSeenAt`, `publishedSeq` and `pcCloudOn: true`; after a new sale on the PC, `publishedSeq` moves up within a minute.
-- [ ] **Step 5: Commit** `feat(sync): PC heartbeat, payment status and rules, tested on the emulator`.
+- [x] Committed in `2e4902b`.
 
 ### Task 2: 03 Enter Pairing Code + 09 Device Access + Welcome (real pairing)
 
@@ -566,7 +589,7 @@ Elements to wire:
     - `app killed after Allow: the next start finds the active member and opens App Lock setup`
     - `app killed while waiting: the next start resumes polling`
     - `the session is saved before Approved is shown`
-- [ ] **Steps 2–4:** fail → implement → analyze + tests clean.
+- [x] **Steps 2–4:** fail → implement → analyze + tests clean.
 - [ ] **Owner check:**
   1. On the PC: Settings → Cloud → Pair a phone.
   2. On the phone: Welcome shows **Enter Pairing Code** as the main button and no Sign In. Tap it; the phone name shows your phone model.
@@ -577,7 +600,7 @@ Elements to wire:
   6a. Repeat; after Verify, swipe the phone app away (close it). Press **Allow** on the PC. Open the phone app → it goes straight to App Lock setup.
   7. A wrong code → the error text. A code older than 10 minutes → the expired text.
   8. On the PC, Settings → Cloud lists the phone under Phones.
-- [ ] **Step 5: Commit** `feat(mobile): 03 and 09 pair with the PC for real`.
+- [x] Committed in `f7c1cbd`.
 
 ### Task 3: 01 Splash + 10 App Lock + 08 Choose Showroom (PIN, session, revoke, wipe)
 
@@ -628,7 +651,7 @@ Elements to wire:
     - `offline start with cache opens with cached data`
     - `offline first start without cache shows the no-snapshot state`
     - `Skip and fingerprint are hidden`
-- [ ] **Steps 2–4:** fail → implement → clean.
+- [x] **Steps 2–4:** fail → implement → clean.
 - [ ] **Owner check:**
   1. Close and reopen the app. The lock shows your showroom name. The right PIN opens it; a wrong PIN shows the error; 5 wrong PINs make it wait.
   2. Leave the app for 2 minutes → it locks. Leave it for 10 seconds → it does not.
@@ -636,7 +659,7 @@ Elements to wire:
   4. Open a contract on the phone. On the PC, **Revoke** the phone, then pull down on the phone → the contract closes and "Removed on the PC" shows at once. Pair again → it works.
   5. Forgot PIN → confirm → Welcome. On the PC the phone shows as removed and a new pairing is allowed even on a 1-phone plan.
   6. Airplane mode → Forgot PIN → Welcome at once. Turn airplane mode off and open the app → on the PC the phone now shows as removed.
-- [ ] **Step 5: Commit** `feat(mobile): 01, 08 and 10 real PIN lock, session and wipe`.
+- [x] Committed in `1e22a85`.
 
 ### Task 4: 11 Owner Home + sync chip
 
@@ -668,14 +691,14 @@ Elements to wire:
     - `refresh_scheduler`: resume after 61 s refreshes and after 30 s does not; the 5-minute foreground timer runs; it stops in the background
     - `blocked_states_test`: for every tab (Home, Stock, Installments, Contract Detail, Customers, Customer Profile, Investment, Reports, Alerts), `errorRetry` and `offlineCached` with a cache show the data; `errorRetry`, `offlineNoCache` and `loading` without a cache show the blocked state
     - `waiting for the PC's first complete upload shows the waiting screen with Check Again`
-- [ ] **Steps 2–4:** fail → implement → clean.
+- [x] **Steps 2–4:** fail → implement → clean.
 - [ ] **Owner check:**
   1. Phone Home shows your showroom name, a green **Synced** chip and a time within the last 5 minutes.
   2. Today's Sales (including an installment sale's down payment), Available Cash and Due EMIs equal the PC Dashboard.
   3. On the PC, add a capital injection. Pull down on the phone → Available Cash changes.
   4. Put the phone in airplane mode and pull down → amber **Offline** with the same time.
   5. On the PC, Settings → Cloud → Turn off Cloud. Pull down on the phone → "Cloud off on PC". Turn Cloud on again → back to Synced.
-- [ ] **Step 5: Commit** `feat(mobile): 11 Owner Home on live data`.
+- [x] Committed in `24b0bcc`.
 
 ### Task 5: 19 Stock + 20 Bike Detail
 
@@ -705,13 +728,13 @@ Elements to wire:
   - `detail shows purchase and asking price`
   - `deleted bike shows Bike not found`
   - `offline states`
-- [ ] Implement (data only); analyze + tests clean.
+- [x] Implement (data only); analyze + tests clean.
 - [ ] **Owner check:**
   1. The Stock pill counts equal the PC Inventory (Available, Installment, Sold).
   2. Search an engine number from the PC.
   3. Open a used bike and a sold bike: the prices and papers text match the PC.
   4. Sell a bike on the PC, pull down → it moves from Available to Sold.
-- [ ] **Commit** `feat(mobile): 19 and 20 on live data`.
+- [x] Committed in `64518d3`.
 
 ### Task 6: 27 Installments + 28 Contract Detail
 
@@ -742,7 +765,7 @@ Elements to wire:
 - [ ] **Owner check:**
   1. Pick 3 contracts: one overdue, one with a discount, one completed. For each, the next due date, remaining balance, status and contract number equal the PC Installments screen.
   2. On the PC, record a payment. Pull down → the balance and history change.
-- [ ] **Commit** `feat(mobile): 27 and 28 on live data`.
+- [x] Committed in `a031cfd`.
 
 ### Task 7: 30 Customers + 31 Customer Profile
 
@@ -766,7 +789,7 @@ Elements to wire:
   - `Call opens tel: with the full number`
   - `offline states`
 - [ ] **Owner check:** the customer count and one customer's history match the PC Customers screen; the CNIC is masked; Call opens the dialer with the right number.
-- [ ] **Commit** `feat(mobile): 30 and 31 on live data`.
+- [x] Committed in `7b5346b`.
 
 ### Task 8: 44 Investment & Capital
 
@@ -783,7 +806,7 @@ Elements to wire:
   - `tax card hidden when tax off and empty`
   - `offline states`
 - [ ] **Owner check:** each pool and the totals equal the PC Investment screen; the tax figures equal Reports → Tax on the PC.
-- [ ] **Commit** `feat(mobile): 44 on live data`.
+- [x] Committed in `870e106`.
 
 ### Task 9: 13 Reports
 
@@ -800,7 +823,7 @@ Elements to wire:
   - `ranges by AppClock`
   - `month labels follow the clock`
 - [ ] **Owner check:** for This Month and All Time, sales, profit, expenses and net profit equal the PC Reports screen.
-- [ ] **Commit** `feat(mobile): 13 Reports on live data`.
+- [x] Committed in `f117e96`.
 
 ### Task 10: 12 Alerts + EMI reminders (local only, M9)
 
@@ -842,7 +865,7 @@ Alerts are built on each refresh (`AlertBuilder.build(dataset, syncStatus, subsc
   2. Next morning at 9 the phone shows the reminder.
   3. Record that payment on the PC, open the phone → the next reminders no longer count it.
   4. Switch off → no reminder the next morning.
-- [ ] **Commit** `feat(mobile): 12 Alerts and local EMI reminders on live data`.
+- [x] Committed in `c86c4d8`.
 
 ### Task 11: 15 Settings + 16 Account & Privacy + More
 
@@ -887,7 +910,7 @@ Alerts are built on each refresh (`AlertBuilder.build(dataset, syncStatus, subsc
   3. Sign out → Welcome; on the PC the phone shows as removed; pairing again works.
   4. Account & Privacy → **Remove this phone** → PIN → Welcome; on the PC the phone shows as removed. Pair again.
   5. **Request account deletion** opens the web page; the privacy link opens its page.
-- [ ] **Commit** `feat(mobile): 15, 16 and More on live data`.
+- [x] Committed in `c86c4d8`.
 
 ### Task 11b: License Manager — Delete on owner's request (M11)
 
@@ -938,7 +961,7 @@ Kept on purpose: `billing_log` payment lines (money records) and `trials/pc_…`
 - [ ] **Owner check:** on a test showroom (a `sim-…@example.com` owner on a paid plan, with a paired test phone):
   1. Delete on owner's request → the online copy, its phones and its login are gone. The phone wipes itself and shows the deleted message. The PC shows the deleted-account text, and its data is all there.
   2. Do it again on a second test showroom, and close the License Manager after the first steps (the agent adds a debug stop after step 3). Reopen → Resume → it finishes.
-- [ ] **Commit** `feat(license-manager): delete a showroom's online data on the owner's request`.
+- [x] Committed in `96431d0`.
 
 ### Task 12: PDFs with the Windows document code (one document per step, each owner-checked)
 
@@ -959,22 +982,22 @@ Each sub-task moves the builder code from the Windows service **as is** (no rede
 | Logo | the showroom logo is a PC file (not synced in R1), so the app logo is used — the same fallback Windows uses when there is no logo |
 | Demo | keeps the simulated Save/Share sheet |
 
-- [ ] **12a Contract statement (28)** ← `StatementService.generateSingleStatement`. Tests: `package builds a statement with the contract's rows and totals` (bytes start with `%PDF`, page count ≥ 1, text contains the contract number and remaining balance); Windows `statement_service_test` still passes.
-- [ ] **12b Customer statement (31)** ← `ReportPdfService.generateCustomerStatement`.
-- [ ] **12c Investment report (44)** ← `ReportPdfService.generateInvestmentReport`.
-- [ ] **12d Reports (13), one PDF per report section**, all four required:
+- [x] **12a Contract statement (28)** ← `StatementService.generateSingleStatement`. Tests: `package builds a statement with the contract's rows and totals` (bytes start with `%PDF`, page count ≥ 1, text contains the contract number and remaining balance); Windows `pdf_services_test.dart` still passes.
+- [x] **12b Customer statement (31)** ← `ReportPdfService.generateCustomerStatement`.
+- [x] **12c Investment report (44)** ← `ReportPdfService.generateInvestmentReport`.
+- [x] **12d Reports (13), one PDF per report section**, all four required:
   - Sales & Profit ← `generateProfitReport` (and `generateRevenueStatement` for its table);
   - Outstanding Installments — new, built with `pdf_kit`, rows = active contracts with remaining and next due date (same figures as 27);
   - Stock Valuation — new, rows = available bikes with purchase cost and asking price, totals;
   - Sales Tax — new, collected / cancelled / remitted / liability for the range, like Reports → Tax on the PC.
-- [ ] **12e Stock list (19)** — Windows has no stock PDF: built in the package with `pdf_kit` to match the others; it follows the Stock filters on screen.
-- [ ] Tests for each: the package test (`%PDF`, pages, key figures in the text); a mobile widget test `Save uses saveFile with the right name`, `Share writes to cache and calls share`, `cancel and failure messages`.
+- [x] **12e Stock list (19)** — Windows has no stock PDF: built in the package with `pdf_kit` to match the others; it follows the Stock filters on screen.
+- [x] Tests for each: the package test (`%PDF`, pages, key figures in the text); a mobile widget test `Save uses saveFile with the right name`, `Share writes to cache and calls share`, `cancel and failure messages`.
 - [ ] **Owner check (each):**
   1. Make the same document on the PC and the phone for the same contract / customer / period: same layout, same figures. (12d: each of the 4 sections; 12e: with a filter.)
   2. The PC PDF still looks exactly as before.
   3. Save on the phone into Downloads → tap **Open** → the PDF opens; open the Files app → the file is there and opens.
   4. Share → WhatsApp opens with the file.
-- [ ] **Commit after each** `feat(pdf): <document> shared by Windows and mobile`.
+- [x] Shared document builders and phone PDF actions committed together in `c86c4d8`.
 
 ### Task 13: R1 gate — end to end and Play Store readiness
 

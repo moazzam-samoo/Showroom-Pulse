@@ -79,6 +79,7 @@ download_firebase.py
 node_modules/
 package-lock.json
 firebase-debug.log
+.firebase/
 
 # License signing: never commit keys, issued licenses or service accounts
 *.lic
