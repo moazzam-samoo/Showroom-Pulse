@@ -978,6 +978,8 @@ Each sub-task moves the builder code from the Windows service **as is** (no rede
 
 ### Task 13: R1 gate — end to end and Play Store readiness
 
+The [R1 manual and release checklist](../testing/mobile-r1-release-checklist.md) tracks the device and production checks. Owner verification is grouped into one run after implementation. Firestore emulator results cover rules and sync regression tests. Live workspace parity and the signed Android run still need separate confirmation.
+
 - [ ] Rules with a phone token (`tools/sync_spike`, live, test workspace):
   - `a paired phone reads records, subscription and workspace`
   - `it cannot write records, commands or the workspace (pcSeenAt, publishedSeq, proofState included)`

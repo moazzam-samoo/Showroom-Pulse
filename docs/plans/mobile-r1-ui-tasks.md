@@ -1,5 +1,7 @@
 # Showroom Pulse Android R1 UI — Task List
 
+This is the historical UI prototype checklist. The current owner app uses real Cloud data and keeps sample data in Demo. See the [Firebase wiring plan](mobile-r1-firebase-wiring.md) and [manual and release checklist](../testing/mobile-r1-release-checklist.md) for current status.
+
 - **Scope:** Android R1 owner app UI prototype (`mobile/`), UI only — no Firebase SDKs, no network calls, no real data, no camera or biometric permissions, no actual file exports.
 - **Branch:** `feature/multi-branch-sync` · **Application ID:** `com.showroompulse.mobile`
 - **Source of truth:** [mobile-r1-ui-master-prompt.md](../design/mobile-r1-ui-master-prompt.md) · [multi-branch-sync-mobile.md](multi-branch-sync-mobile.md#7-mobile-app) · [mobile-design-system.md](../design/mobile-design-system.md) · [showroom_pulse_mobile_design_system.md](../design/showroom_pulse_mobile_design_system.md)
