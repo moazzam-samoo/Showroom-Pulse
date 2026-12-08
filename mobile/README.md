@@ -46,9 +46,9 @@ Widget tests set startup, connectivity, Cloud plans, pairing and simulated failu
 | `02` | Welcome | Entry hub (`Sign In`, `Enter Pairing Code`, `View Demo`, public `Privacy`) |
 | `03` | Enter Pairing Code | Enter a 6-digit code or try a sample QR code, plus phone name and error states |
 | `04` | Demo Mode | Bottom sheet starting isolated `Showroom Pulse Demo` with banner |
-| `05` | Sign In | Email/password validation, password toggle, forgot link, error states |
-| `06` | Password Recovery | Generic preview reset request + owner Windows PC help |
-| `08` | Choose Showroom | Single `Sample Motors · Saddar · Owner` card + error/unassigned states |
+| `05` | Sign In | Widget fixture route. The owner joins the real app through PC pairing. |
+| `06` | Password Recovery | Widget fixture route with the Windows PC help copy |
+| `08` | Choose Showroom | Paired showroom, first download, cached copy and retry states |
 | `09` | Device Access | Phone pairing approval waiting / Check status / denied / revoked |
 | `10` | App Lock | 4-digit PIN unlock, non-scrolling setup, Settings edit + toggles |
 | `11` | Owner Home | Reconciled KPIs, 3-color AppBar sync status, shortcuts, Recent Activity |

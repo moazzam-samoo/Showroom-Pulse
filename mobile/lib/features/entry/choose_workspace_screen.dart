@@ -80,7 +80,8 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
     final controller = AppStateScope.of(context);
     final scenario = controller.workspaceScenario;
     final saved = controller.savedSession;
-    final name = saved?.showroom ?? 'Sample Motors';
+    final name = saved?.showroom ??
+        (controller.useOwnerFixtures ? controller.currentWorkspace.showroomName : 'Your showroom');
     if (controller.ownerLoading || (_real && !controller.ownerHasCopy && scenario != WorkspaceAccessScenario.offlineNoCache)) {
       return Scaffold(
         appBar: const SpAppBar(title: 'Choose Showroom'),
@@ -124,7 +125,7 @@ class _ChooseWorkspaceScreenState extends State<ChooseWorkspaceScreen> {
   }
 
   Widget _buildBody(WorkspaceAccessScenario scenario, MockAppController controller, String name) {
-    final real = controller.savedSession != null;
+    final real = !controller.useOwnerFixtures || controller.savedSession != null;
     final seen = controller.ownerHeartbeat?.pcSeenAt;
     switch (scenario) {
       case WorkspaceAccessScenario.assignedSingle:

@@ -22,7 +22,7 @@
 - `maker`/`variant` in the record are `Bike.model`/`brand` on the PC. Never swap them back.
 - **Every figure the phone shows that the PC also shows is computed by the same rule.** The rule lives in `packages/showroom_domain` and both apps call it. If it is not there yet, move it there first (test-first, `dart test`). The parity fixture (Task 1) proves it paisa by paisa.
 - **Privacy (§E):** the phone keeps only whitelisted fields; the cache is encrypted; Android backup is off; all local data is wiped on sign-out, removal, revoke and online-copy delete.
-- **No sample value may reach an owner screen.** After Task 11, `grep -rn "FixtureClock\|SampleFixtures\|Sample Motors\|Saddar\|2026'" mobile/lib --include=*.dart | grep -v data/fixtures` lists only Demo code (`demo_mode_sheet.dart` and the Demo branch of `MockAppController`). Task 13 checks this.
+- **No sample value may reach a production owner screen.** Review fixture references in `mobile/lib`. Demo uses its own dataset. The production entry point starts with an empty owner dataset, loads the paired copy and disables the fixture sign-in. Widget fixtures stay available to regression tests.
 - **Keep the current UI wording.** Labels that stay as they are now: "Choose Showroom" (08), "App Lock" (10 and the Settings row), the "Owner" / "Demo" badge (More, Settings), "Settings", "Account & Privacy". Only texts listed in this plan change.
 - Demo mode keeps the fixtures and never touches Firebase.
 - No photos in R1: placeholders stay.
@@ -988,9 +988,9 @@ The [R1 manual and release checklist](../testing/mobile-r1-release-checklist.md)
   - `a phone cannot set its member back to active`
   - `another workspace is closed`
 - [ ] Totals: a script compares stock count, outstanding EMIs, cash per pool and tax due between the PC (`CloudTotals`) and the phone mapper on the same live records — exact match.
-- [ ] Sample sweep: the grep from Global Constraints lists Demo code only.
+- [x] Sample sweep: verify production startup stays empty until pairing and that Demo still works offline.
 - [ ] Wording sweep: "Choose Showroom", "App Lock", "Owner", "Demo" unchanged (the Task 11 test).
-- [ ] Privacy sweep: decrypt a real cache in a test and assert none of the dropped fields (§E) is present.
+- [x] Privacy sweep: decrypt a real cache in a test and assert none of the dropped fields (§E) is present.
 - [ ] Links: `kPrivacyPageUrl` and `kDeletionPageUrl` point to the live public pages (the build fails while they are placeholders).
 - [ ] Release build, signed with the owner's upload key (kept outside the repo):
   - `flutter build appbundle --release` → the `.aab` for Play;

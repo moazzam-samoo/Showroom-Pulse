@@ -36,6 +36,7 @@ enum SignInResult {
 class MockAppController extends ChangeNotifier {
   MockAppController({
     this.firebaseReady = true,
+    this.useOwnerFixtures = true,
     WorkspaceSource? owner,
     AppClock? clock,
     PairingClient? pairing,
@@ -62,16 +63,15 @@ class MockAppController extends ChangeNotifier {
         _clearCache = clearCache,
         _uptime = uptime ?? _stopwatchUptime(),
         _deviceModel = deviceModel,
-        _ownerSession = WorkspaceSessionState(
-          dataset: SampleFixtures.buildOwnerWorkspace()
-              .withClock(clock ?? AppClock.fixture),
-          cachedDocsMb: 12.4,
-        ),
+        _ownerSession = _initialOwnerSession(useOwnerFixtures, clock ?? AppClock.fixture),
         _demoSession = WorkspaceSessionState(
           dataset: SampleFixtures.buildDemoWorkspace(),
           cachedDocsMb: 4.2,
         ) {
-    this.pairing = pairing ?? SamplePairingClient(isOffline: () => _offline);
+    this.pairing = pairing ?? (useOwnerFixtures
+        ? SamplePairingClient(isOffline: () => _offline)
+        : const UnavailablePairingClient());
+    pendingPhoneName = _fallbackPhoneName;
     autoRefresh = RefreshScheduler(
       hasNews: () async => await ownerSource?.hasNews() ?? false,
       refresh: refreshOwner,
@@ -163,12 +163,15 @@ class MockAppController extends ChangeNotifier {
       final name = (await _deviceModel?.call())?.trim() ?? '';
       if (name.isNotEmpty) return name.length > 60 ? name.substring(0, 60) : name;
     } catch (_) {}
-    return SampleFixtures.defaultPhoneName;
+    return _fallbackPhoneName;
   }
 
   /// False when Firebase did not start; the owner flows (Tasks 2–3) then
   /// show "Unable to verify access". Demo never needs it.
   final bool firebaseReady;
+
+  /// Widget tests can start with a fixture owner. Production starts empty.
+  final bool useOwnerFixtures;
 
   /// "Now" for the owner session (Pakistan time; fixed in tests and previews).
   final AppClock clock;
@@ -320,12 +323,8 @@ class MockAppController extends ChangeNotifier {
     pendingPhoneName = phone;
     pairingStatus = end == WipeEnd.removed ? PairingStatus.revoked : PairingStatus.idle;
     welcomeNotice = end == WipeEnd.deleted ? deletedNotice : null;
-    _ownerSession = WorkspaceSessionState(
-      dataset: _ownerSourceFor == null
-          ? SampleFixtures.buildOwnerWorkspace().withClock(clock)
-          : RecordMapper.toDataset(const [], workspace: '', heartbeat: const Heartbeat(), clock: clock),
-      cachedDocsMb: 0,
-    );
+    _ownerSession = _initialOwnerSession(useOwnerFixtures && _ownerSourceFor == null, clock)
+      ..cachedDocsMb = 0;
     notifyListeners();
   }
 
@@ -358,7 +357,8 @@ class MockAppController extends ChangeNotifier {
       WorkspaceAccessScenario.assignedSingle;
 
   PairingStatus pairingStatus = PairingStatus.idle;
-  String pendingPhoneName = SampleFixtures.defaultPhoneName;
+  late String pendingPhoneName;
+  String get _fallbackPhoneName => useOwnerFixtures ? SampleFixtures.defaultPhoneName : 'My phone';
   String? pairingError;
 
   /// The showroom named on the code (09 Showroom row).
@@ -416,7 +416,9 @@ class MockAppController extends ChangeNotifier {
   }
 
   SubscriptionInfo get subscription {
-    if (isDemo || ownerSource == null) return SampleFixtures.subscriptionPreset(cloudPlanKind);
+    if (isDemo || (useOwnerFixtures && ownerSource == null)) {
+      return SampleFixtures.subscriptionPreset(cloudPlanKind);
+    }
     final ds = _ownerSession.dataset;
     return SubscriptionInfo.fromCloud(ds.subscriptionFields, clock.now(),
         proofState: ownerHeartbeat?.proofState ?? ds.paymentProofState);
@@ -458,6 +460,7 @@ class MockAppController extends ChangeNotifier {
   }
 
   SignInResult signIn(String rawEmail, String password) {
+    if (!useOwnerFixtures) return SignInResult.invalidCredentials;
     final email = rawEmail.trim().toLowerCase();
     if (syncScenario == SyncScenario.offlineNoCache ||
         syncScenario == SyncScenario.offlineCached ||
@@ -499,7 +502,7 @@ class MockAppController extends ChangeNotifier {
   Future<String?> submitPairingCode(String rawCode, {required String phoneName}) async {
     final code = rawCode.trim();
     var name = phoneName.trim();
-    if (name.isEmpty) name = SampleFixtures.defaultPhoneName;
+    if (name.isEmpty) name = _fallbackPhoneName;
     if (name.length > 60) name = name.substring(0, 60);
     pendingPhoneName = name;
     if (!PairingQr.isCode(code)) return _pairingFailed(unknownCodeText);
@@ -1074,11 +1077,16 @@ class MockAppController extends ChangeNotifier {
   }
 
   void resetOwnerWorkspace() {
-    _ownerSession = WorkspaceSessionState(
-      dataset: SampleFixtures.buildOwnerWorkspace(),
-      cachedDocsMb: 12.4,
-    );
+    _ownerSession = _initialOwnerSession(useOwnerFixtures, clock);
     notifyListeners();
   }
+
+  static WorkspaceSessionState _initialOwnerSession(bool useFixtures, AppClock clock) =>
+      WorkspaceSessionState(
+        dataset: useFixtures
+            ? SampleFixtures.buildOwnerWorkspace().withClock(clock)
+            : RecordMapper.toDataset(const [], workspace: '', heartbeat: const Heartbeat(), clock: clock),
+        cachedDocsMb: useFixtures ? 12.4 : 0,
+      );
 }
 // Authored by: Moazzam Samoo

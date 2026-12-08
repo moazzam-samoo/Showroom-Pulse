@@ -48,6 +48,7 @@ Future<void> main() async {
 
   final controller = MockAppController(
     firebaseReady: ready,
+    useOwnerFixtures: false,
     clock: clock,
     pairing: pairing,
     sessions: sessions,

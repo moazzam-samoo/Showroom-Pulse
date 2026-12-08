@@ -1,5 +1,7 @@
 # Showroom Pulse Android owner app
 
+The Windows suite passed 769 tests. The mobile suite passed 415 tests, followed by 92 startup, entry and settings tests after isolating the production startup from fixtures. Firestore emulator runs passed 29 rules tests and 7 sync tests. The Android debug APK targets API 36 and passed 16 KB ZIP and 64-bit ELF alignment checks.
+
 ## Manual verification
 
 Use a separate test showroom on Windows with Cloud enabled. Prepare one cash sale, an open installment contract, a completed contract, an expense and at least one available bike. In the Windows Cloud panel, confirm the last publish has finished before comparing figures.
