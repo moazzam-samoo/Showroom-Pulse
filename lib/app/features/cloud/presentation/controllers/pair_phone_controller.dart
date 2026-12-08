@@ -64,7 +64,7 @@ class PairPhoneController extends GetxController {
     super.onClose();
   }
 
-  /// Checks the plan's phone limit, then shows a code.
+  /// A full plan can still issue a code to replace a recognized phone.
   Future<void> start() async {
     stage.value = PairStage.creating;
     message.value = '';
@@ -72,13 +72,10 @@ class PairPhoneController extends GetxController {
       final ws = _ws = await workspace();
       if (ws == null) return _fail('This PC is not online. Open Settings → Cloud.');
       final limit = await phoneLimit();
-      final active = (await store.phones(ws)).where((p) => p.active).length;
-      if (active >= limit) {
-        stage.value = PairStage.full;
-        message.value = 'Your plan allows $limit phone${limit == 1 ? '' : 's'} and '
-            '${limit == 1 ? 'it is' : 'they are'} already paired. Revoke one in Settings → Cloud, '
-            'or choose a plan with more phones.';
-        return;
+      final active = (await store.phones(ws)).where((p) => p.active).toList();
+      if (limit <= 0 ||
+          (active.length >= limit && !active.any((p) => p.phoneId.isNotEmpty))) {
+        return _showFull(limit);
       }
       await newCode();
     } catch (e) {
@@ -154,13 +151,19 @@ class PairPhoneController extends GetxController {
     if (ws == null || stage.value != PairStage.requested || busy.value) return;
     busy.value = true;
     try {
-      // The same phone after an uninstall: its old entry goes (owner, 2026-12-08).
+      final limit = await phoneLimit();
+      final active = (await store.phones(ws)).where((p) => p.active).toList();
       final replaces = _phoneId.isEmpty
           ? const <String>[]
           : [
-              for (final p in await store.phones(ws))
-                if (p.active && p.phoneId == _phoneId && p.uid != _phoneUid) p.uid
+              for (final p in active)
+                if (p.phoneId == _phoneId && p.uid != _phoneUid) p.uid
             ];
+      final added = active.any((p) => p.uid == _phoneUid) ? 0 : 1;
+      if (active.length - replaces.length + added > limit) {
+        await store.deny(code.value);
+        return _showFull(limit);
+      }
       await store.allow(code.value,
           workspace: ws, phoneUid: _phoneUid, phoneName: phoneName.value, phoneId: _phoneId, replaces: replaces);
       stage.value = PairStage.paired;
@@ -212,6 +215,15 @@ class PairPhoneController extends GetxController {
   void _fail(String words) {
     stage.value = PairStage.error;
     message.value = words;
+  }
+
+  void _showFull(int limit) {
+    _stopTimers();
+    stage.value = PairStage.full;
+    message.value = limit <= 0
+        ? 'Your current plan does not include phone access.'
+        : 'Your plan allows $limit ${limit == 1 ? 'phone and its slot is' : 'phones and all slots are'} in use. '
+            'Revoke a phone in Settings → Cloud, or choose a plan with more phones.';
   }
 
   void _error(Object e) {

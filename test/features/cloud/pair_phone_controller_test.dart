@@ -185,6 +185,34 @@ void main() {
     expect(store.pairings, isEmpty);
   });
 
+  test('reinstall replaces a known phone even when its slot fills the plan', () async {
+    store.members['ws-1'] = {
+      'old-auth': const PairedPhone(uid: 'old-auth', name: 'Owner phone', active: true, phoneId: 'same-phone'),
+    };
+    final c = make();
+    await c.start();
+    expect(c.stage.value, PairStage.waiting);
+    expect(store.request(c.code.value, 'new-auth', 'Owner phone', phoneId: 'same-phone'), isTrue);
+    await c.pollNow();
+    await c.allow();
+    expect(c.stage.value, PairStage.paired);
+    expect(store.members['ws-1']!.values.where((p) => p.active).map((p) => p.uid), ['new-auth']);
+  });
+
+  test('a different phone cannot take an occupied slot even if the QR was issued earlier', () async {
+    final c = make();
+    await c.start();
+    store.members['ws-1'] = {
+      'old-auth': const PairedPhone(uid: 'old-auth', name: 'Owner phone', active: true, phoneId: 'same-phone'),
+    };
+    expect(store.request(c.code.value, 'new-auth', 'Owner phone', phoneId: 'different-phone'), isTrue);
+    await c.pollNow();
+    await c.allow();
+    expect(c.stage.value, PairStage.full);
+    expect(store.pairings[c.code.value]!['status'], 'denied');
+    expect(store.members['ws-1']!.values.where((p) => p.active).map((p) => p.uid), ['old-auth']);
+  });
+
   test('a revoked phone does not count', () async {
     store.members['ws-1'] = {'p0': const PairedPhone(uid: 'p0', name: 'Old', active: false)};
     final c = make();
