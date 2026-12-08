@@ -13,13 +13,16 @@ import '../../core/widgets/sp_status_banner.dart';
 import '../../data/fixtures/fixture_ledger_builder.dart';
 import '../../data/models/investment_record.dart';
 import '../../data/models/pdf_document_spec.dart';
-import '../../data/models/subscription_info.dart';
+import '../../data/sync_status.dart';
 import '../../state/app_scenarios.dart';
 import '../../state/app_state_scope.dart';
 import '../../state/mock_app_controller.dart';
 
 class InvestmentScreen extends StatelessWidget {
   const InvestmentScreen({super.key});
+
+  bool _showTax(WorkspaceDataset ds) =>
+      ds.taxEnabled || ds.taxReceipts.isNotEmpty;
 
   PdfDocumentSpec _buildInvestmentPdf(
     MockAppController controller,
@@ -62,27 +65,31 @@ class InvestmentScreen extends StatelessWidget {
                 label: p.label,
                 value: SpFormatters.formatPkr(p.injectedPaisa),
                 sublabel:
-                    '${p.subtitle} · Avail ${SpFormatters.formatPkr(p.availablePaisa)}',
+                    'Withdrawn ${SpFormatters.formatPkr(p.withdrawnPaisa)} · '
+                    'Allocated ${SpFormatters.formatPkr(p.allocatedPaisa)} · '
+                    'Returned ${SpFormatters.formatPkr(p.returnedPaisa)} · '
+                    'Available ${SpFormatters.formatPkr(p.availablePaisa)}',
               ),
           ],
         ),
-        PdfSection(
-          heading: 'Tax Liability (Held Separately)',
-          items: [
-            PdfLineItem(
-              label: 'Net Tax Liability',
-              value: SpFormatters.formatPkr(ds.netTaxLiabilityPaisa),
-            ),
-            PdfLineItem(
-              label: 'Tax collected (active)',
-              value: SpFormatters.formatPkr(ds.activeTaxCollectedPaisa),
-            ),
-            PdfLineItem(
-              label: 'Remitted to authority',
-              value: SpFormatters.formatPkr(ds.totalRemittancesPaisa),
-            ),
-          ],
-        ),
+        if (_showTax(ds))
+          PdfSection(
+            heading: 'Tax Liability (Held Separately)',
+            items: [
+              PdfLineItem(
+                label: 'Net Tax Liability',
+                value: SpFormatters.formatPkr(ds.netTaxLiabilityPaisa),
+              ),
+              PdfLineItem(
+                label: 'Tax collected (active)',
+                value: SpFormatters.formatPkr(ds.activeTaxCollectedPaisa),
+              ),
+              PdfLineItem(
+                label: 'Remitted to authority',
+                value: SpFormatters.formatPkr(ds.totalRemittancesPaisa),
+              ),
+            ],
+          ),
       ],
     );
   }
@@ -93,9 +100,7 @@ class InvestmentScreen extends StatelessWidget {
     final ws = controller.currentWorkspace;
     final ds = ws.dataset;
     final sync = controller.syncScenario;
-    final isDeleted = sync == SyncScenario.onlineCopyDeleted ||
-        (!controller.isDemo && controller.cloudPlanKind == CloudPlanKind.deleted);
-    // Plan §B rows 4–6: blocked only when there is no saved copy.
+    final isDeleted = controller.isOnlineCopyDeleted;
     final isBlocked = !controller.showsCachedData || isDeleted;
 
     return Scaffold(
@@ -106,171 +111,192 @@ class InvestmentScreen extends StatelessWidget {
       ),
       body: isBlocked
           ? _buildBlocked(controller, sync, isDeleted)
-          : Column(
-              children: [
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.all(SpTokens.space16),
-                    children: [
-                      if (sync == SyncScenario.offlineCached) ...[
-                        SpStatusBanner(
-                          message:
-                              'Offline. Showing saved capital summary as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
-                          icon: Icons.cloud_off_rounded,
-                          tone: SpBannerTone.warning,
-                        ),
-                        const SizedBox(height: SpTokens.space12),
-                      ],
-                      Container(
-                        padding: const EdgeInsets.all(SpTokens.space16),
-                        decoration: BoxDecoration(
-                          color: SpColors.surfaceKpiCyan,
-                          borderRadius:
-                              BorderRadius.circular(SpTokens.radiusCard),
-                          border: Border.all(
-                            color: SpColors.cyan.withValues(alpha: 0.35),
+          : RefreshIndicator(
+              onRefresh: controller.pullToRefresh,
+              child: Column(
+                children: [
+                  Expanded(
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(SpTokens.space16),
+                      children: [
+                        if (sync == SyncScenario.offlineCached) ...[
+                          SpStatusBanner(
+                            message:
+                                'Offline. Showing saved capital summary as of ${SpFormatters.formatShortDateTime(ws.lastUpdated)}.',
+                            icon: Icons.cloud_off_rounded,
+                            tone: SpBannerTone.warning,
+                          ),
+                          const SizedBox(height: SpTokens.space12),
+                        ],
+                        if (sync == SyncScenario.errorRetry) ...[
+                          SpStatusBanner(
+                            message:
+                                'Could not refresh. Showing the last saved copy.',
+                            icon: Icons.error_outline_rounded,
+                            tone: SpBannerTone.error,
+                            actionLabel: 'Retry',
+                            onAction: controller.pullToRefresh,
+                          ),
+                          const SizedBox(height: SpTokens.space12),
+                        ],
+                        Container(
+                          padding: const EdgeInsets.all(SpTokens.space16),
+                          decoration: BoxDecoration(
+                            color: SpColors.surfaceKpiCyan,
+                            borderRadius:
+                                BorderRadius.circular(SpTokens.radiusCard),
+                            border: Border.all(
+                              color: SpColors.cyan.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                'Total Invested Capital',
+                                style: SpTypography.labelSm.copyWith(
+                                  color: SpColors.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: SpTokens.space4),
+                              SpAmountText(
+                                SpFormatters.formatPkr(ds.totalInvestedPaisa),
+                                style: SpTypography.displayLg,
+                                textAlign: TextAlign.start,
+                              ),
+                              const SizedBox(height: SpTokens.space12),
+                              const Divider(height: 1),
+                              const SizedBox(height: SpTokens.space12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _MiniCapitalMetric(
+                                      label: 'Allocated',
+                                      value: SpFormatters.formatPkr(
+                                        ds.totalAllocatedCostPaisa,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: SpTokens.space8),
+                                  Expanded(
+                                    child: _MiniCapitalMetric(
+                                      label: 'Returned',
+                                      value: SpFormatters.formatPkr(
+                                        ds.totalReturnsPaisa,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: SpTokens.space8),
+                                  Expanded(
+                                    child: _MiniCapitalMetric(
+                                      label: 'Available',
+                                      value: SpFormatters.formatPkr(
+                                        ds.availableCashPaisa,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              'Total Invested Capital',
-                              style: SpTypography.labelSm.copyWith(
-                                color: SpColors.textSecondary,
-                              ),
+                        const SizedBox(height: SpTokens.space24),
+                        const Text(
+                          'Capital Pools',
+                          style: SpTypography.headlineMd,
+                        ),
+                        const SizedBox(height: SpTokens.space8),
+                        const Divider(height: 1),
+                        for (final pool in ds.poolSummaries)
+                          _PoolRow(
+                              key: ValueKey(
+                                  'capital-pool-${pool.category.name}'),
+                              pool: pool),
+                        if (_showTax(ds)) ...[
+                          const SizedBox(height: SpTokens.space24),
+                          const Text(
+                            'Tax Liability',
+                            style: SpTypography.headlineMd,
+                          ),
+                          const SizedBox(height: SpTokens.space12),
+                          Container(
+                            padding: const EdgeInsets.all(SpTokens.space16),
+                            decoration: BoxDecoration(
+                              color: SpColors.surfaceCard,
+                              borderRadius:
+                                  BorderRadius.circular(SpTokens.radiusCard),
+                              border: Border.all(color: SpColors.borderSubtle),
                             ),
-                            const SizedBox(height: SpTokens.space4),
-                            SpAmountText(
-                              SpFormatters.formatPkr(ds.totalInvestedPaisa),
-                              style: SpTypography.displayLg,
-                              textAlign: TextAlign.start,
-                            ),
-                            const SizedBox(height: SpTokens.space12),
-                            const Divider(height: 1),
-                            const SizedBox(height: SpTokens.space12),
-                            Row(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Expanded(
-                                  child: _MiniCapitalMetric(
-                                    label: 'Allocated',
-                                    value: SpFormatters.formatCompactLakhs(
-                                      ds.totalAllocatedCostPaisa,
-                                    ),
+                                _TaxSummaryRow(
+                                  label: 'Net Tax Liability',
+                                  value: SpFormatters.formatPkr(
+                                    ds.netTaxLiabilityPaisa,
+                                  ),
+                                  strongValue: true,
+                                ),
+                                const SizedBox(height: SpTokens.space8),
+                                _TaxSummaryRow(
+                                  label: 'Tax collected (active)',
+                                  value: SpFormatters.formatPkr(
+                                    ds.activeTaxCollectedPaisa,
                                   ),
                                 ),
-                                const SizedBox(width: SpTokens.space8),
-                                Expanded(
-                                  child: _MiniCapitalMetric(
-                                    label: 'Returned',
-                                    value: SpFormatters.formatCompactLakhs(
-                                      ds.totalReturnsPaisa,
-                                    ),
+                                const SizedBox(height: SpTokens.space8),
+                                _TaxSummaryRow(
+                                  label: 'Remitted to authority',
+                                  value: SpFormatters.formatPkr(
+                                    ds.totalRemittancesPaisa,
                                   ),
                                 ),
-                                const SizedBox(width: SpTokens.space8),
-                                Expanded(
-                                  child: _MiniCapitalMetric(
-                                    label: 'Available',
-                                    value: SpFormatters.formatCompactLakhs(
-                                      ds.availableCashPaisa,
-                                    ),
+                                const SizedBox(height: SpTokens.space12),
+                                const Divider(height: 1),
+                                const SizedBox(height: SpTokens.space8),
+                                Text(
+                                  'Held separately from showroom capital and profit.',
+                                  style: SpTypography.labelSm.copyWith(
+                                    color: SpColors.textSecondary,
                                   ),
                                 ),
                               ],
                             ),
-                          ],
+                          ),
+                        ],
+                        const SizedBox(height: SpTokens.space16),
+                        Text(
+                          'To add or withdraw capital, use your showroom computer.',
+                          style: SpTypography.labelSm.copyWith(
+                            color: SpColors.textSecondary,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: SpTokens.space24),
-                      const Text(
-                        'Capital Pools',
-                        style: SpTypography.headlineMd,
-                      ),
-                      const SizedBox(height: SpTokens.space8),
-                      const Divider(height: 1),
-                      for (final pool in ds.poolSummaries) _PoolRow(pool: pool),
-                      const SizedBox(height: SpTokens.space24),
-                      const Text(
-                        'Tax Liability',
-                        style: SpTypography.headlineMd,
-                      ),
-                      const SizedBox(height: SpTokens.space12),
-                      Container(
-                        padding: const EdgeInsets.all(SpTokens.space16),
-                        decoration: BoxDecoration(
-                          color: SpColors.surfaceCard,
-                          borderRadius:
-                              BorderRadius.circular(SpTokens.radiusCard),
-                          border: Border.all(color: SpColors.borderSubtle),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _TaxSummaryRow(
-                              label: 'Net Tax Liability',
-                              value: SpFormatters.formatPkr(
-                                ds.netTaxLiabilityPaisa,
-                              ),
-                              strongValue: true,
-                            ),
-                            const SizedBox(height: SpTokens.space8),
-                            _TaxSummaryRow(
-                              label: 'Tax collected (active)',
-                              value: SpFormatters.formatPkr(
-                                ds.activeTaxCollectedPaisa,
-                              ),
-                            ),
-                            const SizedBox(height: SpTokens.space8),
-                            _TaxSummaryRow(
-                              label: 'Remitted to authority',
-                              value: SpFormatters.formatPkr(
-                                ds.totalRemittancesPaisa,
-                              ),
-                            ),
-                            const SizedBox(height: SpTokens.space12),
-                            const Divider(height: 1),
-                            const SizedBox(height: SpTokens.space8),
-                            Text(
-                              'Held separately from showroom capital and profit.',
-                              style: SpTypography.labelSm.copyWith(
-                                color: SpColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: SpTokens.space16),
-                      Text(
-                        'To add or withdraw capital, use your showroom computer.',
-                        style: SpTypography.labelSm.copyWith(
-                          color: SpColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.all(SpTokens.space16),
-                  decoration: const BoxDecoration(
-                    color: SpColors.white,
-                    border: Border(
-                      top: BorderSide(color: SpColors.borderSubtle),
+                      ],
                     ),
                   ),
-                  child: SafeArea(
-                    top: false,
-                    child: SpPrimaryButton(
-                      label: 'Download PDF',
-                      icon: Icons.picture_as_pdf_outlined,
-                      onPressed: () => SpWorkspaceNavigator.openPdfPreview(
-                        context,
-                        spec: _buildInvestmentPdf(controller, ds),
+                  Container(
+                    padding: const EdgeInsets.all(SpTokens.space16),
+                    decoration: const BoxDecoration(
+                      color: SpColors.white,
+                      border: Border(
+                        top: BorderSide(color: SpColors.borderSubtle),
+                      ),
+                    ),
+                    child: SafeArea(
+                      top: false,
+                      child: SpPrimaryButton(
+                        label: 'Download PDF',
+                        icon: Icons.picture_as_pdf_outlined,
+                        onPressed: () => SpWorkspaceNavigator.openPdfPreview(
+                          context,
+                          spec: _buildInvestmentPdf(controller, ds),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
     );
   }
@@ -280,7 +306,28 @@ class InvestmentScreen extends StatelessWidget {
     SyncScenario sync,
     bool isDeleted,
   ) {
-    if (sync == SyncScenario.loading) {
+    final block = controller.pcBlock;
+    if (!isDeleted && block != null) {
+      final needsUpdate = block == PcBlock.needsPcUpdate;
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(SpTokens.space16),
+          child: SpStateView.empty(
+            icon: Icons.hourglass_empty_rounded,
+            title: needsUpdate
+                ? 'Update Showroom Pulse on your PC'
+                : 'Waiting for your PC',
+            message: needsUpdate
+                ? 'Install the latest Showroom Pulse on your PC to load capital balances.'
+                : 'Keep Showroom Pulse open on your PC until its first upload finishes.',
+            actionLabel: 'Check Again',
+            onAction: controller.pullToRefresh,
+          ),
+        ),
+      );
+    }
+    if (!isDeleted &&
+        (sync == SyncScenario.loading || sync == SyncScenario.synced)) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(SpTokens.space16),
@@ -350,7 +397,7 @@ class _MiniCapitalMetric extends StatelessWidget {
 }
 
 class _PoolRow extends StatelessWidget {
-  const _PoolRow({required this.pool});
+  const _PoolRow({super.key, required this.pool});
 
   final PoolSummary pool;
 
@@ -361,26 +408,32 @@ class _PoolRow extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(vertical: SpTokens.space12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(pool.label, style: SpTypography.bodyStrong),
-                    const SizedBox(height: SpTokens.space4),
-                    Text(
-                      '${pool.subtitle} · Avail ${SpFormatters.formatPkr(pool.availablePaisa)}',
-                      style: SpTypography.tabular(SpTypography.labelSm),
-                    ),
-                  ],
-                ),
+              Row(
+                children: [
+                  Expanded(
+                      child: Text(pool.label, style: SpTypography.bodyStrong)),
+                  const SizedBox(width: SpTokens.space12),
+                  Expanded(child: _metric('Available', pool.availablePaisa)),
+                ],
               ),
-              const SizedBox(width: SpTokens.space12),
-              SpAmountText(
-                SpFormatters.formatPkr(pool.injectedPaisa),
-                style: SpTypography.bodyStrong,
+              const SizedBox(height: SpTokens.space8),
+              Row(
+                children: [
+                  Expanded(child: _metric('Injected', pool.injectedPaisa)),
+                  const SizedBox(width: SpTokens.space12),
+                  Expanded(child: _metric('Withdrawn', pool.withdrawnPaisa)),
+                ],
+              ),
+              const SizedBox(height: SpTokens.space8),
+              Row(
+                children: [
+                  Expanded(child: _metric('Allocated', pool.allocatedPaisa)),
+                  const SizedBox(width: SpTokens.space12),
+                  Expanded(child: _metric('Returned', pool.returnedPaisa)),
+                ],
               ),
             ],
           ),
@@ -389,6 +442,11 @@ class _PoolRow extends StatelessWidget {
       ],
     );
   }
+
+  static Widget _metric(String label, int paisa) => _MiniCapitalMetric(
+        label: label,
+        value: SpFormatters.formatPkr(paisa),
+      );
 }
 
 class _TaxSummaryRow extends StatelessWidget {

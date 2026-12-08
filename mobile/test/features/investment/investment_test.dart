@@ -45,14 +45,15 @@ void main() {
     expect(find.byType(InvestmentScreen), findsOneWidget);
     expect(find.text('Saddar'), findsOneWidget);
     expect(find.text('Total Invested Capital'), findsOneWidget);
-    expect(find.text(SpFormatters.formatPkr(ds.totalInvestedPaisa)), findsOneWidget);
-    expect(find.text('Allocated'), findsOneWidget);
-    expect(find.text('Returned'), findsOneWidget);
-    expect(find.text('Available'), findsOneWidget);
+    expect(find.text(SpFormatters.formatPkr(ds.totalInvestedPaisa)),
+        findsOneWidget);
+    expect(find.text('Allocated'), findsWidgets);
+    expect(find.text('Returned'), findsWidgets);
+    expect(find.text('Available'), findsWidgets);
 
     // Zero R3 write buttons & zero banned copy
     expect(find.textContaining('Add Capital'), findsNothing);
-    expect(find.textContaining('Withdraw'), findsNothing);
+    expect(find.text('Withdraw'), findsNothing);
     expect(find.text('Loan'), findsNothing);
 
     final listScrollable = find.descendant(
@@ -68,6 +69,8 @@ void main() {
     expect(find.text('Personal'), findsOneWidget);
     expect(find.text('Partnership'), findsOneWidget);
     expect(find.text('Other'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Borrowed Capital'), 140,
+        scrollable: listScrollable);
     expect(find.text('Borrowed Capital'), findsOneWidget);
 
     await tester.scrollUntilVisible(
