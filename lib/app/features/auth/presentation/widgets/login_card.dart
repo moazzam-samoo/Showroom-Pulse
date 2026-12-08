@@ -38,11 +38,11 @@ class LoginCard extends GetView<LoginController> {
         border: isDark 
             ? Border.all(color: AppColors.darkBorder) 
             : null,
-        boxShadow: isDark ? null : [
+        boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
+            color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.18),
+            blurRadius: 24,
+            offset: const Offset(0, 12),
           ),
         ],
       ),

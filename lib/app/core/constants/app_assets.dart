@@ -4,4 +4,6 @@ class AppAssets {
 
   static const String logo = 'assets/app_logo.jpeg';
   static const String icon = 'assets/app_icon.ico';
+  static const String loginBackground = 'assets/background.png';
 }
+// Authored by: Moazzam Samoo

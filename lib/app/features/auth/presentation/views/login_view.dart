@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:tahir_showroom/app/core/constants/app_assets.dart';
 import 'package:tahir_showroom/app/core/constants/app_colors.dart';
 import 'package:tahir_showroom/app/core/constants/app_spacing.dart';
 import 'package:tahir_showroom/app/features/auth/presentation/widgets/login_card.dart';
@@ -7,7 +8,7 @@ import 'package:tahir_showroom/app/features/auth/presentation/widgets/login_card
 /// Login View - Entry point for authentication
 /// 
 /// Analyzed from: Dark Theme UI/Login Page.png
-/// - Centered login card on dark/gradient background
+/// - Centered login card on showroom background image
 /// - Motorcycle icon in rounded container
 /// - "Showroom Pulse" title + "Inventory Management System" subtitle
 /// - Username and Password inputs with icons
@@ -19,7 +20,7 @@ class LoginView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    
+
     return KeyboardListener(
       focusNode: FocusNode()..requestFocus(),
       onKeyEvent: (KeyEvent event) {
@@ -28,47 +29,47 @@ class LoginView extends StatelessWidget {
         }
       },
       child: Scaffold(
-        body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: BoxDecoration(
-          // Dark: solid dark background
-          // Light: blue gradient
-          color: isDark ? AppColors.darkBackground : null,
-          gradient: isDark ? null : const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              AppColors.lightGradientDark,
-              AppColors.lightGradientLight,
-            ],
-          ),
-        ),
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(AppSpacing.xl),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // Login Card
-                const LoginCard(),
-                
-                const SizedBox(height: AppSpacing.lg),
-                
-                // Copyright footer
-                Text(
-                  '© 2026 Showroom Pulse. All rights reserved.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: isDark 
-                        ? AppColors.darkTextMuted 
-                        : Colors.white.withOpacity(0.7),
-                  ),
-                ),
-              ],
+        backgroundColor: isDark ? AppColors.darkBackground : AppColors.lightGradientDark,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(
+              child: Image.asset(
+                AppAssets.loginBackground,
+                fit: BoxFit.cover,
+                alignment: Alignment.center,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
             ),
-          ),
+            Positioned.fill(
+              child: ColoredBox(
+                color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.12),
+              ),
+            ),
+            Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    // Login Card
+                    const LoginCard(),
+
+                    const SizedBox(height: AppSpacing.lg),
+
+                    // Copyright footer
+                    Text(
+                      '© 2026 Showroom Pulse. All rights reserved.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Colors.white.withValues(alpha: isDark ? 0.78 : 0.88),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
-      ),
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/core/constants/app_assets.dart';
 import 'package:tahir_showroom/app/core/services/walkthrough_service.dart';
 import 'package:tahir_showroom/app/core/theme/app_theme.dart';
 import 'package:tahir_showroom/app/features/auth/data/auth_service.dart';
@@ -66,4 +67,15 @@ void main() {
     expect(find.text('DASHBOARD'), findsOneWidget);
     expect(Get.find<AuthService>().isLoggedIn, isTrue);
   });
+
+  testWidgets('login screen displays full-bleed background image', (tester) async {
+    await pumpLogin(tester);
+    final images = tester.widgetList<Image>(find.byType(Image)).where((img) {
+      final provider = img.image;
+      return provider is AssetImage && provider.assetName == AppAssets.loginBackground;
+    }).toList();
+    expect(images, hasLength(1));
+    expect(images.single.fit, BoxFit.cover);
+  });
 }
+// Authored by: Moazzam Samoo
