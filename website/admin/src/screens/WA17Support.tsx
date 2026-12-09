@@ -36,7 +36,11 @@ export function WA17Support() {
     <div className="space-y-5">
       <div>
         <h1 className="text-title-mobile md:text-title text-navy">Support inbox</h1>
-        <p className="text-meta text-secondary">Requests submitted from the public Contact flow and Windows Trial links.</p>
+        <p className="text-meta text-secondary">Questions, payments and other messages from the public Contact page.</p>
+        <p className="mt-2 text-meta text-secondary">
+          Trial, extension and Lifetime requests that carry a PC ID are not listed here: they hold license data, so only the
+          License Manager on the developer PC can read and approve them (Online tab → License requests).
+        </p>
       </div>
 
       <div className="flex flex-wrap gap-2 border-b border-border-subtle">
