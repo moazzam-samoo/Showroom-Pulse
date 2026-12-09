@@ -10,8 +10,16 @@ export function formatPkr(amount: number): string {
   return `${n < 0 ? '-' : ''}Rs ${rest},${lastThree}`;
 }
 
-export function buildWhatsAppUrl(message: string): string {
-  return `https://wa.me/${WHATSAPP_E164}?text=${encodeURIComponent(message)}`;
+/** wa.me link; with [to] (a Pakistani number like 0323-1234567) it opens that customer's chat. */
+export function buildWhatsAppUrl(message: string, to?: string): string {
+  return `https://wa.me/${to ? toE164(to) : WHATSAPP_E164}?text=${encodeURIComponent(message)}`;
+}
+
+export function toE164(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  if (digits.startsWith('92')) return digits;
+  if (digits.startsWith('0')) return `92${digits.slice(1)}`;
+  return digits;
 }
 
 export function getStateFlag(): string {

@@ -111,6 +111,8 @@ export interface SupportTicket {
   pcId?: string;
   message?: string;
   createdAt: string;
+  /** 'license': a trial, extension or Lifetime request with a PC ID (license_requests). */
+  source?: 'contact' | 'license';
 }
 
 export interface AdminSession {

@@ -717,31 +717,76 @@ function ticketFrom(id: string, d: DocumentData): SupportTicket {
   };
 }
 
+// License requests (license_requests): same inbox, ids prefixed so a status change goes to the right place.
+const LICENSE_PREFIX = 'license:';
+const LICENSE_KIND_LABELS: Record<string, string> = {
+  trial: 'Free 15-day trial',
+  extend: 'Extend my license',
+  lifetime: 'Buy Lifetime'
+};
+const LICENSE_STATUS_IN: Record<string, SupportStatus> = { pending: 'New', open: 'Open', closed: 'Closed', approved: 'Closed' };
+const LICENSE_STATUS_OUT: Record<SupportStatus, string> = { New: 'pending', Open: 'open', Closed: 'closed' };
+
+function licenseTicketFrom(id: string, d: DocumentData): SupportTicket {
+  return {
+    id: LICENSE_PREFIX + id,
+    topic: `${LICENSE_KIND_LABELS[String(d.kind)] || String(d.kind || '')} (license request)`,
+    status: LICENSE_STATUS_IN[String(d.status)] || 'New',
+    name: String(d.name || ''),
+    showroom: String(d.showroom || ''),
+    whatsapp: localPhone(String(d.phone || '')),
+    pcId: d.pcId ? String(d.pcId) : undefined,
+    message: [d.city ? `City: ${d.city}` : '', d.pcSource === 'app' ? 'PC ID came from the app' : 'PC ID typed by the customer']
+      .filter(Boolean)
+      .join(' · '),
+    createdAt: formatWhen(d.createdAt),
+    source: 'license'
+  };
+}
+
+function millis(v: unknown): number {
+  return v && typeof (v as { toMillis?: () => number }).toMillis === 'function' ? (v as { toMillis: () => number }).toMillis() : 0;
+}
+
 export const supportRepo: SupportRepo = {
   async list() {
-    const snap = await getDocs(query(collection(await db(), 'contact_requests'), orderBy('createdAt', 'desc'), limit(200)));
-    return snap.docs.map((d) => ticketFrom(d.id, d.data()));
+    const store = await db();
+    const [contacts, licenses] = await Promise.all([
+      getDocs(query(collection(store, 'contact_requests'), orderBy('createdAt', 'desc'), limit(200))),
+      getDocs(query(collection(store, 'license_requests'), orderBy('createdAt', 'desc'), limit(200)))
+    ]);
+    const rows = [
+      ...contacts.docs.map((d) => ({ at: millis(d.data().createdAt), t: { ...ticketFrom(d.id, d.data()), source: 'contact' as const } })),
+      ...licenses.docs.map((d) => ({ at: millis(d.data().createdAt), t: licenseTicketFrom(d.id, d.data()) }))
+    ];
+    return rows.sort((a, b) => b.at - a.at).map((r) => r.t);
   },
-  // Closing frees the WhatsApp number for a new request (its lock goes in the same batch).
-  async updateStatus(id, status) {
+  // Closing frees the WhatsApp number (or the PC) for a new request (its lock goes in the same batch).
+  async updateStatus(ticketId, status) {
     const store = await db();
     const user = await currentUser();
-    const ref = doc(store, 'contact_requests', id);
+    const isLicense = ticketId.startsWith(LICENSE_PREFIX);
+    const id = isLicense ? ticketId.slice(LICENSE_PREFIX.length) : ticketId;
+    const ref = doc(store, isLicense ? 'license_requests' : 'contact_requests', id);
     const current = await getDoc(ref);
     if (!current.exists()) throw new Error('Request not found.');
+    if (isLicense && current.data().status === 'approved') throw new Error('This request was approved in the License Manager.');
     const batch = writeBatch(store);
     batch.update(ref, {
-      status: STATUS_OUT[status],
+      status: isLicense ? LICENSE_STATUS_OUT[status] : STATUS_OUT[status],
       ...(status === 'Closed' ? { closedBy: user.uid, closedAt: serverTimestamp() } : {})
     });
     if (status === 'Closed') {
-      // the lock may already belong to a newer request of the same number: only free our own
-      const lock = doc(store, 'contact_request_locks', String(current.data().phone));
+      // the lock may already belong to a newer request: only free our own
+      const lock = isLicense
+        ? doc(store, 'license_request_locks', String(current.data().pcId))
+        : doc(store, 'contact_request_locks', String(current.data().phone));
       const lockSnap = await getDoc(lock);
       if (lockSnap.exists() && lockSnap.data().requestId === id) batch.delete(lock);
     }
     await batch.commit();
-    return ticketFrom(id, (await getDoc(ref)).data() || current.data());
+    const after = (await getDoc(ref)).data() || current.data();
+    return isLicense ? licenseTicketFrom(id, after) : { ...ticketFrom(id, after), source: 'contact' };
   }
 };
 

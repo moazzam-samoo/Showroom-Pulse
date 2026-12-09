@@ -399,9 +399,14 @@
             && d.createdAt == request.time
             && getAfter(docPath('license_request_locks', d.pcId)).data.requestId == id;
         }
-        allow read: if signedIn() && resource.data.uid == request.auth.uid;
+        // the Website Admin sees them in its Support inbox (owner, 9 December 2026);
+        // approving (a signed license) stays in the License Manager
+        allow read: if webEditor() || (signedIn() && resource.data.uid == request.auth.uid);
         allow create: if signedIn() && asked();
-        allow update, delete: if false;
+        allow update: if webEditor()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closedBy', 'closedAt', 'note'])
+          && request.resource.data.status in ['pending', 'open', 'closed'];
+        allow delete: if false;
         match /private/{doc} { allow read, write: if false; }
       }
       match /license_request_locks/{pcId} {
@@ -409,7 +414,9 @@
           && request.resource.data.keys().hasOnly(['requestId', 'uid'])
           && request.resource.data.uid == request.auth.uid
           && getAfter(docPath('license_requests', request.resource.data.requestId)).data.pcId == pcId;
-        allow read, update, delete: if false;
+        // the admin frees only the lock its own closed request took
+        allow read, delete: if webEditor();
+        allow update: if false;
       }
 
       // Everything else is closed.

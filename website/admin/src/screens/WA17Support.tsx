@@ -22,9 +22,13 @@ export function WA17Support() {
   }, []);
 
   async function setStatus(ticket: SupportTicket, status: SupportStatus) {
-    const updated = await supportRepo.updateStatus(ticket.id, status);
-    setTickets((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
-    showToast(`Marked as ${status}`);
+    try {
+      const updated = await supportRepo.updateStatus(ticket.id, status);
+      setTickets((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+      showToast(`Marked as ${status}`);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Could not change the status.');
+    }
   }
 
   if (loading) return <SkeletonCard />;
@@ -36,10 +40,9 @@ export function WA17Support() {
     <div className="space-y-5">
       <div>
         <h1 className="text-title-mobile md:text-title text-navy">Support inbox</h1>
-        <p className="text-meta text-secondary">Questions, payments and other messages from the public Contact page.</p>
-        <p className="mt-2 text-meta text-secondary">
-          Trial, extension and Lifetime requests that carry a PC ID are not listed here: they hold license data, so only the
-          License Manager on the developer PC can read and approve them (Online tab → License requests).
+        <p className="text-meta text-secondary">
+          Everything sent from the public Contact page: questions, and trial, extension and Lifetime requests with a PC ID.
+          A license is approved in the License Manager on the developer PC; here you reply and close.
         </p>
       </div>
 
@@ -81,6 +84,11 @@ export function WA17Support() {
                   <Badge highlight={t.status === 'New'}>{t.status}</Badge>
                 </div>
                 <div className="text-meta text-secondary mt-1">{t.topic} · {t.name}</div>
+                {t.source === 'license' ? (
+                  <div className="mt-1">
+                    <Badge>License request</Badge>
+                  </div>
+                ) : null}
                 <div className="text-[12px] text-secondary mt-1 tabular-nums">{t.createdAt}</div>
               </button>
             ))
@@ -115,16 +123,24 @@ export function WA17Support() {
                 ) : null}
                 {selected.message ? (
                   <div className="sm:col-span-2">
-                    <dt className="font-semibold text-navy">Message</dt>
+                    <dt className="font-semibold text-navy">{selected.source === 'license' ? 'Details' : 'Message'}</dt>
                     <dd className="text-secondary">{selected.message}</dd>
                   </div>
                 ) : null}
               </dl>
 
+              {selected.source === 'license' ? (
+                <p className="p-3 rounded-control bg-card text-meta text-secondary">
+                  To give this PC its license, open the License Manager on your PC and create or renew the license for this PC ID.
+                  The app opens by itself on its next check.
+                </p>
+              ) : null}
+
               <div className="flex flex-wrap gap-2 pt-2 border-t border-border-subtle">
                 <a
                   href={buildWhatsAppUrl(
-                    `Assalam-o-Alaikum ${selected.name} (${selected.showroom}), regarding your Showroom Pulse request (${selected.topic}):`
+                    `Assalam-o-Alaikum ${selected.name} (${selected.showroom}), regarding your Showroom Pulse request (${selected.topic}):`,
+                    selected.whatsapp
                   )}
                   target="_blank"
                   rel="noopener noreferrer"

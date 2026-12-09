@@ -311,18 +311,29 @@ describe('website rules', () => {
       await assertFails(ask(visitor(), u));
     });
 
-    it('the creator reads its own status, nobody else does', async () => {
+    it('the creator and the Website Admin read it, other visitors do not', async () => {
       await ask(anon('anon-1'), 'anon-1');
       await assertSucceeds(getDoc(doc(anon('anon-1'), 'license_requests/l-1')));
       await assertFails(getDoc(doc(anon('anon-2'), 'license_requests/l-1')));
-      await assertFails(getDoc(doc(editor(), 'license_requests/l-1')));
+      await assertSucceeds(getDoc(doc(editor(), 'license_requests/l-1')));
+      await assertFails(getDoc(doc(owner(), 'license_requests/l-1')));
     });
 
-    it('nobody but the License Manager changes status; private admin data is closed', async () => {
+    it('the admin only moves status (open, closed) and frees the PC lock; approval stays in the License Manager', async () => {
       await ask(anon('anon-1'), 'anon-1');
-      await assertFails(updateDoc(doc(anon('anon-1'), 'license_requests/l-1'), { status: 'approved' }));
+      await assertSucceeds(updateDoc(doc(editor(), 'license_requests/l-1'), { status: 'open' }));
+      await assertSucceeds(updateDoc(doc(publisher(), 'license_requests/l-1'), { status: 'closed', note: 'called back' }));
       await assertFails(updateDoc(doc(publisher(), 'license_requests/l-1'), { status: 'approved' }));
+      await assertFails(updateDoc(doc(publisher(), 'license_requests/l-1'), { pcId: 'E5B8A756-64CE-40C9-9846-745D225D9E8C' }));
+      await assertFails(updateDoc(doc(anon('anon-1'), 'license_requests/l-1'), { status: 'closed' }));
+      await assertSucceeds(getDoc(doc(editor(), `license_request_locks/${PC}`)));
+      await assertSucceeds(deleteDoc(doc(publisher(), `license_request_locks/${PC}`)));
+    });
+
+    it('private admin data is closed; visitors never free a lock', async () => {
+      await ask(anon('anon-1'), 'anon-1');
       await assertFails(getDoc(doc(anon('anon-1'), 'license_requests/l-1/private/admin')));
+      await assertFails(getDoc(doc(publisher(), 'license_requests/l-1/private/admin')));
       await assertFails(deleteDoc(doc(anon('anon-1'), `license_request_locks/${PC}`)));
     });
   });

@@ -193,6 +193,35 @@ describe('support inbox', () => {
     await live.supportRepo.updateStatus('c-old', 'Closed');
     expect(await read('contact_request_locks/923001234567')).not.toBeNull();
   });
+
+  it('license requests show in the same inbox, newest first; closing frees the PC for a new request', async () => {
+    const pc = 'E5B8A756-64CE-40C9-9846-745D225D9E8C';
+    await seed('contact_requests/c-1', {
+      uid: 'anon-1', topic: 'help', name: 'Ali', phone: '923001234567', status: 'new', createdAt: new Date(Date.now() - 60000)
+    });
+    await seed('license_requests/l-1', {
+      uid: 'anon-2', kind: 'trial', pcId: pc, pcSource: 'typed', name: 'Bilal', showroom: 'Bilal Autos',
+      phone: '923211234567', city: 'Hyderabad', status: 'pending', createdAt: new Date()
+    });
+    await seed(`license_request_locks/${pc}`, { requestId: 'l-1', uid: 'anon-2' });
+    const list = await live.supportRepo.list();
+    expect(list.map((t) => t.id)).toEqual(['license:l-1', 'c-1']);
+    expect(list[0]).toMatchObject({
+      source: 'license', status: 'New', pcId: pc, whatsapp: '0321-1234567', topic: 'Free 15-day trial (license request)'
+    });
+    const closed = await live.supportRepo.updateStatus('license:l-1', 'Closed');
+    expect(closed).toMatchObject({ id: 'license:l-1', status: 'Closed' });
+    expect((await read('license_requests/l-1'))?.fields.status).toEqual({ stringValue: 'closed' });
+    expect(await read(`license_request_locks/${pc}`)).toBeNull();
+  });
+
+  it('an approved license request cannot be reopened from the admin', async () => {
+    await seed('license_requests/l-2', {
+      uid: 'anon-2', kind: 'trial', pcId: 'E5B8A756-64CE-40C9-9846-745D225D9E8C', pcSource: 'app', name: 'Bilal',
+      phone: '923211234567', status: 'approved', createdAt: new Date()
+    });
+    await expect(live.supportRepo.updateStatus('license:l-2', 'Open')).rejects.toThrow(/License Manager/);
+  });
 });
 
 // Authored by: Moazzam Samoo
