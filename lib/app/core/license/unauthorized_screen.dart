@@ -182,7 +182,7 @@ class _UnauthorizedScreenState extends State<UnauthorizedScreen> with WindowList
                           key: const Key('openWhatsApp'),
                           onPressed: _hasPcId ? () => _open(LicenseLinks.whatsApp(widget.deviceId, number: _whatsApp)) : null,
                           icon: const Icon(Icons.chat_outlined, size: 18),
-                          label: Text('WhatsApp $_whatsApp'),
+                          label: const Text('Message on WhatsApp'),
                           style: _outlined,
                         ),
                       ),

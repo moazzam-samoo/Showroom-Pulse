@@ -66,7 +66,8 @@ void main() {
   testWidgets('WhatsApp uses the number from billing/config and the PC ID', (tester) async {
     await pump(tester);
     await tester.pump();
-    expect(find.text('WhatsApp 0300-1112223'), findsOneWidget);
+    expect(find.text('Message on WhatsApp'), findsOneWidget);
+    expect(find.textContaining('0300-1112223'), findsNothing, reason: 'the number is not shown');
     await tester.tap(find.byKey(const Key('openWhatsApp')));
     await tester.pump();
     expect(opened.single.toString(), startsWith('https://wa.me/923001112223?text='));

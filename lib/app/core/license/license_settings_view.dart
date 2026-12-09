@@ -251,7 +251,7 @@ class _LicensePricesCardState extends State<LicensePricesCard> {
                 onPressed: () => LicenseLinks.open(LicenseLinks.whatsApp(SignedLicense.deviceId,
                     number: p?.whatsapp ?? LicenseLinks.defaultWhatsApp, topic: 'extend')),
                 icon: const Icon(Icons.chat_outlined),
-                label: Text('WhatsApp ${p?.whatsapp ?? LicenseLinks.defaultWhatsApp}'),
+                label: const Text('Message on WhatsApp'),
               ),
             ],
           ),

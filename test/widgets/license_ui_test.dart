@@ -125,7 +125,10 @@ void main() {
       await pumpWidgetInApp(tester, const SizedBox(height: 1200, child: LicenseSettingsView()));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('license.pricesOffline')), findsOneWidget);
-      expect(find.text('WhatsApp ${LicenseLinks.defaultWhatsApp}'), findsOneWidget);
+      expect(find.text('Message on WhatsApp'), findsOneWidget);
+      expect(find.textContaining(LicenseLinks.defaultWhatsApp), findsNothing, reason: 'the number is not shown');
+      await tester.tap(find.byKey(const Key('license.whatsApp')));
+      expect(opened.single.path, '/${LicenseLinks.toE164(LicenseLinks.defaultWhatsApp)}');
     });
 
     testWidgets('a Lifetime license is not offered Lifetime', (tester) async {
