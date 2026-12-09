@@ -231,6 +231,22 @@ void main() {
       expect(File(u.paths.script).readAsStringSync(), contains("Start-Process -FilePath \$job.app"));
     });
 
+    test('a double click on Restart runs one backup and one install', () async {
+      final u = await ready();
+      await Future.wait([u.restartToUpdate(), u.restartToUpdate()]);
+      expect(calls.where((c) => c.startsWith('backup')), hasLength(1));
+      expect(calls.where((c) => c.startsWith('launch')), hasLength(1));
+    });
+
+    test('a double click on Download downloads once', () async {
+      feed.release = release();
+      final u = make();
+      await u.check();
+      await Future.wait([u.download(), u.download()]);
+      expect(calls.where((c) => c.startsWith('GET')), hasLength(1));
+      expect(u.stage.value, UpdateStage.ready);
+    });
+
     test('a sale running keeps Restart disabled with the reason', () async {
       final u = await ready();
       busy = 'Finish the current sale first.';

@@ -119,6 +119,11 @@ class UpdateService extends GetxService {
   bool _cancel = false;
   Timer? _timer;
 
+  /// Set at the first line of [download] / [restartToUpdate], before any
+  /// await: a double click must not start a second download or install.
+  bool _downloading = false;
+  bool _restarting = false;
+
   /// Whether the Dashboard pill shows.
   bool get pillVisible => switch (stage.value) {
         UpdateStage.available => offer.value != null && !(offer.value!.build == dismissedBuild.value && !mustUpdate),
@@ -208,8 +213,9 @@ class UpdateService extends GetxService {
   /// **Download & install**: download, verify, then Ready.
   Future<void> download() async {
     final o = offer.value;
-    if (o == null) return;
+    if (o == null || _downloading) return;
     if (stage.value == UpdateStage.downloading || stage.value == UpdateStage.verifying) return;
+    _downloading = true;
     final m = o.manifest;
     _cancel = false;
     message.value = '';
@@ -237,6 +243,8 @@ class UpdateService extends GetxService {
       if (_cancel) return;
       _fail(UpdateStage.available, 'The download stopped. Check the internet and try again.');
       debugPrint('UpdateService: download failed - $e');
+    } finally {
+      _downloading = false;
     }
   }
 
@@ -260,19 +268,20 @@ class UpdateService extends GetxService {
   /// the wrapper and exit. Any failure before the exit keeps the app open.
   Future<void> restartToUpdate() async {
     final o = offer.value;
-    if (o == null || stage.value != UpdateStage.ready) return;
+    if (o == null || stage.value != UpdateStage.ready || _restarting) return;
     final busy = _busyReason();
     if (busy != null) {
       message.value = busy;
       return;
     }
+    _restarting = true;
+    stage.value = UpdateStage.backingUp;
     final m = o.manifest;
     final setup = File(paths.setup(m.version));
     try {
       if (!await setup.exists() || await _sha256(setup) != m.sha256) {
         throw const _UpdateError('The downloaded setup is missing or changed. Download it again.');
       }
-      stage.value = UpdateStage.backingUp;
       try {
         await backup(m.version);
       } catch (e) {
@@ -301,6 +310,8 @@ class UpdateService extends GetxService {
       _fail(UpdateStage.ready, e.message);
     } catch (e) {
       _fail(UpdateStage.ready, 'The update could not start: $e');
+    } finally {
+      _restarting = false;
     }
   }
 
