@@ -24,6 +24,11 @@ class LicenseReadOnlyException implements Exception {
           'provider to restore it (Settings → License).';
     }
     final until = check.data?.toJson()['until'];
+    if (check.data?.trial == true) {
+      return 'Your free trial ended on $until. The app is read-only: you can '
+          'view data and export a backup. Extend the trial or buy Lifetime '
+          '(Settings → License) to add or change records.';
+    }
     return 'Your license expired on $until and the grace period is over. '
         'The app is read-only: you can view data and export a backup. '
         'Renew the license (Settings → License) to add or change records.';

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../constants/app_colors.dart';
 import 'license_code_dialog.dart';
+import 'license_links.dart';
 import 'signed_license.dart';
 
 final _date = DateFormat('dd MMM yyyy');
@@ -19,6 +20,15 @@ String formatLicenseDate(DateTime d) => _date.format(d);
       ? ' The PC date is earlier than before; please correct the clock.'
       : '';
   switch (check.state) {
+    case LicenseState.expiringSoon when data.trial:
+      final days = check.daysLeft == 0
+          ? 'last day today'
+          : '${check.daysLeft} day${check.daysLeft == 1 ? '' : 's'} left';
+      return (
+        text: 'Free trial: $days (until $until). Extend it or buy Lifetime to keep adding '
+            'records; after the trial the app turns read-only.$clock',
+        severe: check.daysLeft <= 3,
+      );
     case LicenseState.expiringSoon:
       final days = check.daysLeft == 0
           ? 'last day today'
@@ -37,6 +47,12 @@ String formatLicenseDate(DateTime d) => _date.format(d);
       return (
         text: 'Read-only: your license has been suspended by your provider. You can view '
             'data and export a backup; contact your provider to restore it.$clock',
+        severe: true,
+      );
+    case LicenseState.readOnly when data.trial:
+      return (
+        text: 'Read-only: your free trial ended on $until. You can view data and export a '
+            'backup; extend the trial or buy Lifetime to add or change records.$clock',
         severe: true,
       );
     case LicenseState.readOnly:
@@ -58,6 +74,7 @@ class LicenseBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     return Obx(() {
       final message = licenseBannerMessage(SignedLicense.current.value);
+      final data = SignedLicense.current.value?.data;
       if (message == null) return const SizedBox.shrink();
       final isDark = Theme.of(context).brightness == Brightness.dark;
       final color = message.severe
@@ -74,19 +91,44 @@ class LicenseBanner extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(Icons.verified_user_outlined, color: color),
             const SizedBox(width: 12),
-            Expanded(child: Text(message.text, style: TextStyle(color: color))),
-            const SizedBox(width: 12),
-            TextButton(
-              onPressed: () => _checkOnline(context),
-              child: const Text('Check online'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: color),
-              onPressed: () => showLicenseCodeDialog(context),
-              child: const Text('Enter renewal code'),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(message.text, style: TextStyle(color: color)),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    TextButton(
+                      onPressed: () => _checkOnline(context),
+                      child: const Text('Check online'),
+                    ),
+                    TextButton(
+                      key: const Key('licenseBanner.extend'),
+                      onPressed: () => LicenseLinks.open(LicenseLinks.request(
+                          SignedLicense.deviceId,
+                          topic: 'extend')),
+                      child: Text(data?.trial == true ? 'Extend trial' : 'Renew'),
+                    ),
+                    if (data?.isLifetime != true)
+                      TextButton(
+                        key: const Key('licenseBanner.lifetime'),
+                        onPressed: () => LicenseLinks.open(LicenseLinks.request(
+                            SignedLicense.deviceId,
+                            topic: 'lifetime')),
+                        child: const Text('Buy Lifetime'),
+                      ),
+                    FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: color),
+                      onPressed: () => showLicenseCodeDialog(context),
+                      child: const Text('Enter renewal code'),
+                    ),
+                  ]),
+                ],
+              ),
             ),
           ],
         ),

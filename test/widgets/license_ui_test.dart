@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:showroom_license/showroom_license.dart';
 import 'package:tahir_showroom/app/core/license/license_banner.dart';
+import 'package:tahir_showroom/app/core/license/license_links.dart';
 import 'package:tahir_showroom/app/core/license/license_settings_view.dart';
 import 'package:tahir_showroom/app/core/license/signed_license.dart';
 
@@ -12,7 +13,8 @@ void main() {
   final keys = LicenseKeys.generate();
   var now = DateTime(2027, 1, 1);
 
-  String token(DateTime until, {String id = 'LIC-1', bool suspended = false}) =>
+  String token(DateTime until,
+          {String id = 'LIC-1', bool suspended = false, bool trial = false}) =>
       LicenseToken.sign(
         LicenseData(
           licenseId: id,
@@ -24,14 +26,16 @@ void main() {
           issuedAt: DateTime.utc(2026, 12, 1),
           validUntil: until,
           suspended: suspended,
+          trial: trial,
         ),
         keys.privateKey,
       );
 
-  Future<void> install(WidgetTester tester, DateTime until, {bool suspended = false}) async {
+  Future<void> install(WidgetTester tester, DateTime until,
+      {bool suspended = false, bool trial = false}) async {
     await tester.runAsync(() async {
       await SignedLicense.load('PC-1', online: false);
-      await SignedLicense.install(token(until, suspended: suspended));
+      await SignedLicense.install(token(until, suspended: suspended, trial: trial));
     });
   }
 
@@ -43,6 +47,52 @@ void main() {
     SignedLicense.fetchRemote = (_) async => null;
   });
   tearDown(SignedLicense.resetForTest);
+
+  group('free trial', () {
+    final opened = <Uri>[];
+    setUp(() {
+      opened.clear();
+      LicenseLinks.open = (u) async => opened.add(u);
+    });
+
+    testWidgets('banner counts the trial days left', (tester) async {
+      await install(tester, DateTime.utc(2027, 1, 15), trial: true);
+      await pumpWidgetInApp(tester, const LicenseBanner());
+      expect(find.textContaining('Free trial: 14 days left'), findsOneWidget);
+      expect(find.text('Extend trial'), findsOneWidget);
+      expect(find.text('Buy Lifetime'), findsOneWidget);
+    });
+
+    testWidgets('no grace: read-only the day after the trial ends', (tester) async {
+      now = DateTime(2027, 1, 16);
+      await install(tester, DateTime.utc(2027, 1, 15), trial: true);
+      await pumpWidgetInApp(tester, const LicenseBanner());
+      expect(find.textContaining('free trial ended on 15 Jan 2027'), findsOneWidget);
+      expect(find.textContaining('before the app turns read-only'), findsNothing);
+    });
+
+    testWidgets('Extend and Buy Lifetime open the website with the PC ID',
+        (tester) async {
+      await install(tester, DateTime.utc(2027, 1, 15), trial: true);
+      await pumpWidgetInApp(tester, const LicenseBanner());
+      await tester.tap(find.byKey(const Key('licenseBanner.extend')));
+      await tester.tap(find.byKey(const Key('licenseBanner.lifetime')));
+      expect(opened.map((u) => u.queryParameters['topic']), ['extend', 'lifetime']);
+      expect(opened.first.queryParameters['pc'], SignedLicense.deviceId);
+      expect(opened.first.path, '/contact/');
+    });
+
+    testWidgets('settings shows the trial plan, days left and no grace',
+        (tester) async {
+      await install(tester, DateTime.utc(2027, 1, 15), trial: true);
+      await pumpWidgetInApp(tester, const SizedBox(height: 860, child: LicenseSettingsView()));
+      expect(find.textContaining('Free trial ·'), findsOneWidget);
+      expect(find.byKey(const Key('license.trialDaysLeft')), findsOneWidget);
+      expect(find.text('16 Jan 2027'), findsOneWidget); // read-only starts
+      await tester.tap(find.byKey(const Key('license.lifetime')));
+      expect(opened.single.queryParameters['topic'], 'lifetime');
+    });
+  });
 
   group('banner', () {
     testWidgets('hidden while more than 15 days are left', (tester) async {

@@ -6,6 +6,7 @@ import '../constants/app_colors.dart';
 import '../constants/app_spacing.dart';
 import 'license_banner.dart';
 import 'license_code_dialog.dart';
+import 'license_links.dart';
 import 'signed_license.dart';
 import '../../features/cloud/domain/cloud_status_service.dart';
 import '../../features/cloud/domain/cloud_subscription.dart';
@@ -27,7 +28,7 @@ class LicenseSettingsView extends StatelessWidget {
   /// Lifetime only for a real Lifetime license; a trial or a fixed period
   /// shows its plan, and Valid until shows how long it runs.
   static String planLabel(LicenseData d) =>
-      '${d.isLifetime ? 'Lifetime (works offline)' : d.plan == LicensePlan.online ? 'Online' : 'Offline'} · '
+      '${d.trial ? 'Free trial' : d.isLifetime ? 'Lifetime (works offline)' : d.plan == LicensePlan.online ? 'Online' : 'Offline'} · '
       '${d.branches} branch${d.branches == 1 ? '' : 'es'}';
 
   /// The Cloud plan next to the license, once the PC is online.
@@ -101,6 +102,9 @@ class LicenseSettingsView extends StatelessWidget {
             if (data.features.isNotEmpty)
               row('Extra features', data.features.join(', ')),
             row('Valid until', formatLicenseDate(data.validUntil)),
+            if (data.trial && check!.daysLeft >= 0)
+              row('Trial days left', '${check.daysLeft}',
+                  key: const Key('license.trialDaysLeft')),
             if (!data.suspended)
               row(state == LicenseState.readOnly ? 'Read-only since' : 'Read-only starts',
                   formatLicenseDate(check!.graceEndsOn!.add(const Duration(days: 1)))),
@@ -137,6 +141,21 @@ class LicenseSettingsView extends StatelessWidget {
               label: const Text('Enter code or import file'),
             ),
             OutlinedButton.icon(
+              key: const Key('license.extend'),
+              onPressed: () => LicenseLinks.open(
+                  LicenseLinks.request(SignedLicense.deviceId, topic: 'extend')),
+              icon: const Icon(Icons.event_repeat_outlined),
+              label: Text(data?.trial == true ? 'Extend trial' : 'Renew / extend'),
+            ),
+            if (data?.isLifetime != true)
+              OutlinedButton.icon(
+                key: const Key('license.lifetime'),
+                onPressed: () => LicenseLinks.open(
+                    LicenseLinks.request(SignedLicense.deviceId, topic: 'lifetime')),
+                icon: const Icon(Icons.all_inclusive_rounded),
+                label: const Text('Buy Lifetime'),
+              ),
+            OutlinedButton.icon(
               onPressed: () => checkLicenseOnline(context),
               icon: const Icon(Icons.cloud_sync_outlined),
               label: const Text('Check online now'),
@@ -146,9 +165,10 @@ class LicenseSettingsView extends StatelessWidget {
           Text(
             'Renewals published by your provider arrive by themselves when the '
             'PC is online (at start and every 6 hours). Offline, paste the '
-            'renewal code. After expiry the app keeps working for '
-            '${LicensePolicy.graceDays} days, then turns read-only: your data '
-            'stays viewable and exportable.',
+            'renewal code. After expiry a paid license keeps working for '
+            '${LicensePolicy.graceDays} days, a free trial turns read-only the '
+            'next day: your data stays viewable and exportable. Extend and Buy '
+            'Lifetime open the website with this PC\'s ID filled in.',
             style: TextStyle(color: muted, fontSize: 12),
           ),
         ],
