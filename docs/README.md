@@ -41,6 +41,7 @@ The app's code is in `lib/` and its tests are in `test/`. Start with [`../README
 - [Public policy pages](../website/README.md) contains the Privacy Policy and Account Deletion pages with local preview and hosting steps.
 - [website-design-system.md](design/website-design-system.md): shared brand, responsive layouts, components and feedback for website downloads and Windows updates
 - [website-admin-figma-ui-ux-prompt.md](design/website-admin-figma-ui-ux-prompt.md): 18 private admin screens for Windows releases, Google Play, website content, media and publishing history
+- [website-ui-master-prompt.md](design/website-ui-master-prompt.md): UI-only build brief for the public website (Part A) and Website Admin (Part B) in `website/site` and `website/admin`, with fixtures, the slide contact flow and no backend
 
 **features/**
 - [CURRENT_FEATURES.md](features/CURRENT_FEATURES.md): what the app can do today
