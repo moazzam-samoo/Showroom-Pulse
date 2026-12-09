@@ -268,6 +268,10 @@ React + TypeScript + Vite + Tailwind (tokens preset) at `/admin/`, running on a 
 
 WL01–WL05 in the Windows app (redesigned blocked screen and Settings → License with website links, no Firebase writes from the app, generic PC ID fix; §12.7), LM01–LM03 in the License Manager (requests, history, payments ledger, move license, follow-up list, Windows notification), offline license payments in `billing_log`. **Done when:** a new customer goes from the app's blocked screen through the website to a running 15-day trial without typing the PC ID, and an extension or Lifetime payment shows in LM03.
 
+**Status (2026-12-10):**
+- **Done:** WL01–WL05 (blocked screen with website/WhatsApp links and a check every minute; trial days left, no trial grace, Extend / Buy Lifetime links), LM01 (Requests tab: approve/reject website requests), LM02 (Move license: same plan and end date on the new PC, the old PC gets a suspended copy, moves in the last 12 months counted; the detail shows license type, Cloud plan of the same PC and the showroom's payments), LM03 (Payments tab: `PaymentLedger` reads `billing_log` `license_paid`, `paid`, `paid plan started`; totals per Pakistan month, licenses and Cloud apart; Renew records method and TID).
+- **Left:** prices from `billing/config` inside Settings → License, the follow-up list (trials ending in 3 days), a Windows notification in the License Manager for a new request.
+
 ### Phase 5 · Windows updater
 
 WU01–WU08 on the real Settings shell (new **Updates** category), the **Dashboard update pill** (§12.8), update service (check, download, SHA-256 + manifest signature, checkpoint before update), installer changes (`AppMutex`, silent relaunch as the normal user, `update.log`), one version source. **Done when:** an older updater-enabled build installs a newer one published from the admin, and the app reopens on the new version with the same data.

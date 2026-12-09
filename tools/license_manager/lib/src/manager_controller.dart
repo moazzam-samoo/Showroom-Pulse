@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:license_admin/auth_admin.dart';
 import 'package:license_admin/license_admin.dart';
 import 'package:license_admin/license_request_repository.dart';
+import 'package:license_admin/payment_ledger.dart';
 import 'package:license_admin/payment_proof_repository.dart';
 import 'package:license_admin/plan_repository.dart';
 import 'package:license_admin/showroom_repository.dart';
@@ -26,8 +27,10 @@ class ManagerController extends ChangeNotifier {
     TrialRequestRepository? trialRequestRepository,
     PaymentProofRepository? paymentProofRepository,
     LicenseRequestRepository? licenseRequestRepository,
+    PaymentLedger? paymentLedger,
     this.publicKey = '',
   }) : _repo = repository,
+       _ledger = paymentLedger,
        _licenseRequests = licenseRequestRepository,
        _proofs = paymentProofRepository,
        _plans = planRepository,
@@ -37,6 +40,23 @@ class ManagerController extends ChangeNotifier {
   TrialRequestRepository? _requests;
   PaymentProofRepository? _proofs;
   LicenseRequestRepository? _licenseRequests;
+  PaymentLedger? _ledger;
+
+  /// LM03: every license and Cloud payment, newest first.
+  List<LedgerEntry> ledger = [];
+
+  /// LM03: totals per Pakistan month, newest first.
+  List<MonthTotal> get monthTotals => PaymentLedger.totalsByMonth(ledger);
+
+  /// The Cloud entries of showroom [s]'s PCs (same PC ID), newest first.
+  List<Subscription> cloudFor(Showroom s) => [
+        for (final x in subscriptions)
+          if (s.devices.contains(LicenseData.normalizeDevice(x.pcId))) x,
+      ];
+
+  /// LM02: the payments of showroom [s]: its licenses and its Cloud plans.
+  List<LedgerEntry> paymentsFor(Showroom s) =>
+      PaymentLedger.forTarget(ledger, {s.id, for (final x in cloudFor(s)) x.id});
 
   /// LM01: trial, extension and Lifetime requests from the website (newest first).
   List<LicenseRequest> licenseRequests = [];
@@ -178,6 +198,7 @@ class ManagerController extends ChangeNotifier {
       _requests = TrialRequestRepository(fs.store, _subs!, auth);
       _proofs = PaymentProofRepository(fs.store, _subs!);
       _licenseRequests = LicenseRequestRepository(fs.store, _repo!);
+      _ledger = PaymentLedger(fs.store);
       // Looks again once a day while open, so due deletes show up.
       _daily?.cancel();
       _daily = Timer.periodic(const Duration(hours: 24), (_) => refresh());
@@ -200,7 +221,13 @@ class ManagerController extends ChangeNotifier {
   Future<void> refresh() => _run(_reload);
 
   Future<void> _reload() async {
-    await Future.wait([_reloadShowrooms(), _reloadPlans(), _reloadOnline(), _reloadLicenseRequests()]);
+    await Future.wait([_reloadShowrooms(), _reloadPlans(), _reloadOnline(), _reloadLicenseRequests(), _reloadLedger()]);
+  }
+
+  Future<void> _reloadLedger() async {
+    final source = _ledger;
+    if (source == null) return;
+    ledger = await source.list();
   }
 
   Future<void> _reloadShowrooms() async {
@@ -262,6 +289,7 @@ class ManagerController extends ChangeNotifier {
       await _refreshAfterChange(() async {
         await _reloadLicenseRequests();
         await _reloadShowrooms();
+        await _reloadLedger();
       });
     }
   });
@@ -395,6 +423,7 @@ class ManagerController extends ChangeNotifier {
   Future<Subscription> _changeSubscription(Future<Subscription> Function() action) => _change(() async {
     final result = await action();
     _rememberSubscription(result);
+    await _refreshAfterChange(_reloadLedger);
     return result;
   });
 
@@ -437,8 +466,10 @@ class ManagerController extends ChangeNotifier {
     required String period,
     int amount = 0,
     String note = '',
+    String method = '',
+    String tid = '',
   }) => _mutate(
-    () => repo.create(input, period: period, amount: amount, note: note),
+    () => repo.create(input, period: period, amount: amount, note: note, method: method, tid: tid),
   );
 
   Future<Showroom> renew(
@@ -446,8 +477,14 @@ class ManagerController extends ChangeNotifier {
     required String period,
     int amount = 0,
     String note = '',
+    String method = '',
+    String tid = '',
   }) =>
-      _mutate(() => repo.renew(id, period: period, amount: amount, note: note));
+      _mutate(() => repo.renew(id, period: period, amount: amount, note: note, method: method, tid: tid));
+
+  /// LM02: the license goes from PC [fromPc] to [toPc]; the old PC turns read-only.
+  Future<Showroom> move(String id, {required String fromPc, required String toPc, String note = ''}) =>
+      _mutate(() => repo.move(id, fromPc: fromPc, toPc: toPc, note: note));
 
   Future<Showroom> update(String id, ShowroomInput input) =>
       _mutate(() => repo.update(id, input));
@@ -470,7 +507,10 @@ class ManagerController extends ChangeNotifier {
   Future<Showroom> _mutate(Future<Showroom> Function() action) => _change(() async {
     final result = await action();
     selectedId = result.id;
-    await _refreshAfterChange(_reloadShowrooms);
+    await _refreshAfterChange(() async {
+      await _reloadShowrooms();
+      await _reloadLedger();
+    });
     return result;
   });
 

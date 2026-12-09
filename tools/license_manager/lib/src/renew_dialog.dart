@@ -26,6 +26,8 @@ class _RenewDialogState extends State<RenewDialog> {
   String period = '+12m';
   final amount = TextEditingController();
   final note = TextEditingController();
+  final tid = TextEditingController();
+  String method = 'cash';
   String? error;
   bool saving = false;
 
@@ -33,6 +35,7 @@ class _RenewDialogState extends State<RenewDialog> {
   void dispose() {
     amount.dispose();
     note.dispose();
+    tid.dispose();
     super.dispose();
   }
 
@@ -45,7 +48,9 @@ class _RenewDialogState extends State<RenewDialog> {
       final r = await widget.controller.renew(widget.showroom.id,
           period: period,
           amount: int.tryParse(amount.text.replaceAll(',', '').trim()) ?? 0,
-          note: note.text.trim());
+          note: note.text.trim(),
+          method: method,
+          tid: tid.text.trim());
       if (mounted) closeOwnRoute(context, r);
     } catch (e) {
       if (mounted) setState(() => error = e is ArgumentError ? '${e.message}' : '$e');
@@ -88,11 +93,35 @@ class _RenewDialogState extends State<RenewDialog> {
                   labelText: 'Payment received (Rs)', border: OutlineInputBorder()),
             ),
             const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  key: const Key('r-method'),
+                  initialValue: method,
+                  decoration: const InputDecoration(labelText: 'Paid by', border: OutlineInputBorder()),
+                  items: const [
+                    DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                    DropdownMenuItem(value: 'jazzcash', child: Text('JazzCash')),
+                    DropdownMenuItem(value: 'easypaisa', child: Text('EasyPaisa')),
+                    DropdownMenuItem(value: 'bank', child: Text('Bank')),
+                  ],
+                  onChanged: (v) => setState(() => method = v ?? method),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  key: const Key('r-tid'),
+                  controller: tid,
+                  decoration: const InputDecoration(labelText: 'TID (optional)', border: OutlineInputBorder()),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 12),
             TextField(
               key: const Key('r-note'),
               controller: note,
-              decoration: const InputDecoration(
-                  labelText: 'Note', hintText: 'Cash, JazzCash, bank ...', border: OutlineInputBorder()),
+              decoration: const InputDecoration(labelText: 'Note', border: OutlineInputBorder()),
             ),
             if (error != null) ...[
               const SizedBox(height: 8),

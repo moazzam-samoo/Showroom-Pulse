@@ -334,10 +334,39 @@ class ShowroomRepository {
         'licenseId': s.licenseId,
       });
 
+  /// A payment for an offline license in `billing_log`, read by the
+  /// payments ledger (LM03). Approved website requests write their own line.
+  Future<void> _logPayment(Showroom s, String kind,
+      {required int amount, required String method, required String tid, required String note}) async {
+    if (amount <= 0) return;
+    await _store.add('billing_log', {
+      'at': _clock().toUtc(),
+      'seq': _nextSeq(),
+      'action': 'license_paid',
+      'target': s.id,
+      'detail': '${s.name}: $kind, Rs $amount${method.trim().isEmpty ? '' : ' by ${method.trim()}'}'
+          '${tid.trim().isEmpty ? '' : ' (TID ${tid.trim()})'}, until ${formatIsoDate(s.validUntil)}',
+      'kind': kind,
+      'showroom': s.name,
+      'pcId': s.devices.isEmpty ? '' : s.devices.first,
+      'amountPkr': amount,
+      'method': method.trim(),
+      'tid': tid.trim(),
+      'note': note.trim(),
+    });
+  }
+
   /// Adds a client and publishes its first license. [period] is
-  /// `+<n>d`, `+<n>m` or `YYYY-MM-DD`.
+  /// `+<n>d`, `+<n>m` or `YYYY-MM-DD`. A payment ([amount]) also goes in the
+  /// ledger unless [logPayment] is false (the caller logs it).
   Future<Showroom> create(ShowroomInput input,
-      {required String period, int amount = 0, String note = '', bool trial = false}) async {
+      {required String period,
+      int amount = 0,
+      String note = '',
+      bool trial = false,
+      String method = '',
+      String tid = '',
+      bool logPayment = true}) async {
     final devices = _cleanDevices(input.devices);
     await _validate(input, devices);
     final until = parseUntil(period, _today);
@@ -376,6 +405,7 @@ class ShowroomRepository {
     final s = Showroom.fromDoc(id, draft.toDoc());
     await _retireLegacy(id, devices);
     await _log(id, 'created', s, amount: amount, note: note);
+    if (logPayment) await _logPayment(s, 'new', amount: amount, method: method, tid: tid, note: note);
     return s;
   }
 
@@ -389,7 +419,12 @@ class ShowroomRepository {
           : s.validUntil;
 
   Future<Showroom> renew(String id,
-      {required String period, int amount = 0, String note = ''}) async {
+      {required String period,
+      int amount = 0,
+      String note = '',
+      String method = '',
+      String tid = '',
+      bool logPayment = true}) async {
     final s = await _require(id);
     final until = parseUntil(period, renewalBase(s));
     final token = await _signAndPublish(
@@ -404,6 +439,10 @@ class ShowroomRepository {
     final updated = _copy(s, validUntil: until, disabled: false, lastToken: token, trial: false);
     await _store.set('showrooms/$id', updated.toDoc());
     await _log(id, 'renewed', updated, amount: amount, note: note);
+    if (logPayment) {
+      await _logPayment(updated, !until.isBefore(LicenseData.lifetimeUntil) ? 'lifetime' : 'renewal',
+          amount: amount, method: method, tid: tid, note: note);
+    }
     return updated;
   }
 
@@ -450,6 +489,77 @@ class ShowroomRepository {
     await _retireLegacy(id, devices);
     await _log(id, 'edited', updated, note: note);
     return updated;
+  }
+
+  /// Moves the license from PC [fromPc] to [toPc] (a new or repaired PC):
+  /// the same plan and end date are signed for the new PC, and the old PC
+  /// gets a suspended copy, so it turns read-only at its next online check.
+  /// Logged as `moved` in the history ([movesInLastYear] counts them).
+  Future<Showroom> move(String id, {required String fromPc, required String toPc, String note = ''}) async {
+    final s = await _require(id);
+    final from = LicenseData.normalizeDevice(fromPc);
+    final to = LicenseData.normalizeDevice(toPc);
+    if (!s.devices.contains(from)) throw ArgumentError('PC $from is not one of ${s.name}\'s PCs.');
+    if (to.isEmpty) throw ArgumentError('Enter the new PC ID.');
+    if (to == from) throw ArgumentError('The new PC ID is the same as the old one.');
+    if (s.devices.contains(to)) throw ArgumentError('PC $to is already one of ${s.name}\'s PCs.');
+    final devices = [for (final d in s.devices) d == from ? to : d];
+    await _validate(
+        ShowroomInput(name: s.name, devices: devices, plan: s.plan, branches: s.branches), devices,
+        selfId: id);
+    final token = await _signAndPublish(
+      name: s.name,
+      devices: devices,
+      plan: s.plan,
+      branches: s.branches,
+      features: s.features,
+      licenseId: s.licenseId,
+      validUntil: s.validUntil,
+      suspended: s.disabled,
+      trial: s.trial,
+    );
+    // The old PC: a suspended copy replaces the license it has stored.
+    await _signAndPublish(
+      name: s.name,
+      devices: [from],
+      plan: s.plan,
+      branches: s.branches,
+      features: s.features,
+      licenseId: s.licenseId,
+      validUntil: s.validUntil,
+      suspended: true,
+      trial: s.trial,
+    );
+    final updated = Showroom(
+      id: id,
+      name: s.name,
+      owner: s.owner,
+      phone: s.phone,
+      city: s.city,
+      notes: s.notes,
+      devices: devices,
+      plan: s.plan,
+      branches: s.branches,
+      features: s.features,
+      licenseId: s.licenseId,
+      validUntil: s.validUntil,
+      disabled: s.disabled,
+      lastToken: token,
+      createdAt: s.createdAt,
+      updatedAt: _clock().toUtc(),
+      trial: s.trial,
+    );
+    await _store.set('showrooms/$id', updated.toDoc());
+    await _retireLegacy(id, devices);
+    await _log(id, 'moved', updated,
+        note: 'PC $from → $to${note.trim().isEmpty ? '' : '. ${note.trim()}'}');
+    return updated;
+  }
+
+  /// How many times the license was moved in the 365 days before today.
+  int movesInLastYear(List<HistoryEntry> history) {
+    final since = _clock().toUtc().subtract(const Duration(days: 365));
+    return history.where((h) => h.action == 'moved' && h.at.isAfter(since)).length;
   }
 
   /// Suspends the license now: publishes it again with `suspended`, keeping

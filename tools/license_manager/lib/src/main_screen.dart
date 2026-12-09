@@ -11,7 +11,9 @@ import 'brand.dart';
 import 'config.dart';
 import 'format.dart';
 import 'manager_controller.dart';
+import 'move_dialog.dart';
 import 'online_panel.dart';
+import 'payments_panel.dart';
 import 'plans_panel.dart';
 import 'requests_panel.dart';
 import 'renew_dialog.dart';
@@ -105,6 +107,11 @@ class MainScreen extends StatelessWidget {
                     ),
                     icon: const Icon(Icons.inbox_outlined),
                   ),
+                  const ButtonSegment(
+                    value: 4,
+                    label: Text('Payments', key: Key('tab-payments')),
+                    icon: Icon(Icons.payments_outlined),
+                  ),
                 ],
                 selected: {c.tab},
                 onSelectionChanged: (v) => c.setTab(v.first),
@@ -130,6 +137,7 @@ class MainScreen extends StatelessWidget {
                   child: switch (c.tab) {
                     1 => PlansPanel(controller: c),
                     3 => RequestsPanel(controller: c),
+                    4 => PaymentsPanel(controller: c),
                     _ => OnlinePanel(controller: c),
                   },
                 ),
@@ -566,6 +574,17 @@ class _DetailPanel extends StatelessWidget {
               label: const Text('Edit'),
             ),
             OutlinedButton.icon(
+              key: const Key('moveLicense'),
+              onPressed: () async {
+                final r = await showMoveDialog(context, c, s);
+                if (r != null && context.mounted) {
+                  _toast(context, 'License moved to ${r.devices.join(', ')}. The old PC turns read-only at its next online check.');
+                }
+              },
+              icon: const Icon(Icons.swap_horiz),
+              label: const Text('Move license'),
+            ),
+            OutlinedButton.icon(
               key: const Key('copyCode'),
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: s.lastToken));
@@ -613,12 +632,27 @@ class _DetailPanel extends StatelessWidget {
           'Plan',
           '${s.plan == LicensePlan.online ? 'Online' : 'Offline'} · ${s.branches} branch${s.branches == 1 ? '' : 'es'}',
         ),
+        info('License type', s.trial
+            ? 'Free trial (no grace)'
+            : !s.validUntil.isBefore(LicenseData.lifetimeUntil)
+                ? 'Lifetime'
+                : 'Paid'),
         info('Extra features', s.features.join(', ')),
         info('License ID', s.licenseId),
         info('Valid until', formatDisplayDate(s.validUntil)),
         info('PCs', s.devices.join('\n')),
         info('Notes', s.notes),
         info('Customer since', formatDisplayDate(s.createdAt)),
+        info('Moved', () {
+          final n = c.repo.movesInLastYear(c.history);
+          return n == 0 ? '' : '$n time${n == 1 ? '' : 's'} in the last 12 months';
+        }()),
+        info('Cloud', [
+          for (final x in c.cloudFor(s))
+            '${x.planName.isEmpty ? 'Trial' : x.planName} · ${subscriptionLabel(c.subsRepo.stateOf(x))}'
+                '${x.paidUntil == null ? '' : ' · paid until ${formatDisplayDate(x.paidUntil!)}'}',
+        ].join('\n')),
+
         const SizedBox(height: 24),
         Text('History', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
@@ -662,6 +696,10 @@ class _DetailPanel extends StatelessWidget {
               ),
           ],
         ),
+        const SizedBox(height: 24),
+        Text('Payments', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        ShowroomPayments(entries: c.paymentsFor(s)),
       ],
     );
   }

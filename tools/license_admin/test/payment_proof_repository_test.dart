@@ -1,4 +1,5 @@
 import 'package:license_admin/firestore_rest.dart';
+import 'package:license_admin/payment_ledger.dart';
 import 'package:license_admin/payment_proof_repository.dart';
 import 'package:license_admin/plan_repository.dart';
 import 'package:license_admin/subscription_repository.dart';
@@ -70,6 +71,9 @@ void main() {
     expect(await proofs.waiting(), isEmpty);
     expect(store.docs.entries.where((e) => e.key.startsWith('billing_log/')).map((e) => e.value['action']),
         contains('payment accepted'));
+    final paid = (await PaymentLedger(store).list()).single;
+    expect((paid.showroom, paid.amountPkr, paid.methodLabel, paid.tid, paid.target),
+        ('Ali Motors', 2400, 'JazzCash', 'TX123', ws));
   });
 
   test('Reject needs a reason; the app shows it; the pending flag is cleared', () async {

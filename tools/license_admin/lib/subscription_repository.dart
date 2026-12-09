@@ -432,6 +432,8 @@ class SubscriptionRepository {
     String requestKey = '',
     DateTime? paidAt,
     BillingPeriod? period,
+    String method = '',
+    String tid = '',
   }) async {
     final name = showroom.trim();
     final mail = email.trim().toLowerCase();
@@ -478,7 +480,9 @@ class SubscriptionRepository {
       DocWrite.set('subscriptions/${s.id}', s.toDoc(), mustNotExist: true),
       if (guard != null) DocWrite.set(guard, {'workspace': s.id, 'at': _clock().toUtc()}, mustNotExist: true),
       _logWrite('paid plan started', s.id,
-          '$name: ${plan.name} ${per.label}, Rs ${s.pricePaidPkr}, until ${formatIsoDate(s.paidUntil!)}'),
+          '$name: ${plan.name} ${per.label}, Rs ${s.pricePaidPkr}, until ${formatIsoDate(s.paidUntil!)}',
+          extra: _paymentFields(
+              showroom: name, amountPkr: s.pricePaidPkr, plan: plan.name, period: per.name, method: method, tid: tid)),
     ]);
     if (!ok) {
       final done = guard == null ? null : await _alreadyStarted(guard);
@@ -571,7 +575,9 @@ class SubscriptionRepository {
       List<DocWrite> alsoWrite = const [],
       int attempts = 5,
       String? paymentId,
-      DateTime? paidAt}) async {
+      DateTime? paidAt,
+      String method = '',
+      String tid = ''}) async {
     final all = await _plans.list();
     final plan = all.where((p) => p.id == planId).firstOrNull;
     if (plan == null) throw ArgumentError('Choose a plan.');
@@ -623,7 +629,14 @@ class SubscriptionRepository {
                   '${next.showroom}: ${plan.name} ${per.label}, Rs ${amountPkr ?? q.duePkr}'
                   '${q.kind == PaymentKind.upgrade ? ' (upgrade, credit Rs ${q.creditPkr})' : q.kind == PaymentKind.renew ? ' (renew)' : ''}'
                   ', until ${formatIsoDate(next.paidUntil!)}',
-                  docId: logId),
+                  docId: logId,
+                  extra: _paymentFields(
+                      showroom: next.showroom,
+                      amountPkr: amountPkr ?? q.duePkr,
+                      plan: plan.name,
+                      period: per.name,
+                      method: method,
+                      tid: tid)),
             ]))!;
   }
 
@@ -956,9 +969,29 @@ class SubscriptionRepository {
       _store.add('billing_log', {'at': _clock().toUtc(), 'action': action, 'target': target, 'detail': detail});
 
   /// A billing log entry written in the same commit as what it records.
-  DocWrite _logWrite(String action, String target, String detail, {String? docId}) => DocWrite.set(
-      'billing_log/${docId ?? 'log_${_newId()}'}',
-      {'at': _clock().toUtc(), 'action': action, 'target': target, 'detail': detail},
-      mustNotExist: true);
+  DocWrite _logWrite(String action, String target, String detail,
+          {String? docId, Map<String, Object?> extra = const {}}) =>
+      DocWrite.set(
+          'billing_log/${docId ?? 'log_${_newId()}'}',
+          {'at': _clock().toUtc(), 'action': action, 'target': target, 'detail': detail, ...extra},
+          mustNotExist: true);
+
+  /// The fields the payments ledger (LM03) reads from a Cloud payment line.
+  static Map<String, Object?> _paymentFields(
+          {required String showroom,
+          required int amountPkr,
+          required String plan,
+          required String period,
+          String method = '',
+          String tid = ''}) =>
+      {
+        'kind': 'cloud',
+        'showroom': showroom,
+        'amountPkr': amountPkr,
+        'plan': plan,
+        'period': period,
+        'method': method.trim(),
+        'tid': tid.trim(),
+      };
 }
 // Authored by: Moazzam Samoo

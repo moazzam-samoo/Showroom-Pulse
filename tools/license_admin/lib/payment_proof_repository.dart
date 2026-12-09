@@ -138,7 +138,7 @@ class PaymentProofRepository {
       if (d == null || d.data['status'] != 'sent') throw ArgumentError('No payment is waiting for this showroom.');
       final p = PaymentProof.fromDoc(ws, d.data);
       try {
-        final s = await _subs.markPaid(ws, p.planId, period: p.period, amountPkr: p.amountPkr, attempts: 1, paidAt: p.sentAt, alsoWrite: [
+        final s = await _subs.markPaid(ws, p.planId, period: p.period, amountPkr: p.amountPkr, attempts: 1, paidAt: p.sentAt, method: p.method, tid: p.tid, alsoWrite: [
           DocWrite.set('payment_proofs/$ws', {...d.data, 'status': 'paid', 'decidedAt': _now}, ifVersion: d.version),
         ]);
         await _logQuietly('payment accepted', ws, '${p.methodLabel} ${p.tid}, Rs ${p.amountPkr}, ${p.planName}');

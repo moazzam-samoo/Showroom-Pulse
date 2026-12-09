@@ -188,7 +188,7 @@ class LicenseRequestRepository {
     if (existing != null && await _alreadyIssued(existing, r.id)) {
       s = existing;
     } else if (existing != null) {
-      s = await _showrooms.renew(existing.id, period: period!, amount: amountPkr, note: marker);
+      s = await _showrooms.renew(existing.id, period: period!, amount: amountPkr, note: marker, logPayment: false);
     } else {
       s = await _showrooms.create(
         ShowroomInput(
@@ -205,6 +205,7 @@ class LicenseRequestRepository {
         amount: amountPkr,
         note: marker,
         trial: !paid,
+        logPayment: false,
       );
     }
     if (failBeforeFinish) throw StateError('stopped before the last step (test)');
