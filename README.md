@@ -156,8 +156,8 @@ With **Showroom Pulse Cloud**, the owner can switch the showroom online. The PC 
 
 ```bash
 # Clone the repository
-git clone https://github.com/moazzam-samoo/Tahir-Showroom.git
-cd Tahir-Showroom
+git clone https://github.com/moazzam-samoo/Showroom-Pulse.git
+cd Showroom-Pulse
 
 # Install packages
 flutter pub get
