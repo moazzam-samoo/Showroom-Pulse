@@ -36,6 +36,18 @@ async function resolveTarget(urlPathname) {
     return path.join(WEBSITE_DIR, 'shared', 'gallery', 'index.html');
   }
 
+  if (cleanPath === '/admin' || cleanPath.startsWith('/admin/')) {
+    const adminDistDir = path.join(WEBSITE_DIR, 'dist', 'admin');
+    const rel = cleanPath === '/admin' ? '' : cleanPath.slice('/admin/'.length);
+    const adminCandidate = path.resolve(adminDistDir, rel);
+    if (adminCandidate.startsWith(adminDistDir) && (await exists(adminCandidate))) {
+      return adminCandidate;
+    }
+    const adminIndex = path.join(adminDistDir, 'index.html');
+    if (await exists(adminIndex)) return adminIndex;
+    return null;
+  }
+
   if (cleanPath.startsWith('/shared/')) {
     const rel = cleanPath.slice('/shared/'.length);
     const candidate = path.resolve(WEBSITE_DIR, 'shared', rel);

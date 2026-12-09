@@ -1,0 +1,25 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-white text-navy font-sans antialiased;
+  }
+}
+
+.admin-tab-active {
+  border-bottom: 2.5px solid #06B6D4;
+  color: #0F172A;
+  font-weight: 600;
+}
+
+.admin-btn-press {
+  transition: background-color 140ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 140ms cubic-bezier(0.4, 0, 0.2, 1),
+    transform 100ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.admin-btn-press:active:not(:disabled) {
+  transform: scale(0.985);
+}

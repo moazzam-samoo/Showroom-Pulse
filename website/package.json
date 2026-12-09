@@ -9,6 +9,7 @@
     "build:images": "node scripts/build-images.mjs",
     "build": "node scripts/build.mjs",
     "check:links": "node scripts/check-links.mjs",
+    "test:admin": "npm --prefix admin test",
     "test": "npx playwright test"
   },
   "devDependencies": {
