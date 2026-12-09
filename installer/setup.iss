@@ -1,7 +1,7 @@
 ; ============================================================
 ;  Showroom Pulse ERP - Inno Setup Script
 ;  Version: 1.0.5
-;  Developed by: Creative District
+;  Developed by: Coding District
 ;  Developers: Moazam Samoo & Tameer Ahmed Khyber
 ;
 ;  v1.0.5 - Bug-fix release (full audit, 240+ automated tests):
@@ -30,7 +30,7 @@
 
 #define AppName      "Showroom Pulse"
 #define AppVersion   "1.0.5"
-#define AppPublisher "Creative District"
+#define AppPublisher "Coding District"
 #define AppExeName   "tahir_showroom.exe"
 #define AppURL       "https://github.com/moazzam-samoo/Tahir-Showroom"
 
@@ -68,10 +68,10 @@ ShowLanguageDialog=no
 VersionInfoVersion={#AppVersion}.0
 VersionInfoCompany={#AppPublisher}
 VersionInfoDescription=Showroom Pulse ERP Installer
-VersionInfoCopyright=Copyright (C) 2026 Creative District
+VersionInfoCopyright=Copyright (C) 2026 Coding District
 VersionInfoProductName={#AppName}
 VersionInfoProductVersion={#AppVersion}
-AppCopyright=Copyright (C) 2026 Creative District
+AppCopyright=Copyright (C) 2026 Coding District
 
 ; ---- Privileges ----
 PrivilegesRequired=admin
