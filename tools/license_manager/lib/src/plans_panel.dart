@@ -194,6 +194,11 @@ class _BillingCardState extends State<_BillingCard> {
   late final accountTitle = TextEditingController(text: widget.controller.billing.accountTitle);
   late final accountNumber = TextEditingController(text: widget.controller.billing.accountNumber);
   late final iban = TextEditingController(text: widget.controller.billing.iban);
+  late final lifetimePrice = TextEditingController(text: '${widget.controller.billing.lifetimePricePkr}');
+  late final extendMonthly = TextEditingController(text: '${widget.controller.billing.extensionMonthly}');
+  late final extendSixMonths = TextEditingController(text: '${widget.controller.billing.extensionSixMonths}');
+  late final extendYearly = TextEditingController(text: '${widget.controller.billing.extensionYearly}');
+  late final whatsapp = TextEditingController(text: widget.controller.billing.whatsapp);
   String? error;
 
   @override
@@ -201,7 +206,10 @@ class _BillingCardState extends State<_BillingCard> {
     trial.dispose();
     delete.dispose();
     discount.dispose();
-    for (final t in [jazzCash, jazzCashTitle, easyPaisa, easyPaisaTitle, bankName, accountTitle, accountNumber, iban]) {
+    for (final t in [
+      jazzCash, jazzCashTitle, easyPaisa, easyPaisaTitle, bankName, accountTitle, accountNumber, iban,
+      lifetimePrice, extendMonthly, extendSixMonths, extendYearly, whatsapp,
+    ]) {
       t.dispose();
     }
     super.dispose();
@@ -212,7 +220,11 @@ class _BillingCardState extends State<_BillingCard> {
     final t = _int(trial.text);
     final d = _int(delete.text);
     final p = _int(discount.text);
-    if (t == null || d == null || p == null) {
+    final life = _int(lifetimePrice.text);
+    final em = _int(extendMonthly.text);
+    final e6 = _int(extendSixMonths.text);
+    final ey = _int(extendYearly.text);
+    if (t == null || d == null || p == null || life == null || em == null || e6 == null || ey == null) {
       setState(() => error = 'Enter whole numbers.');
       return;
     }
@@ -232,6 +244,12 @@ class _BillingCardState extends State<_BillingCard> {
           accountTitle: accountTitle.text,
           accountNumber: accountNumber.text,
           iban: iban.text,
+          lifetimePricePkr: life,
+          extensionMonthly: em,
+          extensionSixMonths: e6,
+          extensionYearly: ey,
+          whatsapp: whatsapp.text,
+          autoApproveTrials: widget.controller.billing.autoApproveTrials,
         ),
       );
       messenger.showSnackBar(const SnackBar(content: Text('Trial settings saved.')));
@@ -285,6 +303,20 @@ class _BillingCardState extends State<_BillingCard> {
         _field('trialDays', 'Free trial', trial, 'days'),
         _field('deleteAfterDays', 'Delete the online copy after an unpaid trial', delete, 'days'),
         _field('lifetimeDiscount', 'Discount for Lifetime customers', discount, '%'),
+        const SizedBox(height: 8),
+        Text('Windows license', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 4),
+        const Text(
+          'Shown on the website (Plans, Contact) and in the app. 0 = "Ask for the price". '
+          'Free trials are approved by hand in Requests.',
+          style: TextStyle(fontSize: 12),
+        ),
+        const SizedBox(height: 12),
+        _field('lifetimePrice', 'Lifetime license', lifetimePrice, 'Rs'),
+        _field('extendMonthly', 'Extend 1 month', extendMonthly, 'Rs'),
+        _field('extendSixMonths', 'Extend 6 months', extendSixMonths, 'Rs'),
+        _field('extendYearly', 'Extend 1 year', extendYearly, 'Rs'),
+        _text('whatsapp', 'WhatsApp number for customers', whatsapp),
         const SizedBox(height: 8),
         Text('Where owners pay', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 4),

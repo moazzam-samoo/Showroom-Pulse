@@ -191,7 +191,16 @@ class BillingConfig {
     this.accountTitle = '',
     this.accountNumber = '',
     this.iban = '',
+    this.lifetimePricePkr = 0,
+    this.extensionMonthly = 0,
+    this.extensionSixMonths = 0,
+    this.extensionYearly = 0,
+    this.whatsapp = defaultWhatsApp,
+    this.autoApproveTrials = false,
   });
+
+  /// The owner's WhatsApp number (decision 9 December 2026), until changed here.
+  static const defaultWhatsApp = '0323-2224008';
 
   /// Free trial length for a new Cloud workspace.
   final int trialDays;
@@ -217,6 +226,25 @@ class BillingConfig {
   /// The bank account's IBAN (with or instead of the account number).
   final String iban;
 
+  /// Windows Lifetime license price on the website and in the app (0 = not sold yet:
+  /// the website says "Ask for the price").
+  final int lifetimePricePkr;
+
+  /// Windows license extension prices (0 = ask on WhatsApp).
+  final int extensionMonthly;
+  final int extensionSixMonths;
+  final int extensionYearly;
+
+  /// Where customers message: website, app and License Manager build the link from it.
+  final String whatsapp;
+
+  /// Free trials started without the developer. Not used yet: every trial is approved
+  /// by hand until the trusted signer exists (plan §9).
+  final bool autoApproveTrials;
+
+  Map<String, int> get _extensions =>
+      {'monthly': extensionMonthly, 'sixMonths': extensionSixMonths, 'yearly': extensionYearly};
+
   bool get hasPaymentAccount =>
       jazzCash.isNotEmpty ||
       easyPaisa.isNotEmpty ||
@@ -239,7 +267,21 @@ class BillingConfig {
         accountTitle: d['accountTitle'] as String? ?? '',
         accountNumber: d['accountNumber'] as String? ?? '',
         iban: d['iban'] as String? ?? '',
+        lifetimePricePkr: d['lifetimePricePkr'] as int? ?? 0,
+        extensionMonthly: (d['extensions'] as Map?)?['monthly'] as int? ?? 0,
+        extensionSixMonths: (d['extensions'] as Map?)?['sixMonths'] as int? ?? 0,
+        extensionYearly: (d['extensions'] as Map?)?['yearly'] as int? ?? 0,
+        whatsapp: d['whatsapp'] as String? ?? defaultWhatsApp,
+        autoApproveTrials: d['autoApproveTrials'] == true,
       );
+
+  /// A Pakistani mobile in any format (+92 300…, 0300-…) as 03XX-XXXXXXX, or null.
+  static String? formatWhatsApp(String raw) {
+    var digits = raw.replaceAll(RegExp(r'\D'), '');
+    if (digits.startsWith('92')) digits = '0${digits.substring(2)}';
+    if (!RegExp(r'^03[0-9]{9}$').hasMatch(digits)) return null;
+    return '${digits.substring(0, 4)}-${digits.substring(4)}';
+  }
 }
 
 /// Cloud plans and trial settings: the License Manager's "Plans" tab.
@@ -349,6 +391,20 @@ class PlanRepository {
     if (c.lifetimeDiscountPercent < 0 || c.lifetimeDiscountPercent > 100) {
       throw ArgumentError('Lifetime discount must be 0 to 100%.');
     }
+    if (c.lifetimePricePkr < 0 || c._extensions.values.any((v) => v < 0)) {
+      throw ArgumentError('A price cannot be below 0.');
+    }
+    final whatsapp = BillingConfig.formatWhatsApp(c.whatsapp);
+    if (whatsapp == null) throw ArgumentError('Enter the WhatsApp number as 03XX-XXXXXXX.');
+    // A price edit keeps the old prices (a request shows the price it was sent with).
+    final old = await _store.get('billing/config');
+    final history = [...((old?['history'] as List?) ?? const [])];
+    if (old != null) {
+      final before = BillingConfig.fromDoc(old);
+      if (before.lifetimePricePkr != c.lifetimePricePkr || !_sameMap(before._extensions, c._extensions)) {
+        history.add({'lifetimePricePkr': before.lifetimePricePkr, 'extensions': before._extensions, 'until': _now});
+      }
+    }
     await _store.set('billing/config', {
       'trialDays': c.trialDays,
       'deleteAfterDays': c.deleteAfterDays,
@@ -362,12 +418,21 @@ class PlanRepository {
       'accountTitle': c.accountTitle.trim(),
       'accountNumber': c.accountNumber.trim(),
       'iban': c.iban.trim(),
+      'lifetimePricePkr': c.lifetimePricePkr,
+      'extensions': c._extensions,
+      'whatsapp': whatsapp,
+      'autoApproveTrials': c.autoApproveTrials,
+      if (history.isNotEmpty) 'history': history,
       'updatedAt': _now,
     });
     await _log('settings saved', 'config',
-        'trial ${c.trialDays} days, delete after ${c.deleteAfterDays} days, Lifetime discount ${c.lifetimeDiscountPercent}%');
+        'trial ${c.trialDays} days, delete after ${c.deleteAfterDays} days, Lifetime discount ${c.lifetimeDiscountPercent}%, '
+        'Lifetime Rs ${c.lifetimePricePkr}, extensions Rs ${c.extensionMonthly} / ${c.extensionSixMonths} / ${c.extensionYearly}, '
+        'WhatsApp $whatsapp');
     return config();
   }
+
+  static bool _sameMap(Map<String, int> a, Map<String, int> b) => a.keys.every((k) => a[k] == b[k]);
 
   CloudPlan _find(List<CloudPlan> all, String id) =>
       all.where((p) => p.id == id).firstOrNull ?? (throw ArgumentError('Plan not found.'));

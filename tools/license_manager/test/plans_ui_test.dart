@@ -198,6 +198,33 @@ void main() {
     expect((c!.jazzCashTitle, c.easyPaisaTitle, c.iban), ('Moazzam Samoo', 'M. Samoo', 'PK36MEZN0001010123456789'));
   });
 
+  testWidgets('Windows license sales: Lifetime price, extension prices and WhatsApp saved', (tester) async {
+    await pumpPlans(tester);
+    String text(String key) => tester.widget<TextField>(find.byKey(Key(key))).controller!.text;
+    expect((text('lifetimePrice'), text('whatsapp')), ('0', '0323-2224008'));
+
+    await tester.enterText(find.byKey(const Key('lifetimePrice')), '15000');
+    await tester.enterText(find.byKey(const Key('extendMonthly')), '1500');
+    await tester.enterText(find.byKey(const Key('extendYearly')), '9000');
+    await tester.enterText(find.byKey(const Key('whatsapp')), '03001234567');
+    await tester.ensureVisible(find.byKey(const Key('saveBilling')));
+    await tapAndWait(tester, find.byKey(const Key('saveBilling')));
+
+    final c = await tester.runAsync(plans.config);
+    expect((c!.lifetimePricePkr, c.extensionMonthly, c.extensionSixMonths, c.extensionYearly), (15000, 1500, 0, 9000));
+    expect(c.whatsapp, '0300-1234567');
+    expect(c.trialDays, 15, reason: 'the other settings are kept');
+  });
+
+  testWidgets('a wrong WhatsApp number is refused with a message', (tester) async {
+    await pumpPlans(tester);
+    await tester.enterText(find.byKey(const Key('whatsapp')), '12345');
+    await tester.ensureVisible(find.byKey(const Key('saveBilling')));
+    await tapAndWait(tester, find.byKey(const Key('saveBilling')));
+    expect(find.text('Enter the WhatsApp number as 03XX-XXXXXXX.'), findsOneWidget);
+    expect((await tester.runAsync(plans.config))!.whatsapp, '0323-2224008');
+  });
+
   testWidgets('the Showrooms tab is still the first screen', (tester) async {
     tester.view.physicalSize = const Size(1500, 950);
     tester.view.devicePixelRatio = 1.0;

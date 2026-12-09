@@ -169,6 +169,10 @@ void main() {
         'accountTitle': '',
         'accountNumber': '',
         'iban': '',
+        'lifetimePricePkr': 0,
+        'extensions': {'monthly': 0, 'sixMonths': 0, 'yearly': 0},
+        'whatsapp': '0323-2224008',
+        'autoApproveTrials': false,
         'updatedAt': now,
       });
       final c = await repo.config();
@@ -213,10 +217,55 @@ void main() {
         const BillingConfig(deleteAfterDays: 61),
         const BillingConfig(lifetimeDiscountPercent: -1),
         const BillingConfig(lifetimeDiscountPercent: 101),
+        const BillingConfig(lifetimePricePkr: -1),
+        const BillingConfig(extensionMonthly: -5),
+        const BillingConfig(whatsapp: '12345'),
       ]) {
         await expectLater(repo.saveConfig(bad), throwsA(isA<ArgumentError>()));
       }
       expect(store.docs, isEmpty);
+    });
+  });
+
+  group('Windows license sales (website and License Manager, plan §9)', () {
+    test('defaults: Lifetime not priced yet, owner WhatsApp, trials approved by hand', () async {
+      final c = await repo.config();
+      expect((c.lifetimePricePkr, c.extensionMonthly, c.extensionSixMonths, c.extensionYearly), (0, 0, 0, 0));
+      expect((c.whatsapp, c.autoApproveTrials), ('0323-2224008', false));
+    });
+
+    test('Lifetime price, extension prices and WhatsApp are saved; the number is written 03XX-XXXXXXX', () async {
+      await repo.saveConfig(const BillingConfig(
+        lifetimePricePkr: 15000,
+        extensionMonthly: 1500,
+        extensionYearly: 9000,
+        whatsapp: '+92 300 1234567',
+      ));
+      expect(store.docs['billing/config']!['extensions'], {'monthly': 1500, 'sixMonths': 0, 'yearly': 9000});
+      final c = await repo.config();
+      expect((c.lifetimePricePkr, c.extensionMonthly, c.extensionSixMonths, c.extensionYearly), (15000, 1500, 0, 9000));
+      expect(c.whatsapp, '0300-1234567');
+    });
+
+    test('a price change keeps the old prices in history with the day they stopped', () async {
+      await repo.saveConfig(const BillingConfig(lifetimePricePkr: 15000, extensionYearly: 9000));
+      await repo.saveConfig(const BillingConfig(lifetimePricePkr: 15000, extensionYearly: 9000, trialDays: 20));
+      expect(store.docs['billing/config']!['history'], isNull, reason: 'same prices: no history line');
+
+      await repo.saveConfig(const BillingConfig(lifetimePricePkr: 18000, extensionYearly: 9000));
+      await repo.saveConfig(const BillingConfig(lifetimePricePkr: 20000, extensionYearly: 10000));
+      final history = store.docs['billing/config']!['history'] as List;
+      expect(history, [
+        {'lifetimePricePkr': 15000, 'extensions': {'monthly': 0, 'sixMonths': 0, 'yearly': 9000}, 'until': now},
+        {'lifetimePricePkr': 18000, 'extensions': {'monthly': 0, 'sixMonths': 0, 'yearly': 9000}, 'until': now},
+      ]);
+      expect((await repo.config()).lifetimePricePkr, 20000);
+    });
+
+    test('the price change is written to billing_log', () async {
+      await repo.saveConfig(const BillingConfig(lifetimePricePkr: 15000));
+      final line = (await store.list('billing_log')).last.data['detail'] as String;
+      expect(line, contains('Lifetime Rs 15000'));
     });
   });
 
