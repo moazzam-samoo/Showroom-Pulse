@@ -256,11 +256,11 @@ React + TypeScript + Vite + Tailwind (tokens preset) at `/admin/`, running on a 
 | Step | Work |
 | --- | --- |
 | 3.1 | Firestore contract of §4 and §9 (`windows_release_*`, `site_public/*`, `site_drafts/*`, `site_publish_audit`, `contact_requests`, `billing/config` new fields) and **rules first, with emulator tests** in `firebase/rules_test` |
-| 3.2 | Release artifacts: public repo for setups, `license_admin release` (version from `pubspec.yaml`, ISCC, SHA-256, Ed25519 manifest with `update_signing.key`, upload to GitHub Releases, write `windows_release_artifacts`) — signing keys never leave the developer PC (§11) |
+| 3.2 | **Done:** `UpdateManifest` (showroom_license), `update-keygen`, `release` (dry run by default, `--publish` uploads + reads back + writes the verified artifact). Release artifacts: public repo for setups, `license_admin release` (version from `pubspec.yaml`, ISCC, SHA-256, Ed25519 manifest with `update_signing.key`, upload to GitHub Releases, write `windows_release_artifacts`) — signing keys never leave the developer PC (§11) |
 | 3.3 | Public site reads live data over Firestore REST (plans, `billing/config`, release channel, release, Android status), **no fixture fallback in production**: a failed read shows "Current plans unavailable" / the service error, and Download only offers a release that is already verified and published (§12.6); fixtures exist only in preview builds; contact flow writes `contact_requests` (App Check + honeypot) |
 | 3.4 | Admin: Firebase Auth sign-in, `websitePublisher` claim set by `AuthAdmin`, Firestore SDK; drafts, publish and withdraw as transactions with the expected revision; page content, Android status, support inbox, activity |
 | 3.5 | License Manager Plans tab edits `lifetimePricePkr`, `extensions`, `whatsapp`, `autoApproveTrials` (with history) |
-| 3.6 | Deploy: preview channel → owner check → production; publish the new rules; check `/privacy/`, `/account-deletion/`, `/review/` and the Play links still work |
+| 3.6 | **Ready, waiting for the owner check** (steps in website/README.md). Deploy: preview channel → owner check → production; publish the new rules; check `/privacy/`, `/account-deletion/`, `/review/` and the Play links still work |
 
 - **Done when:** a price changed in the License Manager shows on the website within a minute; a release published in the admin shows on Download and Releases; a contact sent from a phone appears in WA17; every rules test passes.
 

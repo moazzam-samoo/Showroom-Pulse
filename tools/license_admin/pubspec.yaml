@@ -9,6 +9,7 @@ environment:
 dependencies:
   args: ^2.4.0
   googleapis_auth: ^1.6.0
+  crypto: ^3.0.3
   http: ^1.2.0
   showroom_license:
     path: ../../packages/showroom_license

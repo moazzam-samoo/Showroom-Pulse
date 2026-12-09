@@ -7,6 +7,7 @@ import 'package:license_admin/auth_admin.dart';
 import 'package:license_admin/license_admin.dart';
 import 'package:license_admin/payment_proof_repository.dart';
 import 'package:license_admin/plan_repository.dart';
+import 'package:license_admin/release.dart';
 import 'package:license_admin/subscription_repository.dart';
 import 'package:showroom_license/showroom_license.dart';
 
@@ -20,12 +21,19 @@ import 'package:showroom_license/showroom_license.dart';
 ///   dart run bin/license_admin.dart workspace-seed <ws-id> [--records 5]   (manual testing)
 ///   dart run bin/license_admin.dart workspace-count <ws-id>
 ///   dart run bin/license_admin.dart cleanup [--service-account sa.json]   (nightly on GitHub)
+///   dart run bin/license_admin.dart update-keygen | update-public-key
+///   dart run bin/license_admin.dart release --setup C:\InnoSetup\Output\ShowroomPulse_Setup_v1.0.7.exe
+///       [--min-build 1] [--publish]   (dry run without --publish)
 String get defaultKeyPath {
   final home = Platform.environment['USERPROFILE'] ??
       Platform.environment['HOME'] ??
       '.';
   return '$home${Platform.pathSeparator}.showroom_pulse${Platform.pathSeparator}license_signing.key';
 }
+
+/// The update key signs release manifests. It is NOT the license key: a leak
+/// of one never lets anyone forge the other.
+String get defaultUpdateKeyPath => File(defaultKeyPath).parent.uri.resolve('update_signing.key').toFilePath();
 
 Future<void> main(List<String> argv) async {
   final parser = ArgParser()
@@ -55,6 +63,15 @@ Future<void> main(List<String> argv) async {
     ..addOption('role', allowed: ['publisher', 'editor', 'none'], defaultsTo: 'publisher')
     ..addFlag('create', help: 'Create the login if it does not exist (password set with "Forgot password")')
     ..addOption('service-account'));
+  parser.addCommand('update-keygen');
+  parser.addCommand('update-public-key');
+  parser.addCommand('release', ArgParser()
+    ..addOption('setup', help: 'The built setup .exe (Inno Setup output)')
+    ..addOption('repo-root', help: 'Folder with pubspec.yaml and installer/setup.iss', defaultsTo: '../..')
+    ..addOption('min-build', help: 'Builds older than this must update', defaultsTo: '1')
+    ..addOption('update-key', defaultsTo: defaultUpdateKeyPath)
+    ..addFlag('publish', help: 'Upload to GitHub, check it, write the verified artifact (default: dry run)')
+    ..addOption('service-account'));
   parser.addCommand('doctor', ArgParser()
     ..addOption('service-account')
     ..addOption('api-key', help: 'Web API key from lib/firebase_options.dart')
@@ -70,7 +87,7 @@ Future<void> main(List<String> argv) async {
   }
   final command = args.command;
   if (args['help'] == true || command == null) {
-    stdout.writeln('Commands: keygen | public-key | issue | inspect | doctor | workspace-seed | workspace-count | cleanup | website-admin\n${parser.usage}');
+    stdout.writeln('Commands: keygen | public-key | issue | inspect | doctor | workspace-seed | workspace-count | cleanup | website-admin | update-keygen | update-public-key | release\n${parser.usage}');
     stdout.writeln('issue options:\n${parser.commands['issue']!.usage}');
     return;
   }
@@ -95,6 +112,16 @@ Future<void> main(List<String> argv) async {
         await _cleanup(command);
       case 'website-admin':
         await _websiteAdmin(command);
+      case 'update-keygen':
+        final file = File(defaultUpdateKeyPath);
+        final keys = createKeyFile(file);
+        stdout.writeln('Update signing key saved to ${file.path}');
+        stdout.writeln('BACK IT UP with the license key. Never commit or share it.');
+        stdout.writeln('Update public key for the app (Phase 5 updater):\n${keys.publicKey}');
+      case 'update-public-key':
+        stdout.writeln(LicenseKeys.fromPrivateKey(File(defaultUpdateKeyPath).readAsStringSync()).publicKey);
+      case 'release':
+        await _release(command);
       case 'workspace-seed' || 'workspace-count':
         await _workspace(command);
     }
@@ -188,6 +215,60 @@ Future<void> _cleanup(ArgResults a) async {
   } finally {
     fs.client.close();
   }
+}
+
+/// Signs a Windows release; with --publish uploads and records it (Phase 3.2).
+Future<void> _release(ArgResults a) async {
+  final setupPath = a['setup'] as String?;
+  if (setupPath == null) throw ArgumentError('release --setup <ShowroomPulse_Setup_vX.Y.Z.exe> [--min-build n] [--publish]');
+  final root = Directory(a['repo-root'] as String);
+  final version = readAppVersion(
+    pubspec: File('${root.path}/pubspec.yaml').readAsStringSync(),
+    setupIss: File('${root.path}/installer/setup.iss').readAsStringSync(),
+  );
+  final setupFile = File(setupPath);
+  final expectedName = 'ShowroomPulse_Setup_v${version.version}.exe';
+  if (setupFile.uri.pathSegments.last != expectedName) {
+    throw ReleaseException('The setup is named ${setupFile.uri.pathSegments.last}; for ${version.version} it must be $expectedName. Build the installer again.');
+  }
+  final setup = setupFile.readAsBytesSync();
+  final plan = planRelease(
+    version: version,
+    setup: setup,
+    privateKey: File(a['update-key'] as String).readAsStringSync(),
+    minSupportedBuild: int.parse(a['min-build'] as String),
+  );
+  stdout.writeln(plan.describe());
+  if (a['publish'] != true) {
+    stdout.writeln('\nDry run: nothing uploaded or written. Add --publish to release it.');
+    return;
+  }
+  final token = Platform.environment['GITHUB_TOKEN'] ?? await _gitCredentialToken();
+  if (token == null || token.isEmpty) throw const ReleaseException('Set GITHUB_TOKEN (or sign in to github.com with git) to upload.');
+  final saPath = (a['service-account'] as String?) ?? defaultServiceAccountPath;
+  final fs = await connectFirestore(File(saPath));
+  final gh = http.Client();
+  try {
+    await publishRelease(plan, setup, host: GitHubReleaseHost(gh, token), store: fs.store, now: DateTime.now());
+    stdout.writeln('\nUploaded, downloaded back and matched. Recorded windows_release_artifacts/${plan.artifactId}.');
+    stdout.writeln('Now open the Website Admin, write the notes and publish ${version.version}.');
+  } finally {
+    gh.close();
+    fs.client.close();
+  }
+}
+
+/// The github.com token git already keeps (Windows credential manager).
+Future<String?> _gitCredentialToken() async {
+  final p = await Process.start('git', ['credential', 'fill']);
+  p.stdin.write('protocol=https\nhost=github.com\n\n');
+  await p.stdin.close();
+  final out = await p.stdout.transform(const SystemEncoding().decoder).join();
+  await p.exitCode;
+  for (final line in out.split('\n')) {
+    if (line.startsWith('password=')) return line.substring(9).trim();
+  }
+  return null;
 }
 
 /// Gives a login the Website Admin role (claims read by firebase/firestore.rules).

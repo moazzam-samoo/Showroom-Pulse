@@ -8,4 +8,5 @@ library showroom_license;
 export 'src/license_data.dart';
 export 'src/license_policy.dart';
 export 'src/license_token.dart';
+export 'src/update_manifest.dart';
 // Authored by: Moazzam Samoo

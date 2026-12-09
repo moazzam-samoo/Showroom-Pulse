@@ -668,3 +668,6 @@
 .sp-guide-bottom-links a:hover {
   color: var(--color-cyan-ink);
 }
+
+/* review page: the CSP blocks inline style attributes */
+.sp-review-result { gap: 10px; }
