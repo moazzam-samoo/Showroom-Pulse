@@ -231,6 +231,17 @@ class ShowroomRepository {
     return h;
   }
 
+  /// Free trials that end within [days] days (today included) and are not
+  /// disabled, soonest first: the developer's follow-up list.
+  List<Showroom> trialsEnding(List<Showroom> all, {int days = 3}) {
+    final list = [
+      for (final s in all)
+        if (s.trial && !s.disabled && daysLeft(s) >= 0 && daysLeft(s) <= days) s,
+    ];
+    list.sort((a, b) => a.validUntil.compareTo(b.validUntil));
+    return list;
+  }
+
   /// Old PCs (`allowed_devices`) not covered by any showroom yet.
   Future<List<LegacyDevice>> legacyDevices() async {
     final covered = {for (final s in await list()) ...s.devices};
@@ -640,6 +651,25 @@ String renewalMessage(Showroom s) {
       'Agar PC internet par hai to license khud update ho jayega (Settings → License → Check online now).\n'
       'Internet na ho to Settings → License → "Enter code or import file" mein ye code paste karein:\n\n'
       '${s.lastToken}';
+}
+
+/// The follow-up message for a trial that ends in [daysLeft] days.
+String trialFollowUpMessage(Showroom s, int daysLeft) {
+  final greeting = s.owner.isEmpty ? 'Assalam o Alaikum' : 'Assalam o Alaikum ${s.owner}';
+  final when = daysLeft == 0 ? 'aaj khatam ho raha hai' : '${formatDisplayDate(s.validUntil)} ko khatam ho raha hai ($daysLeft din baqi)';
+  final pc = s.devices.isEmpty ? '' : s.devices.first;
+  return '$greeting,\n\n'
+      'Aap ka Showroom Pulse free trial $when. Trial ke baad app read-only ho jayega: '
+      'data dekh sakte hain lekin naya record nahi bana sakte.\n'
+      'Extend ya Lifetime ke liye yahan request bhejein (PC ID pehle se bhara hai):\n'
+      'https://showroompulse.web.app/contact/?pc=${Uri.encodeQueryComponent(pc)}&topic=lifetime';
+}
+
+/// WhatsApp with [trialFollowUpMessage], or null when there is no phone.
+Uri? trialFollowUpUrl(Showroom s, int daysLeft) {
+  final number = whatsAppNumber(s.phone);
+  if (number == null) return null;
+  return Uri.https('wa.me', '/$number', {'text': trialFollowUpMessage(s, daysLeft)});
 }
 
 /// Opens WhatsApp with the renewal message, or null when there is no phone.

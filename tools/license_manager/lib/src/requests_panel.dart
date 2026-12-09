@@ -1,7 +1,8 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
-import 'package:license_admin/showroom_repository.dart' show formatDisplayDate;
+import 'package:license_admin/showroom_repository.dart'
+    show Showroom, formatDisplayDate, trialFollowUpUrl;
 import 'package:license_admin/license_request_repository.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -20,7 +21,8 @@ class RequestsPanel extends StatefulWidget {
 }
 
 class _RequestsPanelState extends State<RequestsPanel> {
-  bool showDone = false;
+  /// 0: to decide, 1: done, 2: follow up (trials ending in 3 days).
+  int view = 0;
 
   ManagerController get c => widget.controller;
 
@@ -28,7 +30,8 @@ class _RequestsPanelState extends State<RequestsPanel> {
   Widget build(BuildContext context) {
     final open = c.licenseRequests.where((r) => r.isOpen).toList();
     final done = c.licenseRequests.where((r) => !r.isOpen).toList();
-    final rows = showDone ? done : open;
+    final follow = c.followUps;
+    final rows = view == 1 ? done : open;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -40,13 +43,15 @@ class _RequestsPanelState extends State<RequestsPanel> {
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
               ),
             ),
-            SegmentedButton<bool>(
+            SegmentedButton<int>(
               segments: [
-                ButtonSegment(value: false, label: Text('To decide (${open.length})', key: const Key('requests-open'))),
-                ButtonSegment(value: true, label: Text('Done (${done.length})', key: const Key('requests-done'))),
+                ButtonSegment(value: 0, label: Text('To decide (${open.length})', key: const Key('requests-open'))),
+                ButtonSegment(value: 1, label: Text('Done (${done.length})', key: const Key('requests-done'))),
+                ButtonSegment(
+                    value: 2, label: Text('Follow up (${follow.length})', key: const Key('requests-followup'))),
               ],
-              selected: {showDone},
-              onSelectionChanged: (v) => setState(() => showDone = v.first),
+              selected: {view},
+              onSelectionChanged: (v) => setState(() => view = v.first),
             ),
           ],
         ),
@@ -58,15 +63,81 @@ class _RequestsPanelState extends State<RequestsPanel> {
           style: TextStyle(fontSize: 12),
         ),
         const SizedBox(height: 12),
-        if (rows.isEmpty)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(showDone ? 'No decided requests yet.' : 'No requests to decide.'),
+        if (view == 2) ...[
+          if (follow.isEmpty)
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('No free trial ends in the next 3 days.', key: Key('followup-empty')),
+              ),
             ),
-          ),
-        for (final r in rows) _RequestRow(key: Key('lic-request-${r.id}'), controller: c, request: r),
+          for (final s in follow) _FollowUpRow(key: Key('followup-${s.id}'), controller: c, showroom: s),
+        ] else ...[
+          if (rows.isEmpty)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(view == 1 ? 'No decided requests yet.' : 'No requests to decide.'),
+              ),
+            ),
+          for (final r in rows) _RequestRow(key: Key('lic-request-${r.id}'), controller: c, request: r),
+        ],
       ],
+    );
+  }
+}
+
+/// A free trial ending soon: WhatsApp the owner, or open the showroom.
+class _FollowUpRow extends StatelessWidget {
+  const _FollowUpRow({super.key, required this.controller, required this.showroom});
+  final ManagerController controller;
+  final Showroom showroom;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = showroom;
+    final days = controller.repo.daysLeft(s);
+    final url = trialFollowUpUrl(s, days);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(s.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Trial ends ${formatDisplayDate(s.validUntil)} · '
+                    '${days == 0 ? 'last day today' : '$days day${days == 1 ? '' : 's'} left'}'
+                    '${s.phone.isEmpty ? '' : ' · ${s.phone}'}',
+                    style: const TextStyle(color: Color(0xFFF59E0B)),
+                  ),
+                  Text(s.devices.join(', '), style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                ],
+              ),
+            ),
+            OutlinedButton.icon(
+              key: Key('followup-open-${s.id}'),
+              onPressed: () async {
+                controller.setTab(0);
+                await controller.select(s.id);
+              },
+              icon: const Icon(Icons.store_outlined),
+              label: const Text('Open showroom'),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.icon(
+              key: Key('followup-whatsapp-${s.id}'),
+              onPressed: url == null ? null : () => launchUrl(url),
+              icon: const Icon(Icons.chat_outlined),
+              label: const Text('WhatsApp follow-up'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

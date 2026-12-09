@@ -270,7 +270,8 @@ WL01–WL05 in the Windows app (redesigned blocked screen and Settings → Licen
 
 **Status (2026-12-10):**
 - **Done:** WL01–WL05 (blocked screen with website/WhatsApp links and a check every minute; trial days left, no trial grace, Extend / Buy Lifetime links), LM01 (Requests tab: approve/reject website requests), LM02 (Move license: same plan and end date on the new PC, the old PC gets a suspended copy, moves in the last 12 months counted; the detail shows license type, Cloud plan of the same PC and the showroom's payments), LM03 (Payments tab: `PaymentLedger` reads `billing_log` `license_paid`, `paid`, `paid plan started`; totals per Pakistan month, licenses and Cloud apart; Renew records method and TID).
-- **Left:** prices from `billing/config` inside Settings → License, the follow-up list (trials ending in 3 days), a Windows notification in the License Manager for a new request.
+- **Done too:** WL04 prices (Settings → License reads `billing/config`: extension prices, Lifetime, WhatsApp; offline it says prices show online), the follow-up list (Requests → Follow up: free trials ending within 3 days, WhatsApp follow-up with the Lifetime link and PC ID), and a Windows notification in the License Manager when a new website request arrives (checked every 2 minutes while it is open).
+- **Left for the owner:** the end-to-end check (blocked screen → website → Approve → app opens; an extension or Lifetime payment in Payments).
 
 ### Phase 5 · Windows updater
 

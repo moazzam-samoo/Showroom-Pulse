@@ -42,6 +42,7 @@ dependencies:
   intl: ^0.20.3
   file_picker: ^8.0.0
   http: ^1.6.0
+  local_notifier: ^0.1.6
 
 dev_dependencies:
   flutter_test:

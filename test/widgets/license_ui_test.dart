@@ -45,6 +45,7 @@ void main() {
     SignedLicense.publicKey = keys.publicKey;
     SignedLicense.clock = () => now;
     SignedLicense.fetchRemote = (_) async => null;
+    LicenseLinks.loadPrices = () async => const LicensePrices();
   });
   tearDown(SignedLicense.resetForTest);
 
@@ -91,6 +92,64 @@ void main() {
       expect(find.text('16 Jan 2027'), findsOneWidget); // read-only starts
       await tester.tap(find.byKey(const Key('license.lifetime')));
       expect(opened.single.queryParameters['topic'], 'lifetime');
+    });
+  });
+
+  group('prices (WL04)', () {
+    final opened = <Uri>[];
+    setUp(() {
+      opened.clear();
+      LicenseLinks.open = (u) async => opened.add(u);
+    });
+
+    testWidgets('online: extension and Lifetime prices from billing/config', (tester) async {
+      LicenseLinks.loadPrices = () async => LicensePrices.fromConfig({
+            'lifetimePricePkr': 15000,
+            'extensions': {'monthly': 1500, 'sixMonths': 0, 'yearly': 12000},
+            'whatsapp': '0300-1112223',
+          });
+      await install(tester, DateTime.utc(2027, 1, 15), trial: true);
+      await pumpWidgetInApp(tester, const SizedBox(height: 1200, child: LicenseSettingsView()));
+      await tester.pumpAndSettle();
+      expect(find.text('1 month Rs. 1,500 · 1 year Rs. 12,000'), findsOneWidget);
+      expect(find.text('Rs. 15,000 once, works offline'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('license.whatsApp')));
+      expect(opened.single.host, 'wa.me');
+      expect(opened.single.path, '/923001112223');
+      expect(Uri.decodeComponent(opened.single.query), contains(SignedLicense.deviceId));
+    });
+
+    testWidgets('offline: no prices, the built-in WhatsApp number', (tester) async {
+      LicenseLinks.loadPrices = () async => const LicensePrices();
+      await install(tester, DateTime.utc(2027, 1, 15), trial: true);
+      await pumpWidgetInApp(tester, const SizedBox(height: 1200, child: LicenseSettingsView()));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('license.pricesOffline')), findsOneWidget);
+      expect(find.text('WhatsApp ${LicenseLinks.defaultWhatsApp}'), findsOneWidget);
+    });
+
+    testWidgets('a Lifetime license is not offered Lifetime', (tester) async {
+      LicenseLinks.loadPrices = () async => LicensePrices.fromConfig({'lifetimePricePkr': 15000});
+      await tester.runAsync(() async {
+        await SignedLicense.load('PC-1', online: false);
+        await SignedLicense.install(LicenseToken.sign(
+            LicenseData(
+              licenseId: 'LIC-L',
+              showroom: 'Demo Motors',
+              devices: const ['PC-1'],
+              plan: LicensePlan.offline,
+              branches: 1,
+              features: const [],
+              issuedAt: DateTime.utc(2026, 12, 1),
+              validUntil: LicenseData.lifetimeUntil,
+            ),
+            keys.privateKey));
+      });
+      await pumpWidgetInApp(tester, const SizedBox(height: 1200, child: LicenseSettingsView()));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('license.priceLifetime')), findsNothing);
+      expect(find.byKey(const Key('license.lifetime')), findsNothing);
+      expect(find.text('Ask on WhatsApp'), findsOneWidget);
     });
   });
 

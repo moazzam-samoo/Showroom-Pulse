@@ -104,6 +104,32 @@ void main() {
     });
   });
 
+  group('follow-up list', () {
+    test('trials ending within 3 days, soonest first; not paid, disabled or ended ones', () async {
+      final soon = await showrooms.create(input(pcA), period: '+1d', trial: true);
+      final today0 = await showrooms.create(input('PC-T0', name: 'Today Autos'), period: '+0d', trial: true);
+      await showrooms.create(input('PC-T9', name: 'Later Autos'), period: '+9d', trial: true);
+      await showrooms.create(input('PC-P', name: 'Paid Autos'), period: '+2d');
+      final off = await showrooms.create(input('PC-D', name: 'Off Autos'), period: '+2d', trial: true);
+      await showrooms.disable(off.id);
+      final ending = showrooms.trialsEnding(await showrooms.list());
+      expect(ending.map((s) => s.id), [today0.id, soon.id]);
+      today = DateTime(2026, 12, 12);
+      expect(showrooms.trialsEnding(await showrooms.list()), isEmpty,
+          reason: 'ended trials (read-only) are not in the list; Later Autos still has 7 days');
+    });
+
+    test('the WhatsApp follow-up names the end date and links Lifetime with the PC ID', () async {
+      final s = await showrooms.create(input(pcA), period: '+2d', trial: true);
+      final url = trialFollowUpUrl(s, 2)!;
+      expect(url.path, '/923211234567');
+      final text = url.queryParameters['text']!;
+      expect(text, contains('12 Dec 2026 ko khatam ho raha hai (2 din baqi)'));
+      expect(text, contains('contact/?pc=$pcA&topic=lifetime'));
+      expect(trialFollowUpMessage(s, 0), contains('aaj khatam ho raha hai'));
+    });
+  });
+
   group('move license (LM02)', () {
     test('the new PC gets the same plan and end date; the old one a suspended copy', () async {
       final s = await showrooms.create(input(pcA), period: '+1m');

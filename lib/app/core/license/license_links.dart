@@ -3,6 +3,43 @@ import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+/// License prices from `billing/config` (set in the License Manager's
+/// Plans tab). 0 means "ask on WhatsApp".
+class LicensePrices {
+  const LicensePrices({
+    this.lifetime = 0,
+    this.monthly = 0,
+    this.sixMonths = 0,
+    this.yearly = 0,
+    this.whatsapp = LicenseLinks.defaultWhatsApp,
+    this.online = false,
+  });
+
+  final int lifetime;
+  final int monthly;
+  final int sixMonths;
+  final int yearly;
+  final String whatsapp;
+
+  /// false when read offline (the built-in number, no prices).
+  final bool online;
+
+  static LicensePrices fromConfig(Map<String, dynamic>? d) {
+    if (d == null) return const LicensePrices(online: true);
+    int n(Object? v) => v is int ? v : (v is num ? v.toInt() : 0);
+    final ext = d['extensions'] is Map ? d['extensions'] as Map : const {};
+    final w = d['whatsapp'];
+    return LicensePrices(
+      lifetime: n(d['lifetimePricePkr']),
+      monthly: n(ext['monthly']),
+      sixMonths: n(ext['sixMonths']),
+      yearly: n(ext['yearly']),
+      whatsapp: w is String && w.trim().isNotEmpty ? w.trim() : LicenseLinks.defaultWhatsApp,
+      online: true,
+    );
+  }
+}
+
 /// Where a customer asks for a license (plan website-admin-windows-updates.md
 /// §12.7): the app never fills a form and never writes to Firebase for a
 /// license. It opens the website with the PC ID filled in, or WhatsApp.
@@ -49,15 +86,18 @@ class LicenseLinks {
 
   /// The WhatsApp number set in the License Manager (`billing/config.whatsapp`),
   /// or [defaultWhatsApp] offline. Replaced in tests.
-  static Future<String> Function() loadWhatsApp = _loadWhatsApp;
+  static Future<String> Function() loadWhatsApp = () async => (await loadPrices()).whatsapp;
 
-  static Future<String> _loadWhatsApp() async {
+  /// Prices and WhatsApp number from `billing/config` (readable without a
+  /// login); offline: no prices, the built-in number. Replaced in tests.
+  static Future<LicensePrices> Function() loadPrices = _loadPrices;
+
+  static Future<LicensePrices> _loadPrices() async {
     try {
       final d = await FirebaseFirestore.instance.doc('billing/config').get().timeout(const Duration(seconds: 6));
-      final v = d.data()?['whatsapp'];
-      return v is String && v.trim().isNotEmpty ? v.trim() : defaultWhatsApp;
+      return LicensePrices.fromConfig(d.data());
     } catch (_) {
-      return defaultWhatsApp;
+      return const LicensePrices();
     }
   }
 }

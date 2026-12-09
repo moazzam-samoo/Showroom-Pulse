@@ -42,6 +42,39 @@ class ManagerController extends ChangeNotifier {
   LicenseRequestRepository? _licenseRequests;
   PaymentLedger? _ledger;
 
+  /// Free trials ending within 3 days (today included): the follow-up list.
+  List<Showroom> get followUps => _repo == null ? const [] : repo.trialsEnding(showrooms);
+
+  /// Called with requests that arrived since the last look (the app shows a
+  /// Windows notification). Not called for the requests found at start.
+  void Function(List<LicenseRequest> fresh)? onNewRequests;
+
+  /// Request ids already seen; null until the first load.
+  Set<String>? _seenRequests;
+  Timer? _watch;
+
+  /// How often the open app looks for new requests.
+  static const watchEvery = Duration(minutes: 2);
+
+  /// Reads the requests again without the busy spinner and tells
+  /// [onNewRequests] about new open ones. Errors are ignored (next look).
+  Future<void> checkNewRequests() async {
+    if (_licenseRequests == null || busy) return;
+    try {
+      await _reloadLicenseRequests();
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  void _noticeNew() {
+    final open = licenseRequests.where((r) => r.isOpen).toList();
+    final seen = _seenRequests;
+    _seenRequests = {...?seen, for (final r in licenseRequests) r.id};
+    if (seen == null) return;
+    final fresh = open.where((r) => !seen.contains(r.id)).toList();
+    if (fresh.isNotEmpty) onNewRequests?.call(fresh);
+  }
+
   /// LM03: every license and Cloud payment, newest first.
   List<LedgerEntry> ledger = [];
 
@@ -202,6 +235,8 @@ class ManagerController extends ChangeNotifier {
       // Looks again once a day while open, so due deletes show up.
       _daily?.cancel();
       _daily = Timer.periodic(const Duration(hours: 24), (_) => refresh());
+      _watch?.cancel();
+      _watch = Timer.periodic(watchEvery, (_) => checkNewRequests());
       await Future.wait([_reload(), _checkClientRule(config.apiKey)]);
     });
   }
@@ -267,6 +302,7 @@ class ManagerController extends ChangeNotifier {
     final source = _licenseRequests;
     if (source == null) return;
     licenseRequests = await source.list();
+    _noticeNew();
   }
 
   /// [approvalId]: one per Approve dialog; the same id finishes an approval
@@ -528,6 +564,7 @@ class ManagerController extends ChangeNotifier {
   @override
   void dispose() {
     _daily?.cancel();
+    _watch?.cancel();
     _client?.close();
     super.dispose();
   }

@@ -111,6 +111,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Rejected: PC ID not confirmed'), findsOneWidget);
   });
+
+  testWidgets('Follow up lists trials ending in 3 days, with WhatsApp and Open showroom', (tester) async {
+    await tester.runAsync(() async {
+      await controller.repo.create(
+          const ShowroomInput(name: 'Soon Autos', owner: 'Ali', phone: '0321-1234567', devices: ['PC-S']),
+          period: '+2d', trial: true);
+      await controller.repo.create(const ShowroomInput(name: 'Later Autos', devices: ['PC-L']),
+          period: '+10d', trial: true);
+    });
+    await pumpRequests(tester);
+    expect(find.text('Follow up (1)'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('requests-followup')));
+    await tester.pumpAndSettle();
+    expect(find.text('Soon Autos'), findsOneWidget);
+    expect(find.text('Later Autos'), findsNothing);
+    expect(find.textContaining('2 days left'), findsOneWidget);
+    final id = controller.followUps.single.id;
+    expect(tester.widget<ButtonStyleButton>(find.byKey(Key('followup-whatsapp-$id'))).onPressed, isNotNull);
+    await tapAndWait(tester, find.byKey(Key('followup-open-$id')));
+    expect(controller.tab, 0);
+    expect(controller.selectedId, id);
+  });
+
+  test('a new request after the first load is reported once; the first load is not', () async {
+    final seen = <String>[];
+    controller.onNewRequests = (fresh) => seen.addAll(fresh.map((r) => r.id));
+    ask('r-1');
+    await controller.refresh();
+    expect(seen, isEmpty, reason: 'requests already there when the app opens');
+    ask('r-2', pcId: 'PC-2');
+    await controller.checkNewRequests();
+    expect(seen, ['r-2']);
+    expect(controller.openLicenseRequests, 2);
+    await controller.checkNewRequests();
+    expect(seen, ['r-2'], reason: 'told once');
+  });
 }
 
 // Authored by: Moazzam Samoo

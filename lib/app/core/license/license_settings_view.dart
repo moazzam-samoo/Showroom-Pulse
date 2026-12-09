@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 
 import '../constants/app_colors.dart';
 import '../constants/app_spacing.dart';
+import '../utils/price_formatter.dart';
 import 'license_banner.dart';
 import 'license_code_dialog.dart';
 import 'license_links.dart';
@@ -161,6 +162,8 @@ class LicenseSettingsView extends StatelessWidget {
               label: const Text('Check online now'),
             ),
           ]),
+          const SizedBox(height: AppSpacing.lg),
+          LicensePricesCard(lifetime: data?.isLifetime == true),
           const SizedBox(height: AppSpacing.md),
           Text(
             'Renewals published by your provider arrive by themselves when the '
@@ -174,6 +177,87 @@ class LicenseSettingsView extends StatelessWidget {
         ],
       );
     });
+  }
+}
+/// WL04: the prices from `billing/config` and a WhatsApp button; offline it
+/// says prices show online and keeps the built-in number.
+class LicensePricesCard extends StatefulWidget {
+  const LicensePricesCard({super.key, this.lifetime = false});
+
+  /// A Lifetime license needs no Lifetime price.
+  final bool lifetime;
+
+  @override
+  State<LicensePricesCard> createState() => _LicensePricesCardState();
+}
+
+class _LicensePricesCardState extends State<LicensePricesCard> {
+  late final Future<LicensePrices> _prices = LicenseLinks.loadPrices();
+
+  static String _rs(int v) => PriceFormatter.formatPKR(v.toDouble());
+
+  /// `1 month Rs 1,500 · 1 year Rs 12,000`, or null when none is set.
+  static String? extendText(LicensePrices p) {
+    final parts = [
+      if (p.monthly > 0) '1 month ${_rs(p.monthly)}',
+      if (p.sixMonths > 0) '6 months ${_rs(p.sixMonths)}',
+      if (p.yearly > 0) '1 year ${_rs(p.yearly)}',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final text = isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
+    final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
+    return FutureBuilder<LicensePrices>(
+      future: _prices,
+      builder: (context, snap) {
+        final p = snap.data;
+        Widget line(String label, String value, Key key) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(children: [
+                SizedBox(width: 160, child: Text(label, style: TextStyle(color: muted))),
+                Expanded(child: Text(value, key: key, style: TextStyle(color: text))),
+              ]),
+            );
+        return Container(
+          key: const Key('license.prices'),
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            border: Border.all(color: muted.withValues(alpha: 0.3)),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Prices', style: TextStyle(fontWeight: FontWeight.w600, color: text)),
+              const SizedBox(height: 8),
+              if (p == null)
+                Text('Loading prices…', style: TextStyle(color: muted))
+              else if (!p.online)
+                Text('Prices show when this PC is online. You can still ask on WhatsApp.',
+                    key: const Key('license.pricesOffline'), style: TextStyle(color: muted))
+              else ...[
+                line('Extend', extendText(p) ?? 'Ask on WhatsApp', const Key('license.priceExtend')),
+                if (!widget.lifetime)
+                  line('Lifetime', p.lifetime > 0 ? '${_rs(p.lifetime)} once, works offline' : 'Ask on WhatsApp',
+                      const Key('license.priceLifetime')),
+              ],
+              const SizedBox(height: 8),
+              TextButton.icon(
+                key: const Key('license.whatsApp'),
+                onPressed: () => LicenseLinks.open(LicenseLinks.whatsApp(SignedLicense.deviceId,
+                    number: p?.whatsapp ?? LicenseLinks.defaultWhatsApp, topic: 'extend')),
+                icon: const Icon(Icons.chat_outlined),
+                label: Text('WhatsApp ${p?.whatsapp ?? LicenseLinks.defaultWhatsApp}'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 }
 // Authored by: Moazzam Samoo
