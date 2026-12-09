@@ -563,3 +563,108 @@
     display: none;
   }
 }
+
+/* WEB07 Install & update guide visual cards & tabs */
+.sp-guide-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  margin-top: var(--space-3);
+}
+
+.sp-guide-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  padding: 8px 14px;
+  border-bottom: 2.5px solid transparent;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  font-size: var(--text-meta-size);
+  font-weight: 500;
+}
+
+.sp-guide-tab:hover {
+  color: var(--color-navy);
+}
+
+.sp-guide-tab.is-active {
+  color: var(--color-navy);
+  font-weight: 600;
+  border-bottom-color: var(--color-cyan);
+}
+
+.sp-guide-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.sp-guide-step-card {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: var(--space-3);
+  align-items: start;
+  background: var(--color-card);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  padding: 20px;
+}
+
+.sp-guide-step-circle {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-white);
+  color: var(--color-navy);
+  font-weight: 700;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-guide-accordion-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.sp-guide-accordion-card {
+  background: var(--color-white);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.sp-guide-divider {
+  border: 0;
+  border-top: 1px solid var(--color-border-subtle);
+  margin-block: var(--space-5);
+}
+
+.sp-guide-bottom-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.sp-guide-bottom-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  font-weight: 600;
+  color: var(--color-navy);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.sp-guide-bottom-links a:hover {
+  color: var(--color-cyan-ink);
+}
