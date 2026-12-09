@@ -90,7 +90,8 @@
   cursor: pointer;
 }
 
-@media (min-width: 768px) {
+/* the full menu needs ~1000px (7 links + Download); tablets keep the menu button */
+@media (min-width: 1024px) {
   .sp-nav-desktop,
   .sp-header-actions {
     display: flex;

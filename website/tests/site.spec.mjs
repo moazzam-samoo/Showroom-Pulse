@@ -173,3 +173,19 @@ test('Help search, Release older/404 detail, Privacy Policy addition, Account De
   await page.goto('/download/?android=available', { waitUntil: 'networkidle' });
   await expect(page.locator('img[src*="google-play-badge.svg"]')).toBeVisible();
 });
+
+test('About page: university, team and the app, reachable from the menu', async ({ page }) => {
+  await page.goto('/about/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Showroom Pulse' })).toBeVisible();
+  await expect(page.getByText('Developed by Students of IMCS')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'University of Sindh logo' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'IMCS logo' })).toBeVisible();
+  for (const name of ['Moazam Samoo', 'Tameer Khyber', 'Shumaila Mallah']) {
+    await expect(page.getByRole('heading', { name })).toBeVisible();
+  }
+  await expect(page.getByRole('heading', { name: 'About the App' })).toBeVisible();
+  await expect(page.locator('.sp-nav-link[aria-current="page"]')).toHaveText('About');
+  await expect(page.locator('footer a[href="/about/"]')).toBeVisible();
+});
+
+// Authored by: Moazzam Samoo

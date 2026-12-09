@@ -692,3 +692,59 @@
 
 /* review page: the CSP blocks inline style attributes */
 .sp-review-result { gap: 10px; }
+
+/* About page (university, team, the app) */
+.sp-about { gap: var(--space-5, 32px); }
+.sp-about-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-2);
+  padding-block: 32px;
+}
+.sp-about-logos {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(16px, 5vw, 48px);
+  margin-bottom: 8px;
+}
+.sp-about-logos img { height: clamp(72px, 18vw, 112px); width: auto; }
+.sp-about-logos .sp-about-app-logo { height: clamp(56px, 14vw, 88px); }
+.sp-about-tagline { color: var(--color-cyan-ink, #0e7490); }
+.sp-about-uni { color: var(--color-text-secondary); }
+.sp-team-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+.sp-team-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--color-navy);
+  color: #fff;
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: 0.5px;
+}
+.sp-team-card .sp-badge { white-space: normal; text-align: center; }
+.sp-about-lead { color: var(--color-text-secondary); max-width: 720px; }
+.sp-about-part .ms-icon { font-size: 28px; color: var(--color-cyan-ink, #0e7490); }
+.sp-about-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.sp-about-cta-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+@media (max-width: 479px) {
+  .sp-about-cta-buttons, .sp-about-cta-buttons .sp-btn { width: 100%; }
+}

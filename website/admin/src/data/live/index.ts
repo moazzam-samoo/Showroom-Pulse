@@ -469,7 +469,8 @@ const PAGES: Array<{ slug: string; title: string; path: string }> = [
   { slug: 'features', title: 'Features', path: '/features/' },
   { slug: 'download', title: 'Download', path: '/download/' },
   { slug: 'help', title: 'Help center', path: '/help/' },
-  { slug: 'terms', title: 'Terms of use', path: '/terms/' }
+  { slug: 'terms', title: 'Terms of use', path: '/terms/' },
+  { slug: 'about', title: 'About us', path: '/about/' }
 ];
 
 type PageFields = Pick<ContentPage, 'headline' | 'subLine' | 'primaryCta' | 'secondaryCta' | 'sections'>;

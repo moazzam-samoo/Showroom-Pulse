@@ -10,6 +10,7 @@ function getActiveNavSection(pathname) {
   if (pathname.startsWith('/plans') || pathname.startsWith('/editions')) return 'plans';
   if (pathname.startsWith('/releases')) return 'releases';
   if (pathname.startsWith('/help')) return 'help';
+  if (pathname.startsWith('/about')) return 'about';
   if (pathname.startsWith('/contact') || pathname.startsWith('/trial')) return 'contact';
   return '';
 }
@@ -21,6 +22,7 @@ function getHeaderHtml(active) {
     { id: 'plans', href: '/plans/', label: 'Plans' },
     { id: 'releases', href: '/releases/', label: 'Releases' },
     { id: 'help', href: '/help/', label: 'Help' },
+    { id: 'about', href: '/about/', label: 'About' },
     { id: 'contact', href: '/contact/', label: 'Contact' }
   ];
 
@@ -106,6 +108,7 @@ function getFooterHtml() {
       <nav class="sp-footer-links" aria-label="Footer navigation">
         <a href="/download/">Download</a>
         <a href="/help/install-update/">Install &amp; update guide</a>
+        <a href="/about/">About us</a>
         <a href="/contact/">Contact</a>
         <a href="/privacy/">Privacy</a>
         <a href="/terms/">Terms</a>
@@ -130,7 +133,7 @@ export function renderShell() {
 
 // Pages the Website Admin edits (WA12). Their HTML is the default text; a published
 // site_public/<page> replaces the tagged parts (data-cms / data-cms-section), as plain text.
-const CMS_PAGES = { '/': 'home', '/features/': 'features', '/download/': 'download', '/help/': 'help', '/terms/': 'terms' };
+const CMS_PAGES = { '/': 'home', '/features/': 'features', '/download/': 'download', '/help/': 'help', '/terms/': 'terms', '/about/': 'about' };
 
 export async function applyPublishedContent() {
   const slug = CMS_PAGES[window.location.pathname.replace(/index\.html$/, '')];
