@@ -78,6 +78,9 @@ download_firebase.py
 # Node / logs (not part of the Flutter app)
 node_modules/
 package-lock.json
+# the website builds are reproducible: keep their lockfiles
+!website/package-lock.json
+!website/admin/package-lock.json
 firebase-debug.log
 .firebase/
 

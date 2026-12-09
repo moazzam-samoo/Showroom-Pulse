@@ -251,6 +251,166 @@
         }
       }
 
+      // ---- Website and Website Admin (plan website-admin-windows-updates.md §4, §9, §12) ----
+      // Claims set by the developer's AuthAdmin: websitePublisher (publish, withdraw)
+      // and websiteEditor (drafts only). A showroom owner has neither.
+      function webPublisher() {
+        return signedIn() && request.auth.token.get('websitePublisher', false) == true;
+      }
+      function webEditor() {
+        return webPublisher() || (signedIn() && request.auth.token.get('websiteEditor', false) == true);
+      }
+      function docPath(coll, id) { return /databases/$(database)/documents/$(coll)/$(id); }
+      // Every public change is written together with its audit event (same commit).
+      function audited(target) {
+        let a = getAfter(docPath('site_publish_audit', request.resource.data.auditId)).data;
+        return a.at == request.time && a.actor == request.auth.uid && a.target == target;
+      }
+      function draftOk() {
+        return request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time
+          && request.resource.size() < 200000;
+      }
+
+      match /windows_release_artifacts/{id} {
+        // written only by `license_admin release` (service account) after verification
+        allow read: if webEditor();
+        allow write: if false;
+      }
+      match /windows_release_drafts/{id} {
+        allow read, delete: if webEditor();
+        allow create, update: if webEditor() && draftOk();
+      }
+      match /windows_releases/{id} {
+        function artifactMatches() {
+          let a = get(docPath('windows_release_artifacts', id)).data;
+          let r = request.resource.data;
+          return a.verified == true
+            && r.version == a.version && r.build == a.build && r.arch == a.arch && r.url == a.url
+            && r.sizeBytes == a.sizeBytes && r.sha256 == a.sha256 && r.manifest == a.manifest
+            && r.signature == a.signature && r.minSupportedBuild == a.minSupportedBuild;
+        }
+        allow read: if true;
+        allow create: if webPublisher()
+          && request.resource.data.status == 'published'
+          && artifactMatches() && audited(id);
+        // republish with new notes (still bound to the artifact), or withdraw (status only)
+        allow update: if webPublisher() && audited(id)
+          && ((request.resource.data.status == 'published' && artifactMatches())
+            || (request.resource.data.status == 'withdrawn'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'auditId', 'withdrawnAt'])));
+        allow delete: if false;
+      }
+      match /windows_release_channels/{channel} {
+        function pointsAtPublished() {
+          let rid = request.resource.data.activeReleaseId;
+          return rid == null || getAfter(docPath('windows_releases', rid)).data.status == 'published';
+        }
+        allow read: if true;
+        allow create: if webPublisher() && request.resource.data.revision == 1
+          && pointsAtPublished() && audited(request.resource.data.get('activeReleaseId', channel));
+        // revision + 1 stops two publishers overwriting each other; the audit
+        // target is the release made active (or withdrawn), or the channel itself
+        allow update: if webPublisher()
+          && request.resource.data.revision == resource.data.revision + 1
+          && pointsAtPublished()
+          && (audited(channel)
+            || audited(request.resource.data.activeReleaseId)
+            || audited(resource.data.activeReleaseId));
+        allow delete: if false;
+      }
+      match /site_drafts/{page} {
+        allow read, delete: if webEditor();
+        allow create, update: if webEditor() && draftOk();
+      }
+      match /site_public/{page} {
+        allow read: if true;
+        allow create, update: if webPublisher() && request.resource.size() < 200000 && audited(page);
+        allow delete: if false;
+      }
+      match /site_publish_audit/{eventId} {
+        allow read: if webEditor();
+        allow create: if webPublisher()
+          && request.resource.data.keys().hasOnly(['actor', 'at', 'action', 'target', 'before', 'after', 'reason'])
+          && request.resource.data.actor == request.auth.uid
+          && request.resource.data.at == request.time
+          && request.resource.data.action in ['release.publish', 'release.withdraw', 'channel.fallback',
+               'page.publish', 'android.publish'];
+        allow update, delete: if false;
+      }
+
+      // ---- Contact flow (WEB10): the website signs in anonymously ----
+      function shortText(d, key, max) {
+        return !(key in d) || (d[key] is string && d[key].size() <= max);
+      }
+      function phoneOk(p) { return p is string && p.matches('^923[0-9]{9}$'); }
+      function pcOk(p) { return p is string && p.matches('^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$'); }
+
+      // Help / other questions. One open request per WhatsApp number.
+      match /contact_requests/{id} {
+        function sent() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['uid', 'topic', 'name', 'showroom', 'phone', 'message', 'city', 'pcId',
+                  'status', 'createdAt'])
+            && d.uid == request.auth.uid
+            && d.topic in ['trial', 'lifetime', 'extend', 'help', 'other']
+            && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+            && shortText(d, 'showroom', 120) && shortText(d, 'message', 500) && shortText(d, 'city', 60)
+            && (!('pcId' in d) || pcOk(d.pcId))
+            && phoneOk(d.phone)
+            && d.status == 'new'
+            && d.createdAt == request.time
+            && getAfter(docPath('contact_request_locks', d.phone)).data.requestId == id;
+        }
+        allow read: if webEditor() || (signedIn() && resource.data.uid == request.auth.uid);
+        allow create: if signedIn() && sent();
+        // the admin only changes the status fields, never what was sent
+        allow update: if webEditor()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closedBy', 'closedAt', 'note'])
+          && request.resource.data.status in ['new', 'open', 'closed'];
+        allow delete: if false;
+      }
+      match /contact_request_locks/{phone} {
+        allow create: if signedIn() && phoneOk(phone)
+          && request.resource.data.keys().hasOnly(['requestId', 'uid'])
+          && request.resource.data.uid == request.auth.uid
+          && getAfter(docPath('contact_requests', request.resource.data.requestId)).data.phone == phone;
+        allow delete: if webEditor();
+        allow read, update: if false;
+      }
+
+      // Trial, extension or Lifetime for one PC (§12.3). Decided only in the
+      // License Manager (service account), which also removes the lock.
+      match /license_requests/{id} {
+        function asked() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['uid', 'kind', 'pcId', 'pcSource', 'name', 'showroom', 'phone', 'city',
+                  'pricePkr', 'status', 'createdAt'])
+            && d.uid == request.auth.uid
+            && d.kind in ['trial', 'extend', 'lifetime']
+            && pcOk(d.pcId)
+            && d.pcSource in ['app', 'typed']
+            && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+            && shortText(d, 'showroom', 120) && shortText(d, 'city', 60)
+            && (!('pricePkr' in d) || d.pricePkr is int)
+            && phoneOk(d.phone)
+            && d.status == 'pending'
+            && d.createdAt == request.time
+            && getAfter(docPath('license_request_locks', d.pcId)).data.requestId == id;
+        }
+        allow read: if signedIn() && resource.data.uid == request.auth.uid;
+        allow create: if signedIn() && asked();
+        allow update, delete: if false;
+        match /private/{doc} { allow read, write: if false; }
+      }
+      match /license_request_locks/{pcId} {
+        allow create: if signedIn() && pcOk(pcId)
+          && request.resource.data.keys().hasOnly(['requestId', 'uid'])
+          && request.resource.data.uid == request.auth.uid
+          && getAfter(docPath('license_requests', request.resource.data.requestId)).data.pcId == pcId;
+        allow read, update, delete: if false;
+      }
+
       // Everything else is closed.
       match /{document=**} { allow read, write: if false; }
     }

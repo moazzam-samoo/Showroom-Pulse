@@ -1,4 +1,5 @@
 // Sample UI fixture data for Showroom Pulse public website (no live backend).
+// __SP_FIXTURE_DATA__ : marker; scripts/build.mjs refuses a production build that contains it.
 
 export const SITE_INFO = {
   brand: 'Showroom Pulse',

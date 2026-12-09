@@ -8,6 +8,7 @@
     "build:fonts": "node scripts/copy-fonts.mjs",
     "build:images": "node scripts/build-images.mjs",
     "build": "node scripts/build.mjs",
+    "build:preview": "node scripts/build.mjs --preview",
     "check:links": "node scripts/check-links.mjs",
     "test:admin": "npm --prefix admin test",
     "test": "npx playwright test"

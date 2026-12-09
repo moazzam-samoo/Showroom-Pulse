@@ -130,7 +130,7 @@ The new contact flow, the license requests and the update check collect data the
    - *Payments for a license.* "If you pay for an extension or Lifetime, we keep the method, amount, transaction ID and the receipt you send, to confirm the payment and to keep our accounts."
    - *Update checks.* "The Windows app checks our website for a newer version at start and about every six hours. The check reads public release information; it sends no showroom records. Like any website request, our host sees your IP address."
 2. **Retention** (in the current section 4, now 5): add "Contact and license requests are kept for 90 days after they are closed; license and payment records are kept as long as the license is active and as required for our accounts."
-3. **Dates:** change "Effective date" and "Updated" to **December 2026 (updated)**; in preview builds show a small "Draft — not live" note above the new section.
+3. **Dates:** change "Effective date" and "Updated" to **December 2026**; show a small "Draft — not live" note above the new section, marked `data-preview-only` so the production build removes it.
 4. **WEB15 Account deletion:** add one line under the existing text: "To remove a contact or license request, message us on WhatsApp 0323-2224008 with your WhatsApp number or PC ID."
 5. **Done when:** every new anchor works, the old text is unchanged (`diff` against `website/public/privacy/index.html` shows only the added section, the renumbering and the dates), and the page passes the same 360–1440 px checks.
 

@@ -163,7 +163,7 @@ test('Help search, Release older/404 detail, Privacy Policy addition, Account De
   await page.goto('/privacy/', { waitUntil: 'networkidle' });
   await expect(page.locator('#requests')).toContainText('Website requests, Windows license and updates');
   await expect(page.getByText('Draft — not live')).toBeVisible();
-  await expect(page.getByText('December 2026 (updated)').first()).toBeVisible();
+  await expect(page.getByText('Updated December 2026').first()).toBeVisible();
   await expect(page.getByText(/kept for 90 days after they are closed/i)).toBeVisible();
 
   await page.goto('/account-deletion/', { waitUntil: 'networkidle' });

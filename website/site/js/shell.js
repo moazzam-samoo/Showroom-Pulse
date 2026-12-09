@@ -9,6 +9,7 @@ function getActiveNavSection(pathname) {
   if (pathname.startsWith('/plans') || pathname.startsWith('/editions')) return 'plans';
   if (pathname.startsWith('/releases')) return 'releases';
   if (pathname.startsWith('/help')) return 'help';
+  if (pathname.startsWith('/contact') || pathname.startsWith('/trial')) return 'contact';
   return '';
 }
 
@@ -18,7 +19,8 @@ function getHeaderHtml(active) {
     { id: 'features', href: '/features/', label: 'Features' },
     { id: 'plans', href: '/plans/', label: 'Plans' },
     { id: 'releases', href: '/releases/', label: 'Releases' },
-    { id: 'help', href: '/help/', label: 'Help' }
+    { id: 'help', href: '/help/', label: 'Help' },
+    { id: 'contact', href: '/contact/', label: 'Contact' }
   ];
 
   const desktopLinks = navItems
@@ -78,7 +80,6 @@ function getHeaderHtml(active) {
       </div>
       <nav class="sp-mobile-nav-list" aria-label="Mobile navigation">
         ${mobileLinks}
-        <a class="sp-mobile-nav-link" href="/contact/" data-close-modal>Contact<span class="ms-icon" aria-hidden="true">chevron_right</span></a>
       </nav>
       <div class="sp-stack" style="margin-top: auto;">
         <a class="sp-btn sp-btn--cta sp-btn--full sp-interactive" href="/download/" data-close-modal>

@@ -8,6 +8,44 @@ const SHARED_DIR = path.join(WEBSITE_DIR, 'shared');
 const SITE_DIR = path.join(WEBSITE_DIR, 'site');
 const ADMIN_DIR = path.join(WEBSITE_DIR, 'admin');
 
+// `npm run build` is the production build: no sample data may ship (plan §12.6).
+// `npm run build:preview` keeps fixtures and preview-only notes for the preview channel.
+const PREVIEW = process.argv.includes('--preview');
+// Strings that only exist in sample data: site/js/fixtures.js and the admin mock store.
+const FIXTURE_MARKERS = ['__SP_FIXTURE_DATA__', 'sp_admin_mock_v1'];
+
+async function listFiles(dir) {
+  const out = [];
+  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...(await listFiles(full)));
+    else out.push(full);
+  }
+  return out;
+}
+
+// Removes elements marked data-preview-only (one line each), e.g. the privacy "Draft" badge.
+async function stripPreviewOnly() {
+  for (const file of await listFiles(DIST_DIR)) {
+    if (!file.endsWith('.html')) continue;
+    const html = await fs.readFile(file, 'utf8');
+    const next = html.replace(/^[ \t]*<[^>\n]*data-preview-only[^\n]*\n/gm, '');
+    if (next !== html) await fs.writeFile(file, next);
+  }
+}
+
+async function findFixtures() {
+  const hits = [];
+  for (const file of await listFiles(DIST_DIR)) {
+    if (!/\.(html|js|css|json)$/.test(file)) continue;
+    const text = await fs.readFile(file, 'utf8');
+    for (const marker of FIXTURE_MARKERS) {
+      if (text.includes(marker)) hits.push(`${path.relative(WEBSITE_DIR, file)} (${marker})`);
+    }
+  }
+  return hits;
+}
+
 async function exists(target) {
   try {
     await fs.access(target);
@@ -37,7 +75,20 @@ async function main() {
     });
   }
 
-  console.log('Build complete: website/dist/');
+  if (PREVIEW) {
+    console.log('Build complete (preview, sample data included): website/dist/');
+    return;
+  }
+
+  await stripPreviewOnly();
+  const hits = await findFixtures();
+  if (hits.length) {
+    console.error('Production build refused: sample data found (plan §12.6). Use npm run build:preview for the preview channel.');
+    for (const hit of hits) console.error(`  ${hit}`);
+    process.exitCode = 1;
+    return;
+  }
+  console.log('Build complete (production): website/dist/');
 }
 
 main().catch((err) => {

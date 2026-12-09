@@ -5,8 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
-  <meta name="description" content="Temporary Google Play reviewer setup for the Showroom Pulse Android companion app.">
-  <title>Showroom Pulse — App Review Setup</title>
+    <title>Showroom Pulse · App Review</title>
   <link rel="icon" type="image/svg+xml" href="/shared/assets/app_logo.svg">
   <link rel="stylesheet" href="/shared/tokens.css">
   <link rel="stylesheet" href="/shared/motion.css">
@@ -20,40 +19,26 @@
 
   <main id="main-content" class="sp-page-band sp-page-band--tight">
     <div class="sp-container sp-prose-wrap sp-stack">
-      <div class="sp-stack" style="gap: 8px;">
-        <span class="sp-badge" style="align-self: flex-start;">Showroom Pulse · Reviewer Setup</span>
-        <h1 class="type-title">Pair Review Phone</h1>
-        <p class="type-body" style="color: var(--color-text-secondary);">Temporary helper for app store review. Issues a one-time pairing code for the review showroom and marks the request approved so the Android companion opens without the Windows desktop app.</p>
-      </div>
-
-      <section class="sp-card sp-stack">
-        <ol class="sp-step-list">
-          <li class="sp-step-item">
-            <span class="sp-step-num">1</span>
-            <div>
-              <p><strong>Issue Code</strong> below, then enter it on the phone.</p>
-            </div>
-          </li>
-          <li class="sp-step-item">
-            <span class="sp-step-num">2</span>
-            <div>
-              <p>After the phone says it is waiting for approval, select <strong>Approve Review Phone</strong>.</p>
-            </div>
-          </li>
-        </ol>
-
-        <div class="sp-row">
-          <button class="sp-btn sp-btn--cta sp-interactive" id="get-code" type="button" disabled>Issue Code</button>
-          <button class="sp-btn sp-interactive" id="approve" type="button" disabled>Approve Review Phone</button>
-        </div>
-
-        <p class="type-meta" id="status" aria-live="polite">Open the private reviewer link provided in your Play Console notes to begin.</p>
-
-        <div class="sp-card sp-card--muted sp-stack" id="result" hidden style="gap: 10px;">
-          <p class="type-meta">Pairing code</p>
-          <p class="type-section tabular-nums" id="code" style="letter-spacing: 0.08em; margin: 0;">------</p>
-          <div>
-            <button class="sp-btn sp-interactive" id="copy" type="button">Copy code</button>
+      <section class="sp-stack" aria-labelledby="title">
+        <h1 class="type-title" id="title">App review access</h1>
+        <p class="type-body">Pair the Android app with Showroom Pulse Review Motors, a sample showroom.</p>
+        <div class="sp-card sp-stack">
+          <ol class="sp-step-list">
+            <li class="sp-step-item"><span class="sp-step-num">1</span><div><p>Select <strong>Get pairing code</strong>.</p></div></li>
+            <li class="sp-step-item"><span class="sp-step-num">2</span><div><p>In Showroom Pulse, select <strong>Enter Pairing Code</strong> and enter the number.</p></div></li>
+            <li class="sp-step-item"><span class="sp-step-num">3</span><div><p>When the app is waiting for approval, return to this page and select <strong>Approve test phone</strong>.</p></div></li>
+            <li class="sp-step-item"><span class="sp-step-num">4</span><div><p>Return to the app and tap <strong>Check status</strong> if needed. Select <strong>Continue to App Lock</strong> and follow the prompt.</p></div></li>
+            <li class="sp-step-item"><span class="sp-step-num">5</span><div><p>Open the showroom and explore Stock, Customers, Installments and Reports. Open a report to try its PDF options.</p></div></li>
+          </ol>
+          <p class="type-meta">A code works once and is valid for 10 minutes. You can switch between this page and the app on the same phone.</p>
+          <div class="sp-row">
+            <button id="get-code" class="sp-btn sp-btn--cta sp-interactive" type="button" disabled>Get pairing code</button>
+            <button id="approve" class="sp-btn sp-interactive" type="button" disabled>Approve test phone</button>
+          </div>
+          <p class="type-meta" id="status" role="status" aria-live="polite">Open the private link provided in Play Console.</p>
+          <div class="sp-card sp-card--muted sp-stack" id="result" hidden style="gap: 10px;">
+            <p class="type-meta">Pairing code <strong><code class="tabular-nums" id="code"></code></strong></p>
+            <div><button id="copy" class="sp-btn sp-interactive" type="button">Copy code</button></div>
           </div>
         </div>
       </section>
