@@ -6,7 +6,9 @@ import 'package:intl/intl.dart';
 import 'package:isar_community/isar.dart';
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
 import 'package:tahir_showroom/app/core/services/pdf_output.dart';
+import 'package:tahir_showroom/app/core/license/license_notice.dart';
 import 'package:tahir_showroom/app/data/models/sales_tax.dart';
+import 'package:tahir_showroom/app/features/reports/domain/tax_remittance_service.dart';
 import 'package:tahir_showroom/app/features/sales/domain/sales_tax_service.dart';
 import 'package:tahir_showroom/app/features/settings/presentation/widgets/tax_settings_section.dart';
 
@@ -19,7 +21,8 @@ typedef _TaxEvent = ({
   String reference,
   String? ruleKey,
   bool federal,
-  int paisa
+  int paisa,
+  int? remittanceId
 });
 
 Future<List<_TaxEvent>> _taxEvents(Isar isar) => isar.txn(() async {
@@ -35,7 +38,8 @@ Future<List<_TaxEvent>> _taxEvents(Isar isar) => isar.txn(() async {
               reference: receipt.receiptNumber,
               ruleKey: line.ruleKey,
               federal: line.federal,
-              paisa: line.amountPaisa
+              paisa: line.amountPaisa,
+              remittanceId: null
             ),
             if (receipt.cancelledAt != null)
               (
@@ -45,7 +49,8 @@ Future<List<_TaxEvent>> _taxEvents(Isar isar) => isar.txn(() async {
                 reference: receipt.receiptNumber,
                 ruleKey: line.ruleKey,
                 federal: line.federal,
-                paisa: -line.amountPaisa
+                paisa: -line.amountPaisa,
+                remittanceId: null
               ),
           ],
         for (final entry in remittances)
@@ -56,7 +61,8 @@ Future<List<_TaxEvent>> _taxEvents(Isar isar) => isar.txn(() async {
             reference: entry.reference,
             ruleKey: null,
             federal: entry.federal,
-            paisa: -entry.amountPaisa
+            paisa: -entry.amountPaisa,
+            remittanceId: entry.id
           ),
       ]..sort((a, b) => b.date.compareTo(a.date));
     });
@@ -141,17 +147,32 @@ class _TaxReportViewState extends State<TaxReportView> {
     }
   }
 
-  Future<void> _addRemittance() async {
-    var federal = true;
-    var amount = '';
-    var reference = '';
+  TaxRemittanceService get _remittances => TaxRemittanceService(_isar);
+
+  void _reload() {
+    final refreshed = _taxEvents(_isar);
+    setState(() => _events = refreshed);
+  }
+
+  /// Record a new remittance, or edit the one with [id]. Tax paid to the
+  /// authority only lowers the liability; cash and pools do not change.
+  Future<void> _editRemittance([int? id]) async {
+    if (!licenseAllowsWrite()) return;
+    final existing = id == null ? null : await _remittances.byId(id);
+    if (!mounted || (id != null && existing == null)) return;
+    var federal = existing?.federal ?? true;
+    final amount = TextEditingController(
+        text: existing == null ? '' : (existing.amountPaisa / 100).toStringAsFixed(2));
+    final reference = TextEditingController(text: existing?.reference ?? '');
     String? error;
-    var date = DateUtils.dateOnly(DateTime.now());
+    var date = DateUtils.dateOnly(existing?.date ?? DateTime.now());
     final value = await showDialog<TaxRemittance>(
         context: context,
         builder: (context) => StatefulBuilder(
             builder: (context, update) => AlertDialog(
-                  title: const Text('Record tax remittance'),
+                  title: Text(existing == null
+                      ? 'Record tax remittance'
+                      : 'Edit tax remittance'),
                   content: Column(mainAxisSize: MainAxisSize.min, children: [
                     DropdownButtonFormField<bool>(
                         initialValue: federal,
@@ -174,13 +195,13 @@ class _TaxReportViewState extends State<TaxReportView> {
                         },
                         child: Text(DateFormat.yMMMd().format(date))),
                     TextField(
+                        controller: amount,
                         decoration: InputDecoration(
-                            labelText: 'Amount (Rs)', errorText: error),
-                        onChanged: (value) => amount = value),
+                            labelText: 'Amount (Rs)', errorText: error)),
                     TextField(
+                        controller: reference,
                         decoration: const InputDecoration(
-                            labelText: 'Payment reference'),
-                        onChanged: (value) => reference = value.trim()),
+                            labelText: 'Payment reference')),
                   ]),
                   actions: [
                     TextButton(
@@ -188,35 +209,35 @@ class _TaxReportViewState extends State<TaxReportView> {
                         child: const Text('Cancel')),
                     FilledButton(
                         onPressed: () {
-                          final paisa = SalesTaxService.parsePaisa(amount);
-                          if (paisa == null ||
-                              paisa <= 0 ||
-                              reference.isEmpty) {
+                          final paisa = SalesTaxService.parsePaisa(amount.text);
+                          final ref = reference.text.trim();
+                          if (paisa == null || paisa <= 0 || ref.isEmpty) {
                             update(() => error =
                                 'Enter an amount and payment reference.');
                             return;
                           }
+                          // An edit changes the loaded row, so its uid stays.
                           Navigator.pop(
                               context,
-                              TaxRemittance()
+                              (existing ?? TaxRemittance())
                                 ..date = date
                                 ..amountPaisa = paisa
-                                ..reference = reference
+                                ..reference = ref
                                 ..federal = federal);
                         },
                         child: const Text('Continue'))
                   ],
                 )));
+    amount.dispose();
+    reference.dispose();
     if (value == null ||
         !mounted ||
         await confirmTaxPassword(context) == null ||
         !mounted) return;
     setState(() => _busy = true);
     try {
-      final history = await _taxEvents(_isar);
-      final due = history
-          .where((event) => event.federal == value.federal)
-          .fold<int>(0, (sum, event) => sum + event.paisa);
+      final due = await _remittances.liability(
+          federal: value.federal, excludingId: existing?.id);
       if (!mounted) return;
       if (value.amountPaisa > due) {
         final confirmed = await showDialog<bool>(
@@ -236,17 +257,47 @@ class _TaxReportViewState extends State<TaxReportView> {
                 ));
         if (confirmed != true) return;
       }
-      await _isar.writeTxn(() => _isar.taxRemittances.put(value));
-      if (mounted) {
-        final refreshed = _taxEvents(_isar);
-        setState(() {
-          _events = refreshed;
-        });
-      }
+      await _remittances.save(value);
+      if (mounted) _reload();
     } catch (error) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Could not record remittance: $error')));
+            SnackBar(content: Text('Could not save remittance: $error')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _deleteRemittance(_TaxEvent event) async {
+    if (!licenseAllowsWrite()) return;
+    final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+              title: const Text('Delete this remittance?'),
+              content: Text(
+                  '${event.name} · ${DateFormat.yMMMd().format(event.date)} · ${event.reference}\n'
+                  '${SalesTaxService.money(-event.paisa)} will be added back to the tax liability.'),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('Cancel')),
+                FilledButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('Delete'))
+              ],
+            ));
+    if (confirmed != true ||
+        !mounted ||
+        await confirmTaxPassword(context) == null ||
+        !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await _remittances.delete(event.remittanceId!);
+      if (mounted) _reload();
+    } catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not delete remittance: $error')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -352,7 +403,7 @@ class _TaxReportViewState extends State<TaxReportView> {
                                 }),
                       child: const Text('Export CSV')),
                   FilledButton(
-                      onPressed: _busy ? null : _addRemittance,
+                      onPressed: _busy ? null : () => _editRemittance(),
                       child: const Text('Record remittance')),
                 ]),
             if (_rule == null)
@@ -368,7 +419,23 @@ class _TaxReportViewState extends State<TaxReportView> {
                 title: Text('${event.name} · ${event.type.name}'),
                 subtitle: Text(
                     '${DateFormat.yMMMd().format(event.date)} · ${event.reference}'),
-                trailing: Text(SalesTaxService.money(event.paisa)),
+                trailing: event.remittanceId == null
+                    ? Text(SalesTaxService.money(event.paisa))
+                    : Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text(SalesTaxService.money(event.paisa)),
+                        const SizedBox(width: 8),
+                        IconButton(
+                            tooltip: 'Edit remittance',
+                            icon: const Icon(Icons.edit_outlined, size: 18),
+                            onPressed: _busy
+                                ? null
+                                : () => _editRemittance(event.remittanceId)),
+                        IconButton(
+                            tooltip: 'Delete remittance',
+                            icon: const Icon(Icons.delete_outline, size: 18),
+                            onPressed:
+                                _busy ? null : () => _deleteRemittance(event)),
+                      ]),
               ),
           ]);
         },

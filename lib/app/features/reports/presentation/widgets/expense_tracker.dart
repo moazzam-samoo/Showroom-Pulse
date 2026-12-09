@@ -353,6 +353,7 @@ class ExpenseTracker extends StatelessWidget {
     String? selectedCategory;
     bool isNewCategory = false;
     final errorNote = ValueNotifier<String?>(null);
+    BuildContext? dialogContext;
 
     Future<void> saveExpense() async {
       final category = isNewCategory ? categoryController.text.trim() : selectedCategory;
@@ -377,12 +378,16 @@ class ExpenseTracker extends StatelessWidget {
         errorNote.value = failure;
         return;
       }
-      if (context.mounted) Navigator.pop(context);
+      // The screen reloads after a save and may take this tracker off the
+      // screen, so close with the dialog's own context.
+      final open = dialogContext;
+      if (open != null && open.mounted) Navigator.pop(open);
     }
 
     showDialog(
       context: context,
       builder: (context) {
+        dialogContext = context;
         return StatefulBuilder(
           builder: (context, setState) {
             return AlertDialog(
@@ -575,6 +580,7 @@ class ExpenseTracker extends StatelessWidget {
     final originalDate = expense.date;
     final originalDescription = expense.description;
     final editLimit = availableCash + originalAmount;
+    BuildContext? dialogContext;
 
     Future<void> saveEdit() async {
       final amount = double.tryParse(amountController.text.replaceAll(',', ''));
@@ -597,12 +603,16 @@ class ExpenseTracker extends StatelessWidget {
         errorNote.value = failure;
         return;
       }
-      if (context.mounted) Navigator.pop(context);
+      // The screen reloads after a save and may take this tracker off the
+      // screen, so close with the dialog's own context.
+      final open = dialogContext;
+      if (open != null && open.mounted) Navigator.pop(open);
     }
 
     showDialog(
       context: context,
       builder: (context) {
+        dialogContext = context;
         return StatefulBuilder(
           builder: (context, setState) {
             return AlertDialog(

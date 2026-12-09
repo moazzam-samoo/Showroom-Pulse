@@ -10,6 +10,7 @@ import 'package:tahir_showroom/app/data/models/expense.dart';
 import 'package:tahir_showroom/app/data/models/investment.dart';
 import 'package:tahir_showroom/app/data/models/payment.dart';
 import 'package:tahir_showroom/app/data/models/sale.dart';
+import 'package:tahir_showroom/app/data/models/sales_tax.dart';
 import 'package:tahir_showroom/app/data/models/supplier.dart';
 import 'package:tahir_showroom/app/features/customers/data/repositories/customer_repository.dart';
 import 'package:tahir_showroom/app/features/installments/data/repositories/installment_repository.dart';
@@ -17,6 +18,7 @@ import 'package:tahir_showroom/app/features/inventory/domain/inventory_service.d
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
 import 'package:tahir_showroom/app/features/procurement/domain/supplier_service.dart';
 import 'package:tahir_showroom/app/features/reports/domain/expense_service.dart';
+import 'package:tahir_showroom/app/features/reports/domain/tax_remittance_service.dart';
 import 'package:tahir_showroom/app/features/sales/domain/sale_service.dart';
 import 'package:tahir_showroom/app/features/sales/domain/sales_service.dart';
 
@@ -112,6 +114,14 @@ void main() {
           ..amount = 1
           ..date = now),
         refused());
+
+    final remittances = TaxRemittanceService(Get.find<IsarService>().isar);
+    await expectLater(
+        remittances.save(TaxRemittance()
+          ..amountPaisa = 100
+          ..reference = 'R'),
+        refused());
+    await expectLater(remittances.delete(1), refused());
 
     final suppliers = SupplierService();
     await expectLater(suppliers.createSupplier('T', '', '0300'), refused());

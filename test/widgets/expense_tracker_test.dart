@@ -146,4 +146,62 @@ void main() {
     expect(updated, isEmpty);
     expect(find.textContaining('Not enough cash'), findsOneWidget);
   });
+
+  // The Reports screen shows a spinner while it reloads after a save, which
+  // takes the tracker off the screen: the dialog must still close.
+  group('the dialog closes while the screen reloads', () {
+    Future<ValueNotifier<bool>> pumpReloading(WidgetTester tester, List<Expense> expenses) async {
+      final shown = ValueNotifier(true);
+      await pumpWidgetInApp(
+        tester,
+        ValueListenableBuilder<bool>(
+          valueListenable: shown,
+          builder: (_, show, __) => show
+              ? ExpenseTracker(
+                  expenses: expenses,
+                  categories: const ['Rent', 'Tea'],
+                  availableCash: 830000,
+                  onAdd: (e) async {
+                    shown.value = false; // loadData() → spinner
+                    await WidgetsBinding.instance.endOfFrame;
+                    return null;
+                  },
+                  onUpdate: (e) async {
+                    shown.value = false;
+                    await WidgetsBinding.instance.endOfFrame;
+                    return null;
+                  },
+                  onDelete: (_) {},
+                  totalExpenses: 0,
+                  totalRevenue: 830000,
+                  netProfit: 0,
+                )
+              : const SizedBox(),
+        ),
+      );
+      return shown;
+    }
+
+    testWidgets('Add', (tester) async {
+      await pumpReloading(tester, const []);
+      await openAddDialog(tester);
+      await typeAmountAndSave(tester, '1000');
+      expect(find.text('Add New Expense'), findsNothing);
+    });
+
+    testWidgets('Edit', (tester) async {
+      final e = Expense()
+        ..id = 1
+        ..category = 'Rent'
+        ..amount = 40000
+        ..date = DateTime(2026, 12, 3);
+      await pumpReloading(tester, [e]);
+      await tester.tap(find.byIcon(LucideIcons.edit3).first);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Amount (Rs)'), '50000');
+      await tester.tap(find.text('Update'));
+      await tester.pumpAndSettle();
+      expect(find.text('Update'), findsNothing);
+    });
+  });
 }
