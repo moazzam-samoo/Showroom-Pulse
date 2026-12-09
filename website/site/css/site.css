@@ -148,6 +148,25 @@
   width: 100%;
   padding: 10px 12px;
   text-align: center;
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  /* phones: two buttons go one under the other; with the Play badge, Download is on top
+     and Play + free trial share the row below */
+  #home-btn-row {
+    grid-template-columns: 1fr;
+  }
+  .sp-hero-btn-row .sp-btn {
+    font-size: 16px;
+    min-height: 48px;
+  }
+  .sp-hero-btn-row .sp-btn .ms-icon {
+    font-size: 20px;
+  }
+  #home-play-row .sp-btn {
+    font-size: 15px;
+    padding: 10px 8px;
+  }
 }
 .sp-hero-btn-row .sp-play-link {
   display: flex;
