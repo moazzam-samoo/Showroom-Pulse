@@ -1,11 +1,12 @@
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
+import 'package:tahir_showroom/app/data/models/sync_key.dart';
 import 'package:tahir_showroom/app/data/models/supplier.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
 
 part 'purchase_batch.g.dart';
 
 @collection
-class PurchaseBatch {
+class PurchaseBatch with SyncKeyed {
   Id id = Isar.autoIncrement;
 
   late DateTime purchaseDate;

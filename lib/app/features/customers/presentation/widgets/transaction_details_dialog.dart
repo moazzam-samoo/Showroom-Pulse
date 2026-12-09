@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:tahir_showroom/app/features/sales/presentation/widgets/tax_receipt_summary.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -176,7 +177,7 @@ class _TransactionDetailsDialogState extends State<TransactionDetailsDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _buildImageThumb(
-                            transaction.bike.imageFilename,
+                            FileService.bikeMedia(transaction.bike.imageFilename),
                             isDark,
                             primaryColor,
                             isBike: true),
@@ -344,6 +345,7 @@ class _TransactionDetailsDialogState extends State<TransactionDetailsDialog> {
           const SizedBox(height: AppSpacing.lg),
 
           // ── Vehicle Papers ────────────────────────────────────────
+          TaxReceiptSummary(receipt: transaction.taxReceipt),
           _buildPaperTrackingSection(isDark, primaryColor),
         ],
       ),

@@ -1,3 +1,6 @@
+import 'package:tahir_showroom/app/core/license/license_notice.dart';
+import 'package:tahir_showroom/app/data/models/sales_tax.dart';
+import 'package:tahir_showroom/app/features/sales/domain/sales_tax_service.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -32,6 +35,7 @@ class WitnessData {
 }
 
 class SaleCardData {
+  final SaleTaxRecord? taxReceipt;
   final String bikeModel;
   final String? bikeBrand; // Added for filtering
   final String bikeColor; // Added for filtering
@@ -82,7 +86,12 @@ class SaleCardData {
   // Bike ID (for paper status updates)
   final int bikeId;
 
+  double get invoiceTotal => taxReceipt == null
+      ? (isCash ? bikePrice ?? amountPaid : sellingPrice ?? bikePrice ?? amountPaid)
+      : taxReceipt!.grossPaisa / 100;
+
   SaleCardData({
+    this.taxReceipt,
     required this.id,
     required this.bikeModel,
     this.bikeBrand,
@@ -510,8 +519,10 @@ class _SaleCardState extends State<SaleCard> {
 
                   // Financials
                   _buildInfoRow(
-                    label: 'Amount Paid:',
-                    value: 'Rs ${Get.find<SalesController>().currencyFormat(data.amountPaid)}',
+                    label: data.taxReceipt == null ? 'Amount Paid:' : 'Invoice including tax:',
+                    value: data.taxReceipt == null
+                        ? 'Rs ${Get.find<SalesController>().currencyFormat(data.amountPaid)}'
+                        : SalesTaxService.money(data.taxReceipt!.grossPaisa),
                     valueColor: const Color(0xFF22C55E), // Green
                     isDark: isDark,
                   ),
@@ -656,6 +667,11 @@ class _SaleCardState extends State<SaleCard> {
   }
 
   void _showDeleteConfirmation(BuildContext context) {
+    if (!licenseAllowsWrite()) return;
+    if (widget.data.taxReceipt != null) {
+      Get.find<SalesController>().deleteSale(widget.data.id);
+      return;
+    }
     AppNotificationDialog.showConfirmation(
       title: 'Delete Sale',
       message: 'Are you sure you want to delete this sale for ${widget.data.bikeModel}?\n\n'

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="How Showroom Pulse handles Windows, Cloud and Android app data, permissions, encryption, retention and account deletion.">
+  <meta property="og:title" content="Privacy Policy | Showroom Pulse">
+  <meta property="og:image" content="../assets/app_logo.jpeg">
+  <title>Privacy Policy | Showroom Pulse</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/app_logo.svg">
+  <link rel="apple-touch-icon" href="../assets/app_logo.jpeg">
+  <link rel="stylesheet" href="../policy.css">
+  <script src="../policy-contact.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="page-width header-inner">
+      <a class="brand-link" href="../">
+        <img class="brand-logo" src="../assets/app_logo.svg" alt="Showroom Pulse logo" width="34" height="34">
+        <span>Showroom Pulse</span>
+      </a>
+      <nav aria-label="Primary pages">
+        <a href="../">Home</a>
+        <a href="./" aria-current="page">Privacy Policy</a>
+        <a href="../account-deletion/">Account Deletion</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-width">
+    <div class="intro">
+      <span class="eyebrow">Showroom Pulse · Official Policy</span>
+      <h1>Privacy Policy</h1>
+      <p>This Privacy Policy explains how Showroom Pulse handles information across the Windows desktop application, the optional Cloud sync service, and the paired Android owner application.</p>
+      <div class="meta-row">
+        <span><strong>Effective date:</strong> December 2026</span>
+        <span><strong>Developer:</strong> Showroom Pulse team</span>
+      </div>
+    </div>
+
+    <nav class="toc" aria-label="Policy sections">
+      <a href="#records">Information Used</a>
+      <a href="#permissions">Android Permissions</a>
+      <a href="#storage">Sync, Storage &amp; Sharing</a>
+      <a href="#retention">Retention &amp; Deletion</a>
+      <a href="#children">Children's Privacy</a>
+      <a href="#contact">Contact</a>
+    </nav>
+
+    <section aria-labelledby="records">
+      <h2 id="records">1. Information Used by Showroom Pulse</h2>
+      <dl>
+        <dt>Windows showroom records</dt>
+        <dd>Your showroom computer stores the business records you enter, including customer and supplier details, motorcycle stock, cash and installment sales, installment schedules, witnesses, expenses, and showroom reports. Attached photos and scanned documents stay locally on your showroom computer.</dd>
+        <dt>Cloud account and sync</dt>
+        <dd>When a showroom owner enables Cloud on Windows, Showroom Pulse uses the owner's email and account credentials, showroom profile details, and device identifiers to manage Cloud access and sync. Windows uploads a copy of supported showroom records to your private Cloud workspace. Some synced customer records include name, phone number, and CNIC. If you submit a payment proof for Cloud, it is used to verify the payment and manage the subscription.</dd>
+        <dt>Android pairing and app security</dt>
+        <dd>Pairing links a phone using its device name, a Firebase sign-in identifier and an identifier derived from the Android device ID. The owner can approve, monitor or revoke access from Windows. Firebase Authentication receives information such as your IP address, app identifier and device or SDK details to run authentication, maintain the service and prevent abuse. An App Lock PIN is set and verified locally on the phone using secure storage.</dd>
+      </dl>
+    </section>
+
+    <section aria-labelledby="permissions">
+      <h2 id="permissions">2. Android App Permissions &amp; Device Actions</h2>
+      <dl>
+        <dt>Camera (QR code scanning)</dt>
+        <dd>The app uses your camera to scan a Windows pairing QR code when you choose to scan. Google ML Kit processes the image on your phone. The app sends the decoded pairing code to check and join the showroom. Camera images are kept on the device during scanning. The ML Kit SDK collects technical information such as app and device details, installation identifiers, scanner events, processing time and errors for diagnostics and usage measurement.</dd>
+        <dt>Notifications (optional due EMI reminders)</dt>
+        <dd>If you turn on <em>Due EMI Alerts</em> in Settings, Android schedules local reminder notifications on your phone for due and overdue installments. Turning the toggle off cancels scheduled reminders.</dd>
+        <dt>Phone dialer (Call button)</dt>
+        <dd>Tapping <em>Call</em> on a customer or contract opens your device's dialer with the selected customer's phone number. Showroom Pulse does not read your call log or place calls automatically.</dd>
+        <dt>Read-only business access</dt>
+        <dd>The Android app does not modify showroom stock, sales, or installment records. It writes only its own pairing request and its own device-removal status when unlinking.</dd>
+      </dl>
+    </section>
+
+    <section aria-labelledby="storage">
+      <h2 id="storage">3. Sync, Storage, Encryption &amp; Sharing</h2>
+      <p>Showroom Pulse uses Google Firebase Authentication and Cloud Firestore over encrypted HTTPS connections. The Android app downloads authorized records from your Cloud workspace and minimizes what it keeps locally in its encrypted offline cache: customer names, phone numbers, and showroom summaries are cached for offline viewing, while <strong>CNIC numbers are masked</strong> (e.g. first five and last digits) and <strong>full CNICs, witness records, supplier records, photos, and attached documents are excluded</strong> from the phone cache.</p>
+      <p>Phones approved by the showroom owner can view the showroom's records. When you save or share a PDF, the destination or receiving app gets the copy you choose to send. The Android app can also keep temporary copies in its private cache for sharing.</p>
+    </section>
+
+    <section aria-labelledby="retention">
+      <h2 id="retention">4. Data Retention, Choices &amp; Deletion</h2>
+      <p>The Windows database and local backups remain where you choose to store them. On Android, the cached showroom snapshot stays encrypted on the phone. <em>Remove this phone</em> and <em>Forgot PIN</em> clear the local data. When access is revoked from Windows or the online copy is deleted, the phone clears the cache after it reconnects and the app detects the access change. A phone that is still offline can display its last saved snapshot. Use <em>More → Account &amp; Privacy → Clear cached documents</em> to remove temporary PDF copies. PDFs already exported or shared remain in their chosen locations.</p>
+      <p>An unpaid trial's Cloud copy may be removed after the configured grace period. Verified owner requests delete the Cloud account and online showroom copy within 30 days. Billing history, trial-eligibility records and minimal audit information may be kept for accounting, trial eligibility, security or legal obligations.</p>
+      <div class="btn-row">
+        <a class="button primary" href="../account-deletion/">Request Online Account Deletion</a>
+      </div>
+    </section>
+
+    <section aria-labelledby="children">
+      <h2 id="children">5. Children's Privacy &amp; Policy Updates</h2>
+      <p>Showroom Pulse is business software intended for dealership owners and staff. We do not knowingly collect personal information from children under 13 (or the applicable age in your jurisdiction). If we update this Privacy Policy, the updated policy and effective date will be posted on this page and inside the Android app.</p>
+    </section>
+
+    <section aria-labelledby="contact">
+      <h2 id="contact">6. Contact Privacy Support</h2>
+      <p>The deletion page prepares an email draft on your device. When you send a support or deletion email, the Showroom Pulse team uses the address and information you choose to send to respond, verify ownership and handle the request.</p>
+      <p>If you have questions about this Privacy Policy or your showroom data, reach out below. Never include passwords, PINs, customer identity documents, or private documents in your email.</p>
+      <div class="btn-row">
+        <a class="button primary" data-policy-contact="privacy" hidden>Contact Privacy Support</a>
+        <button class="button" type="button" data-copy-email hidden>Copy Email Address</button>
+      </div>
+      <p class="contact-meta" data-contact-status>Support email: moazzamsamoo819@gmail.com</p>
+      <p class="copy-feedback" data-copy-feedback hidden></p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="page-width footer-inner">
+      <span class="footer-brand">
+        <img src="../assets/app_logo.svg" alt="" width="24" height="24">
+        <span>Showroom Pulse</span>
+      </span>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="./">Privacy Policy</a>
+        <a href="../account-deletion/">Account Deletion</a>
+      </div>
+      <span>Updated December 2026</span>
+    </div>
+  </footer>
+</body>
+</html>

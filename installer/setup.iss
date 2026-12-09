@@ -1,9 +1,20 @@
 ; ============================================================
 ;  Showroom Pulse ERP - Inno Setup Script
-;  Version: 1.0.4
-;  Developed by: Creative District
+;  Version: 1.0.5
+;  Developed by: Coding District
 ;  Developers: Moazam Samoo & Tameer Ahmed Khyber
 ;
+;  v1.0.5 - Bug-fix release (full audit, 240+ automated tests):
+;           installment due dates follow the schedule (late/partial
+;           payments no longer skip a month), EMI rounds up so the last
+;           installment closes the contract, safe backup restore with
+;           a pre-restore snapshot, working checkpoint rollback, sale
+;           deletion fully reverses revenue, sold bikes cannot be
+;           deleted, one profit formula across Reports/Dashboard/
+;           Investment, salted passwords + login lockout, logout ends
+;           the saved session, PDFs saved in "Showroom Pulse PDFs".
+;           NOTE: after updating, the first launch needs internet once
+;           to re-verify the license (cache format changed).
 ;  v1.0.4 - Rebranded app to "Showroom Pulse" (new name, app icon,
 ;           and window/tray branding), with a safe data-folder
 ;           migration from the old name. Fixed the dashboard profile
@@ -18,10 +29,10 @@
 ; ============================================================
 
 #define AppName      "Showroom Pulse"
-#define AppVersion   "1.0.4"
-#define AppPublisher "Creative District"
+#define AppVersion   "1.0.5"
+#define AppPublisher "Coding District"
 #define AppExeName   "tahir_showroom.exe"
-#define AppURL       "https://github.com/your-repo/tahir_showroom"
+#define AppURL       "https://github.com/moazzam-samoo/Tahir-Showroom"
 
 ; ============================================================
 [Setup]
@@ -36,13 +47,13 @@ AppSupportURL={#AppURL}
 AppUpdatesURL={#AppURL}
 
 ; ---- Install Location ----
-DefaultDirName={pf}\ShowroomPulse
+DefaultDirName={autopf}\ShowroomPulse
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 
 ; ---- Output ----
 OutputDir=C:\InnoSetup\Output
-OutputBaseFilename=ShowroomPulse_Setup_v1.0.4
+OutputBaseFilename=ShowroomPulse_Setup_v{#AppVersion}
 
 ; ---- Compression ----
 Compression=lzma2/ultra
@@ -50,16 +61,17 @@ SolidCompression=yes
 
 ; ---- Installer Visuals ----
 WizardStyle=modern
+SetupIconFile={#SourcePath}..\assets\app_icon.ico
 ShowLanguageDialog=no
 
 ; ---- Version Info (helps reduce SmartScreen warnings) ----
-VersionInfoVersion=1.0.4.0
+VersionInfoVersion={#AppVersion}.0
 VersionInfoCompany={#AppPublisher}
 VersionInfoDescription=Showroom Pulse ERP Installer
-VersionInfoCopyright=Copyright (C) 2026 Creative District
+VersionInfoCopyright=Copyright (C) 2026 Coding District
 VersionInfoProductName={#AppName}
 VersionInfoProductVersion={#AppVersion}
-AppCopyright=Copyright (C) 2026 Creative District
+AppCopyright=Copyright (C) 2026 Coding District
 
 ; ---- Privileges ----
 PrivilegesRequired=admin
@@ -67,8 +79,13 @@ PrivilegesRequiredOverridesAllowed=dialog
 
 ; ---- Windows Version Check ----
 MinVersion=10.0
-ArchitecturesAllowed=x64
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+
+; ---- Running app ----
+; The app keeps running in the tray; close it so its files can be replaced.
+CloseApplications=force
+RestartApplications=no
 
 ; ---- Uninstall ----
 UninstallDisplayName={#AppName}
@@ -87,15 +104,17 @@ Name: "startupicon";    Description: "Launch app on Windows Startup"; GroupDescr
 ; ============================================================
 [Files]
 ; -- VC++ Redistributable (bundled) --
-Source: "D:\Tahir Showroom\installer\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
+; Paths are relative to this script's folder ({#SourcePath} = <repo>\installer\),
+; so the repo folder can have any name or location.
+Source: "{#SourcePath}vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
 
 ; -- App Icon (bundled for shortcuts) --
-Source: "D:\Tahir Showroom\assets\app_icon.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourcePath}..\assets\app_icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 ; -- Main App & all DLLs --
-Source: "D:\Tahir Showroom\build\windows\x64\runner\Release\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "D:\Tahir Showroom\build\windows\x64\runner\Release\*.dll";          DestDir: "{app}"; Flags: ignoreversion recursesubdirs
-Source: "D:\Tahir Showroom\build\windows\x64\runner\Release\data\*";         DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourcePath}..\build\windows\x64\runner\Release\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourcePath}..\build\windows\x64\runner\Release\*.dll";          DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+Source: "{#SourcePath}..\build\windows\x64\runner\Release\data\*";         DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 ; ============================================================
 [Icons]

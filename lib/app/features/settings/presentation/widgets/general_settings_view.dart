@@ -170,9 +170,7 @@ class GeneralSettingsView extends GetView<SettingsController> {
               value: settings.isDarkTheme,
               activeThumbColor: isDark ? AppColors.darkPrimary : AppColors.lightPrimary,
               onChanged: (value) {
-                settings.isDarkTheme = value;
-                controller.settings.refresh();
-                controller.saveSettings();
+                // ThemeService saves the choice (see initializeAsyncServices)
                 Get.find<ThemeService>().setThemeMode(value);
                 AppToast.showSuccess(title: 'Settings Saved', message: 'Theme applied successfully');
               },
@@ -183,7 +181,7 @@ class GeneralSettingsView extends GetView<SettingsController> {
           // PDF Download Location
           _buildSettingRow(
             title: 'PDF Download Location',
-            subtitle: settings.pdfDownloadLocation ?? 'Default Downloads folder',
+            subtitle: settings.pdfDownloadLocation ?? r'Default: Documents\Showroom Pulse PDFs',
             isDark: isDark,
             trailing: Row(
               mainAxisSize: MainAxisSize.min,

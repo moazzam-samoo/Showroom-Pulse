@@ -5,19 +5,21 @@ import 'package:tahir_showroom/app/data/models/bike.dart';
 import 'package:tahir_showroom/app/data/models/customer.dart';
 import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/sale.dart';
-import 'package:tahir_showroom/app/data/models/payment.dart';
-import 'package:tahir_showroom/app/data/models/witness.dart';
+import 'package:tahir_showroom/app/data/models/sales_tax.dart';
+import 'package:tahir_showroom/app/features/sales/domain/sale_guard.dart';
+import 'package:tahir_showroom/app/features/sales/domain/sale_service.dart';
+import 'package:tahir_showroom/app/features/sales/domain/sales_tax_service.dart';
+import 'package:path/path.dart' as path_util;
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
 import 'package:tahir_showroom/app/core/utils/installment_calculator.dart';
 import 'package:tahir_showroom/app/features/sales/presentation/controllers/sales_controller.dart';
 import 'package:tahir_showroom/app/features/dashboard/presentation/controllers/dashboard_controller.dart';
-import 'package:tahir_showroom/app/features/inventory/presentation/controllers/inventory_controller.dart';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
 import 'package:tahir_showroom/app/features/investment/presentation/controllers/investment_controller.dart';
 import 'package:tahir_showroom/app/core/services/file_service.dart';
 import 'package:tahir_showroom/app/core/constants/app_colors.dart';
 import 'package:tahir_showroom/app/features/customers/data/repositories/customer_repository.dart';
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
 import 'package:tahir_showroom/app/core/utils/form_navigation_manager.dart';
 import 'package:tahir_showroom/app/features/settings/data/repositories/settings_repository.dart';
 import 'package:tahir_showroom/app/core/services/report_pdf_service.dart';
@@ -186,6 +188,37 @@ class NewSaleController extends GetxController {
 
   // Calculations
   final calculationResult = Rxn<InstallmentCalculationResult>();
+  final taxConfig = Rxn<TaxConfig>();
+  final taxQuote = Rxn<TaxQuote>();
+  final taxError = RxnString();
+  final taxInputContext = ''.obs;
+  final _taxBases = <String, VerifiedTaxBase>{};
+
+  List<TaxRule> get verifiedTaxRules {
+    final config = taxConfig.value;
+    final bike = selectedBike.value;
+    if (config == null || bike == null) return [];
+    final used = bike.condition == BikeConditionEnum.usedBike;
+    final installment = saleType.value == SaleType.installment;
+    return SalesTaxService.applicable(config, used: used, installment: installment)
+        .where((rule) => SalesTaxService.requiresBase(rule, used: used, installment: installment,
+            registered: SalesTaxService.registeredStrn(config).isNotEmpty)).toList();
+  }
+
+  void updateTaxBase(String key, String amount, String reference) {
+    final paisa = SalesTaxService.parsePaisa(amount);
+    if (paisa == null) {
+      _taxBases.remove(key);
+    } else {
+      _taxBases[key] = (paisa: paisa, reference: reference);
+    }
+    _calculateInstallment();
+  }
+
+  Future<void> _loadTaxConfig() async {
+    taxConfig.value = await SalesTaxService(_isarService.isar).config();
+    _calculateInstallment();
+  }
   
   // Settings
   double _defaultMarkupPercentage = 40.0; // Default, will be overwritten by settings
@@ -203,44 +236,107 @@ class NewSaleController extends GetxController {
   // Expansion state for accordion behavior (only one model expanded at a time)
   final expandedModel = RxnString();
 
-  Map<String, List<Bike>> get groupedBikes {
-    final grouped = <String, List<Bike>>{};
-    final displayNames = <String, String>{}; // Track original capitalization
+  /// Search box of the bike picker. Separate from the Inventory screen so
+  /// that filters left on Inventory do not hide stock here.
+  final bikeSearchController = TextEditingController();
+  final bikeSearchQuery = ''.obs;
 
-    // Use InventoryController's filtered bikes for comprehensive search support
-    final invController = Get.find<InventoryController>();
-    final bikesToDisplay = invController.filteredBikes
-        .where((bike) => bike.status == BikeStatusEnum.available)
-        .toList();
-
-    for (var bike in bikesToDisplay) {
-      // Normalize to lowercase for grouping key
-      final normalizedModel = bike.model.toLowerCase().trim();
-
-      // Track the first occurrence's capitalization for display
-      if (!displayNames.containsKey(normalizedModel)) {
-        displayNames[normalizedModel] = bike.model;
-      }
-
-      // Group bikes by normalized model name
-      if (!grouped.containsKey(normalizedModel)) {
-        grouped[normalizedModel] = [];
-      }
-      grouped[normalizedModel]!.add(bike);
+  /// Problems that must stop an installment sale (not just warn).
+  static String? installmentBlockingError({
+    required double bikePrice,
+    required double downPayment,
+    required double discount,
+    required int months,
+  }) {
+    if (bikePrice <= 0) {
+      return 'This bike has no sale price. Set its price in Inventory before selling it on installments.';
     }
-
-    // Convert back to Map with original capitalization for keys (for UI display)
-    final result = <String, List<Bike>>{};
-    for (var entry in grouped.entries) {
-      final displayName = displayNames[entry.key]!;
-      result[displayName] = entry.value;
+    if (months < 1) return 'Please enter the number of months (at least 1).';
+    if (downPayment < 0) return 'Down payment cannot be negative.';
+    if (discount < 0 || discount >= bikePrice) {
+      return 'Discount must be less than the bike price.';
     }
-
-    return result;
+    if (downPayment >= bikePrice - discount) {
+      return 'Down payment cannot be equal to or exceed the discounted price of the bike.';
+    }
+    return null;
   }
+
+  /// "Optional fields" list for one witness (same rules for both witnesses).
+  static List<String> witnessMissingFields(int n,
+      {required String name, required String cnic, required String phone,
+      required String address, required bool hasFront, required bool hasBack}) {
+    final isEmpty = name.trim().isEmpty && cnic.trim().isEmpty &&
+        phone.trim().isEmpty && address.trim().isEmpty && !hasFront && !hasBack;
+    if (isEmpty) return ['Witness $n (All details missing)'];
+    return [
+      if (!hasFront) 'Witness $n CNIC Front Image',
+      if (!hasBack) 'Witness $n CNIC Back Image',
+      if (name.trim().isEmpty) 'Witness $n Name',
+      if (cnic.trim().isEmpty) 'Witness $n CNIC',
+      if (phone.trim().isEmpty) 'Witness $n Phone',
+      if (address.trim().isEmpty) 'Witness $n Address',
+    ];
+  }
+
+  /// A cash sale without an amount would mark the bike sold for Rs 0.
+  static String? cashBlockingError(String amountText) {
+    final amount = double.tryParse(amountText.replaceAll(',', '').trim());
+    if (amount == null || amount <= 0) {
+      return 'Please enter the cash sale amount.';
+    }
+    return null;
+  }
+
+  static const noCnicPrefix = 'NO-CNIC-';
+  static int _noCnicCounter = 0;
+
+  /// CNIC used to find/create the customer. A blank CNIC would match any
+  /// earlier customer saved without one and overwrite that person, so it
+  /// gets a unique placeholder instead.
+  static String customerCnicForSale(String entered) {
+    final trimmed = entered.trim();
+    if (trimmed.isNotEmpty) return trimmed;
+    _noCnicCounter++;
+    return '$noCnicPrefix${DateTime.now().microsecondsSinceEpoch}-$_noCnicCounter';
+  }
+
+  /// A witness record is created when a name was entered.
+  static bool shouldSaveWitness({required String name, required String cnic}) =>
+      name.trim().isNotEmpty;
+
+  static List<Bike> filterBikesForSale(List<Bike> bikes, String query) {
+    final q = query.trim().toLowerCase();
+    final available = bikes.where((b) => b.status == BikeStatusEnum.available);
+    if (q.isEmpty) return available.toList();
+    return available.where((b) {
+      return b.model.toLowerCase().contains(q) ||
+          b.brand.toLowerCase().contains(q) ||
+          b.color.toLowerCase().contains(q) ||
+          b.engineNumber.toLowerCase().contains(q) ||
+          b.chassisNumber.toLowerCase().contains(q) ||
+          b.cashSalePrice.toInt().toString().contains(q.replaceAll(',', ''));
+    }).toList();
+  }
+
+  /// Groups by maker (case-insensitive); the first spelling seen is the key.
+  static Map<String, List<Bike>> groupByMaker(List<Bike> bikes) {
+    final byKey = <String, List<Bike>>{};
+    final display = <String, String>{};
+    for (final b in bikes) {
+      final key = b.model.toLowerCase().trim();
+      display.putIfAbsent(key, () => b.model);
+      byKey.putIfAbsent(key, () => []).add(b);
+    }
+    return {for (final e in byKey.entries) display[e.key]!: e.value};
+  }
+
+  Map<String, List<Bike>> get groupedBikes =>
+      groupByMaker(filterBikesForSale(availableBikes, bikeSearchQuery.value));
 
   @override
   void onClose() {
+    bikeSearchController.dispose();
     searchBikeFocus.dispose();
     searchCustomerFocus.dispose();
     customerNameFocus.dispose();
@@ -281,6 +377,7 @@ class NewSaleController extends GetxController {
     super.onInit();
     _initCustomerRepository();
     loadAvailableBikes();
+    _loadTaxConfig();
 
     // Listen to isNewCustomer toggle
     ever(isNewCustomer, (bool newValue) {
@@ -302,6 +399,7 @@ class NewSaleController extends GetxController {
     _setupClearOnFocus(markupValueFocus, markupValueController);
 
     downPaymentController.addListener(_calculateInstallment);
+    cashAmountController.addListener(_calculateInstallment);
     discountController.addListener(_calculateInstallment);
     monthsController.addListener(_calculateInstallment);
     markupValueController.addListener(_calculateInstallment);
@@ -331,7 +429,7 @@ class NewSaleController extends GetxController {
     formNavigationManager.registerField(
       focusNode: searchBikeFocus,
       isFilled: () =>
-          Get.find<InventoryController>().searchController.text.isNotEmpty ||
+          bikeSearchController.text.isNotEmpty ||
           selectedBike.value != null,
       order: 10,
     );
@@ -459,28 +557,40 @@ class NewSaleController extends GetxController {
 
   Future<void> loadAvailableBikes() async {
     final service = Get.find<IsarService>();
-    final fileService = Get.find<FileService>();
     final bikes = await service.isar.bikes
         .filter()
         .statusEqualTo(BikeStatusEnum.available)
         .findAll();
 
-    // Convert image filenames to full paths
-    for (var bike in bikes) {
-      if (bike.imageFilename != null) {
-        bike.imageFilename = fileService.getBikeImagePath(bike.imageFilename!);
-      }
-    }
-
     availableBikes.assignAll(bikes);
   }
 
   void _calculateInstallment() {
-    // Only calculate if in Installment mode
-    if (saleType.value != SaleType.installment) return;
-
     final bike = selectedBike.value;
     if (bike == null) return;
+    final installment = saleType.value == SaleType.installment;
+    final discountText = discountController.text.replaceAll(',', '');
+    final entered = installment
+        ? bike.cashSalePrice - (double.tryParse(discountText) ?? 0)
+        : double.tryParse(cashAmountController.text.replaceAll(',', '')) ?? 0;
+    final contextKey = '${bike.id}-${saleType.value.name}-$entered';
+    if (taxInputContext.value != contextKey) {
+      _taxBases.clear();
+      taxInputContext.value = contextKey;
+    }
+    final config = taxConfig.value;
+    final used = bike.condition == BikeConditionEnum.usedBike;
+    taxError.value = null;
+    taxQuote.value = null;
+    if (config != null && SalesTaxService.applicable(config, used: used, installment: installment).isNotEmpty) {
+      try {
+        taxQuote.value = SalesTaxService.quote(config, enteredPaisa: SalesTaxService.toPaisa(entered),
+            used: used, installment: installment, bases: _taxBases);
+      } on TaxValidationException catch (error) {
+        taxError.value = error.message;
+      }
+    }
+    if (!installment) return;
 
     // Parse inputs
     final downPayment =
@@ -500,11 +610,12 @@ class NewSaleController extends GetxController {
       final basePrice = ((bike.cashSalePrice as num?)?.toDouble() ?? 0.0) - discount;
       final result = InstallmentCalculator.calculate(
         originalPrice: bike.cashSalePrice,
-        cashPrice: basePrice > 0 ? basePrice : 0.0,
+        cashPrice: taxQuote.value != null ? taxQuote.value!.netPaisa / 100 : (basePrice > 0 ? basePrice : 0.0),
         markupType: markupType.value,
         markupValue: markupVal,
         downPayment: downPayment,
         months: months,
+        roundMarkupToPaisa: taxQuote.value != null,
       );
       calculationResult.value = result;
     } catch (e) {
@@ -538,49 +649,29 @@ class NewSaleController extends GetxController {
 
     // Validate payment details based on sale type
     if (saleType.value == SaleType.cash) {
-      final cashAmount =
-          double.tryParse(cashAmountController.text.replaceAll(',', ''));
-      if (cashAmount == null || cashAmount <= 0) {
-        missingFields.add('Cash Sale Amount');
+      final error = cashBlockingError(cashAmountController.text);
+      if (error != null) {
+        AppNotificationDialog.showError(title: 'Cannot Complete Sale', message: error);
+        return;
       }
     } else {
-      // Installment validation
-      final bike = selectedBike.value;
-
-      // Check if bike has a valid price
-      try {
-        final bikePrice = bike?.cashSalePrice;
-        if (bikePrice == null || bikePrice <= 0) {
-          missingFields.add('Bike Base Price');
-        }
-      } catch (e) {
-        missingFields.add('Bike Base Price');
+      // Installment validation (blocking)
+      final bike = selectedBike.value!;
+      final error = installmentBlockingError(
+        bikePrice: bike.cashSalePrice,
+        downPayment: double.tryParse(downPaymentController.text.replaceAll(',', '')) ?? -1,
+        discount: double.tryParse(discountController.text.replaceAll(',', '')) ?? 0,
+        months: int.tryParse(monthsController.text) ?? 0,
+      );
+      if (error != null) {
+        AppNotificationDialog.showError(title: 'Cannot Complete Sale', message: error);
+        return;
       }
 
       if (calculationResult.value == null) {
         AppNotificationDialog.showWarning(
           title: 'Calculation Required',
           message: 'The installment calculation is not complete. Please ensure the down payment and months are filled correctly. The calculation should update automatically.',
-        );
-        return;
-      }
-
-      final downPayment =
-          double.tryParse(downPaymentController.text.replaceAll(',', ''));
-      if (downPayment == null || downPayment < 0) {
-        AppNotificationDialog.showError(
-          title: 'Invalid Down Payment',
-          message: 'Please enter a valid down payment amount.',
-        );
-        return;
-      }
-      
-      final discount = double.tryParse(discountController.text.replaceAll(',', '')) ?? 0;
-      final basePriceAfterDiscount = bike!.cashSalePrice - discount;
-      if (downPayment >= basePriceAfterDiscount && basePriceAfterDiscount > 0) {
-        AppNotificationDialog.showError(
-          title: 'Invalid Down Payment',
-          message: 'Down payment cannot be equal to or exceed the discounted price of the bike.',
         );
         return;
       }
@@ -600,51 +691,25 @@ class NewSaleController extends GetxController {
       if (customerProfileImagePath.value == null) missingFields.add('Customer Profile Photo');
     }
 
-    // Witness 1 Validation
-    final bool isWitness1Empty =
-        witness1NameController.text.trim().isEmpty &&
-        witness1CnicController.text.trim().isEmpty &&
-        witness1PhoneController.text.trim().isEmpty &&
-        witness1AddressController.text.trim().isEmpty &&
-        witness1CnicFrontPath.value == null &&
-        witness1CnicBackPath.value == null;
-
-    if (isWitness1Empty) {
-      missingFields.add('Witness 1 (All details missing)');
-    } else {
-      if (witness1CnicFrontPath.value == null) missingFields.add('Witness 1 CNIC Front Image');
-      if (witness1CnicBackPath.value == null) missingFields.add('Witness 1 CNIC Back Image');
-
-      if (witness1NameController.text.trim().isEmpty) missingFields.add('Witness 1 Name');
-      if (witness1CnicController.text.trim().isEmpty) missingFields.add('Witness 1 CNIC');
-      if (witness1PhoneController.text.trim().isEmpty) missingFields.add('Witness 1 Phone');
-      if (witness1AddressController.text.trim().isEmpty) missingFields.add('Witness 1 Address');
-    }
-
-    // Witness 2 Validation
-    final bool isWitness2Empty =
-        witness2NameController.text.trim().isEmpty &&
-        witness2CnicController.text.trim().isEmpty &&
-        witness2PhoneController.text.trim().isEmpty &&
-        witness2AddressController.text.trim().isEmpty &&
-        witness2CnicFrontPath.value == null &&
-        witness2CnicBackPath.value == null;
-
-    if (isWitness2Empty) {
-      missingFields.add('Witness 2 (All details missing)');
-    } else {
-      if (witness2CnicFrontPath.value == null) missingFields.add('Witness 2 CNIC Front Image');
-      if (witness2CnicBackPath.value == null) missingFields.add('Witness 2 CNIC Back Image');
-
-      if (witness2NameController.text.trim().isEmpty) missingFields.add('Witness 2 Name');
-      if (witness2CnicController.text.trim().isEmpty) missingFields.add('Witness 2 CNIC');
-      if (witness2PhoneController.text.trim().isEmpty) missingFields.add('Witness 2 Phone');
-      if (witness2AddressController.text.trim().isEmpty) missingFields.add('Witness 2 Address');
-    }
+    // Witness validation (optional fields, same rules for both)
+    missingFields.addAll(witnessMissingFields(1,
+        name: witness1NameController.text,
+        cnic: witness1CnicController.text,
+        phone: witness1PhoneController.text,
+        address: witness1AddressController.text,
+        hasFront: witness1CnicFrontPath.value != null,
+        hasBack: witness1CnicBackPath.value != null));
+    missingFields.addAll(witnessMissingFields(2,
+        name: witness2NameController.text,
+        cnic: witness2CnicController.text,
+        phone: witness2PhoneController.text,
+        address: witness2AddressController.text,
+        hasFront: witness2CnicFrontPath.value != null,
+        hasBack: witness2CnicBackPath.value != null));
 
     // === LOSS WARNING: Check if selling below purchase price ===
     if (saleType.value == SaleType.cash && selectedBike.value != null) {
-      final saleAmount = double.tryParse(cashAmountController.text.replaceAll(',', '')) ?? 0;
+      final saleAmount = taxQuote.value != null ? taxQuote.value!.netPaisa / 100 : double.tryParse(cashAmountController.text.replaceAll(',', '')) ?? 0;
       final purchasePrice = selectedBike.value!.purchasePrice;
       if (saleAmount > 0 && saleAmount < purchasePrice) {
         final loss = purchasePrice - saleAmount;
@@ -684,266 +749,132 @@ class NewSaleController extends GetxController {
 
   /// Internal method to execute the database operations after successful validation
   Future<void> _executeSale() async {
-    // Witnesses validated previously. Included in actual execution depending on whether they were filled.
-
-    // Set processing state to show loading indicator
+    if (isProcessingSale.value) return;
     isProcessingSale.value = true;
+    final prepared = <File>[];
+    var committed = false;
 
     try {
-      // Execute the database transaction
-      int? installmentContractId;
-      int? saleId;
+      final bikeId = selectedBike.value!.id;
+      final isInstallment = saleType.value == SaleType.installment;
+      double parseAmount(String value) =>
+          double.tryParse(value.replaceAll(',', '')) ?? 0;
+      final receivedAmount = parseAmount(
+        isInstallment ? downPaymentController.text : cashAmountController.text,
+      );
+      // The sale is checked against the stored bike; quote from the same
+      // price, or an edited price would make every retry fail as "changed".
+      final storedBike = await _isarService.isar.bikes.get(bikeId);
+      if (storedBike != null) selectedBike.value = storedBike;
+      await _loadTaxConfig();
+      final validation = taxError.value;
+      if (validation != null) throw TaxValidationException(validation);
+      final quote = taxQuote.value;
+      quote?.requireCollectionRegistration();
+      final bases = Map<String, VerifiedTaxBase>.of(_taxBases);
+      if (quote != null) {
+        final net = isInstallment ? SalesTaxService.toPaisa(calculationResult.value!.grandTotal) : quote.netPaisa;
+        final upfront = (isInstallment ? SalesTaxService.toPaisa(receivedAmount) : net) + quote.taxPaisa;
+        final confirmed = await Get.dialog<bool>(AlertDialog(
+          title: const Text('Confirm sale with tax'),
+          content: Text([
+            'Net total: ${SalesTaxService.money(net)}',
+            for (final line in quote.lines) '${line.name}: ${SalesTaxService.money(line.amountPaisa)}',
+            'Total including tax: ${SalesTaxService.money(net + quote.taxPaisa)}',
+            'Collect now: ${SalesTaxService.money(upfront)}',
+          ].join('\n')),
+          actions: [TextButton(onPressed: () => Get.back(result: false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Get.back(result: true), child: const Text('Confirm collection'))],
+        ));
+        if (confirmed != true) return;
+      }
+      final installment = isInstallment
+          ? SaleInstallmentTerms(
+              calculation: calculationResult.value!,
+              discountAmount: parseAmount(discountController.text),
+              markupType: markupType.value,
+              markupValue: parseAmount(markupValueController.text),
+              months: int.tryParse(monthsController.text) ?? 0,
+            )
+          : null;
 
-      await _isarService.isar.writeTxn(() async {
-        // A. Create/Get Customer
-        Customer? customer;
+      // Copy all photos into Media/ BEFORE the transaction: image
+      // compression is slow and must not hold the DB write lock.
+      final fileService = Get.find<FileService>();
+      final cnicForMedia = customerCnicForSale(customerCnicController.text);
+      final mediaTag = SalesTaxService.newKey();
+      Future<String?> saveCustomer(String? path, String type) async {
+        if (path == null) return null;
+        final directory = await fileService.getCustomerMediaPath(cnicForMedia);
+        prepared.add(File(path_util.join(directory, '${type}_$mediaTag.jpg')));
+        return fileService.saveCustomerImage(File(path), cnicForMedia, type, tag: mediaTag);
+      }
+      Future<String?> saveWitness(String? path, int index, String side, String tag) async {
+        if (path == null) return null;
+        final directory = await fileService.getWitnessMediaPath(cnicForMedia);
+        prepared.add(File(path_util.join(directory, 'witness_${tag}_${index}_$side.jpg')));
+        return fileService.saveWitnessImage(File(path), cnicForMedia, index, side: side, tag: tag);
+      }
+      final profileFile = await saveCustomer(customerProfileImagePath.value, 'profile');
+      final cnicFrontFile = await saveCustomer(customerCnicFrontPath.value, 'cnic_front');
+      final cnicBackFile = await saveCustomer(customerCnicBackPath.value, 'cnic_back');
+      final w1Front = await saveWitness(witness1CnicFrontPath.value, 1, 'front', mediaTag);
+      final w1Back = await saveWitness(witness1CnicBackPath.value, 1, 'back', mediaTag);
+      final w2Front = await saveWitness(witness2CnicFrontPath.value, 2, 'front', mediaTag);
+      final w2Back = await saveWitness(witness2CnicBackPath.value, 2, 'back', mediaTag);
 
-        // Check if customer with this CNIC already exists
-        customer = await _isarService.isar.customers
-            .filter()
-            .cnicNumberEqualTo(customerCnicController.text)
-            .findFirst();
+      String? optional(String value) => value.isEmpty ? null : value;
 
-        if (customer != null) {
-          // Customer exists, update their information
-          customer
-            ..fullName = customerNameController.text
-            ..fatherName = customerFatherNameController.text.isNotEmpty
-                ? customerFatherNameController.text
-                : null
-            ..phoneNumber = customerPhoneController.text
-            ..address = customerAddressController.text.isNotEmpty
-                ? customerAddressController.text
-                : customer.address; // Keep existing address if new one is empty
-        } else {
-          // Create new customer
-          customer = Customer()
-            ..fullName = customerNameController.text
-            ..fatherName = customerFatherNameController.text.isNotEmpty
-                ? customerFatherNameController.text
-                : null
-            ..cnicNumber = customerCnicController.text
-            ..phoneNumber = customerPhoneController.text
-            ..address = customerAddressController.text
-            ..dateRegistered = DateTime.now();
-        }
-
-        // Save customer images if any are provided
-        final fileService = Get.find<FileService>();
-
-        if (customerProfileImagePath.value != null) {
-          final profileFile = File(customerProfileImagePath.value!);
-          customer.profileImageFilename = await fileService.saveCustomerImage(
-            profileFile,
-            customer.cnicNumber,
-            'profile',
-          );
-        }
-
-        if (customerCnicFrontPath.value != null) {
-          final cnicFrontFile = File(customerCnicFrontPath.value!);
-          customer.cnicFrontFilename = await fileService.saveCustomerImage(
-            cnicFrontFile,
-            customer.cnicNumber,
-            'cnic_front',
-          );
-        }
-
-        if (customerCnicBackPath.value != null) {
-          final cnicBackFile = File(customerCnicBackPath.value!);
-          customer.cnicBackFilename = await fileService.saveCustomerImage(
-            cnicBackFile,
-            customer.cnicNumber,
-            'cnic_back',
-          );
-        }
-
-        await _isarService.isar.customers.put(customer);
-
-        // B. Update Bike Status
-        final bike = selectedBike.value!;
-        bike.status = saleType.value == SaleType.cash
-            ? BikeStatusEnum.sold
-            : BikeStatusEnum.installment;
-        bike.isCustomerPapersDelivered = isCustomerPapersDelivered.value;
-        bike.customerPapersPromisedDate = customerPapersPromisedDate.value;
-        await _isarService.isar.bikes.put(bike);
-
-        // C. Create Sale Record
-        final sale = Sale()
-          ..saleDate = DateTime.now()
-          ..saleType = saleType.value
-          ..bikeId = bike.id
-          ..customerId = customer.id
-          ..totalAmount = saleType.value == SaleType.cash
-              ? (double.tryParse(
-                      cashAmountController.text.replaceAll(',', '')) ??
-                  0)
-              : (calculationResult.value?.grandTotal ?? 0)
-          ..receivedAmount = saleType.value == SaleType.cash
-              ? (double.tryParse(
-                      cashAmountController.text.replaceAll(',', '')) ??
-                  0)
-              : (double.tryParse(
-                      downPaymentController.text.replaceAll(',', '')) ??
-                  0);
-
-        // Calculate and apply discount
-        if (saleType.value == SaleType.cash) {
-          final double basePrice = bike.cashSalePrice;
-          final double receivedAmt = double.tryParse(cashAmountController.text.replaceAll(',', '')) ?? 0.0;
-          sale.discountAmount = basePrice > receivedAmt ? (basePrice - receivedAmt) : 0.0;
-          sale.discountPercentage = basePrice > 0 ? (sale.discountAmount / basePrice) * 100 : 0.0;
-        } else {
-          final double basePrice = bike.cashSalePrice;
-          final double discountAmt = double.tryParse(discountController.text.replaceAll(',', '')) ?? 0.0;
-          sale.discountAmount = discountAmt;
-          sale.discountPercentage = basePrice > 0 ? (discountAmt / basePrice) * 100 : 0.0;
-        }
-
-        await _isarService.isar.sales.put(sale);
-
-        // D. If Installment, Create Contract & Witnesses
-        if (saleType.value == SaleType.installment &&
-            calculationResult.value != null) {
-          final firstDue = DateTime.now().add(const Duration(days: 30));
-          final dpAmount =
-              double.tryParse(downPaymentController.text.replaceAll(',', '')) ??
-                  0;
-          final contract = InstallmentContract()
-            ..bikeId = bike.id
-            ..customerId = customer.id
-            ..cashPrice = bike.cashSalePrice
-            ..discountAmount = sale.discountAmount
-            ..discountPercentage = sale.discountPercentage
-            ..markupType = markupType.value
-            ..markupValue = double.tryParse(
-                    markupValueController.text.replaceAll(',', '')) ??
-                0
-            ..totalMarkupAmount = calculationResult.value!.totalMarkup
-            ..totalAmount = calculationResult.value!.grandTotal
-            ..downPayment = dpAmount
-            ..months = int.tryParse(monthsController.text) ?? 0
-            ..monthlyEMI = calculationResult.value!.monthlyEMI
-            ..firstDueDate = firstDue
-            ..nextDueDate = firstDue
-            ..dayOfMonth = firstDue.day
-            ..totalPaid = dpAmount
-            ..paymentsMade = 1
-            ..status = ContractStatusEnum.active;
-
-          await _isarService.isar.installmentContracts.put(contract);
-
-          // Link Contract to Sale
-          sale.installmentContractId = contract.id;
-          installmentContractId = contract.id;
-          await _isarService.isar.sales.put(sale);
-        }
-
-        saleId = sale.id;
-
-        // D2. Create and Save Witness Records (for both cash and installment sales)
-        // For installment sales, use contract ID. For cash sales, use sale ID (as negative to distinguish)
-        // This ensures witnesses are properly linked to their specific sale
-        final witnessContractId = (saleType.value == SaleType.installment &&
-                sale.installmentContractId != null)
-            ? sale.installmentContractId!
-            : -sale
-                .id; // Use negative sale ID for cash sales to distinguish from contract IDs
-
-        // Save Witness 1 only if filled
-        if (witness1NameController.text.trim().isNotEmpty) {
-          final witness1 = Witness()
-            ..fullName = witness1NameController.text
-            ..cnicNumber = witness1CnicController.text
-            ..phoneNumber = witness1PhoneController.text.isNotEmpty
-                ? witness1PhoneController.text
-                : ''
-            ..address = witness1AddressController.text.isNotEmpty
-                ? witness1AddressController.text
-                : null
-            ..cnicFrontFilename = witness1CnicFrontPath.value
-            ..cnicBackFilename = witness1CnicBackPath.value
-            ..contractId = witnessContractId
-            ..isPrimary = true;
-
-          await _isarService.isar.witness.put(witness1);
-        }
-
-        // Save Witness 2 (Optional)
-        if (witness2NameController.text.trim().isNotEmpty &&
-            witness2CnicController.text.trim().isNotEmpty) {
-          final witness2 = Witness()
-            ..fullName = witness2NameController.text
-            ..cnicNumber = witness2CnicController.text
-            ..phoneNumber = witness2PhoneController.text.isNotEmpty
-                ? witness2PhoneController.text
-                : ''
-            ..address = witness2AddressController.text.isNotEmpty
-                ? witness2AddressController.text
-                : null
-            ..cnicFrontFilename = witness2CnicFrontPath.value
-            ..cnicBackFilename = witness2CnicBackPath.value
-            ..contractId = witnessContractId
-            ..isPrimary = false;
-
-          await _isarService.isar.witness.put(witness2);
-        }
-
-        // E. Create Initial Payment Record
-        final payment = Payment()
-          ..amount = sale.receivedAmount
-          ..paymentDate = DateTime.now()
-          ..notes = saleType.value == SaleType.cash
-              ? 'Full Cash Payment'
-              : 'Down Payment'
-          ..isDownPayment = saleType.value == SaleType.installment
-          ..contractId = (saleType.value == SaleType.installment &&
-                  sale.installmentContractId != null)
-              ? sale.installmentContractId!
-              : 0; // For cash sales, use 0 as there's no contract
-
-        await _isarService.isar.payments.put(payment);
-      });
+      final witnesses = [
+        if (shouldSaveWitness(name: witness1NameController.text, cnic: witness1CnicController.text))
+          SaleWitnessDetails(
+            name: witness1NameController.text,
+            cnic: witness1CnicController.text,
+            phone: witness1PhoneController.text,
+            address: optional(witness1AddressController.text),
+            cnicFrontFilename: w1Front,
+            cnicBackFilename: w1Back,
+            isPrimary: true,
+          ),
+        if (shouldSaveWitness(name: witness2NameController.text, cnic: witness2CnicController.text))
+          SaleWitnessDetails(
+            name: witness2NameController.text,
+            cnic: witness2CnicController.text,
+            phone: witness2PhoneController.text,
+            address: optional(witness2AddressController.text),
+            cnicFrontFilename: w2Front,
+            cnicBackFilename: w2Back,
+            isPrimary: false,
+          ),
+      ];
+      final investmentService = Get.isRegistered<InvestmentService>()
+          ? Get.find<InvestmentService>()
+          : Get.put(InvestmentService());
+      final result = await SaleService(_isarService, investmentService).commit(
+        SaleRequest(
+          bikeId: bikeId,
+          customer: SaleCustomerDetails(
+            cnic: cnicForMedia,
+            name: customerNameController.text,
+            phone: customerPhoneController.text,
+            fatherName: optional(customerFatherNameController.text),
+            address: optional(customerAddressController.text),
+            profileFilename: profileFile,
+            cnicFrontFilename: cnicFrontFile,
+            cnicBackFilename: cnicBackFile,
+          ),
+          receivedAmount: receivedAmount,
+          installment: installment,
+          witnesses: witnesses,
+          customerPapersDelivered: isCustomerPapersDelivered.value,
+          customerPapersPromisedDate: customerPapersPromisedDate.value,
+          confirmedTax: quote,
+          taxBases: bases,
+        ),
+      );
+      committed = true;
 
       // If we reach here, transaction was successful
-
-      // === INVESTMENT TRACKING: Record revenue from this sale ===
-      if (Get.isRegistered<InvestmentService>()) {
-        try {
-          final investmentService = Get.find<InvestmentService>();
-          final bike = selectedBike.value!;
-
-          if (saleType.value == SaleType.cash) {
-            // Cash sale: record full sale revenue + profit/loss
-            final saleAmount = double.tryParse(
-                    cashAmountController.text.replaceAll(',', '')) ?? 0;
-            await investmentService.recordBikeSaleRevenue(
-              bikeId: bike.id,
-              saleAmount: saleAmount,
-              purchasePrice: bike.purchasePrice,
-              saleId: saleId ?? 0, // Sale ID from transaction
-              bikeName: '${bike.model} ${bike.brand}',
-            );
-          } else if (saleType.value == SaleType.installment) {
-            // Installment sale: record down payment as revenue
-            final dpAmount = double.tryParse(
-                    downPaymentController.text.replaceAll(',', '')) ?? 0;
-            if (dpAmount > 0) {
-              await investmentService.recordInstallmentPaymentRevenue(
-                contractId: installmentContractId ?? 0,
-                amount: dpAmount,
-                bikeId: bike.id,
-                previousTotalPaid: 0.0,
-                purchasePrice: bike.purchasePrice,
-                description: 'Down Payment — ${bike.model} ${bike.brand}',
-              );
-            }
-          }
-        } catch (e) {
-          debugPrint('InvestmentService recording warning: $e');
-        }
-      }
 
       // Refresh sales data and dashboard stats (non-critical, errors won't affect success message)
       try {
@@ -976,23 +907,14 @@ class NewSaleController extends GetxController {
       // IMPORTANT: Close the dialog FIRST, then show success message
       Get.back(); // Close the new sale dialog
 
-      // Show Financial Toast
-      String toastLine1 = '✅ Sale Recorded — ${selectedBike.value!.model}';
-      String toastLine2 = '';
-      
-      if (saleType.value == SaleType.cash) {
-        final saleAmount = double.tryParse(cashAmountController.text.replaceAll(',', '')) ?? 0;
-        final profit = saleAmount - selectedBike.value!.purchasePrice;
-        toastLine2 = 'Revenue: Rs ${saleAmount.toStringAsFixed(0)} | Profit: Rs ${profit.toStringAsFixed(0)}';
-      } else {
-        final dpAmount = double.tryParse(downPaymentController.text.replaceAll(',', '')) ?? 0;
-        toastLine2 = 'Down Payment Received: Rs ${dpAmount.toStringAsFixed(0)}';
-      }
-      
+      final amount = result.sale.receivedAmount.toStringAsFixed(0);
+      final profit = result.sale.receivedAmount - result.bike.purchasePrice;
       AppToast.showFinancial(
         title: 'Sale Successful',
-        line1: toastLine1,
-        line2: toastLine2,
+        line1: '✅ Sale Recorded — ${result.bike.model}',
+        line2: result.tax != null ? 'Collected: ${SalesTaxService.money(result.tax!.upfrontPaisa)}' : result.sale.saleType == SaleType.cash
+            ? 'Revenue: Rs $amount | Profit: Rs ${profit.toStringAsFixed(0)}'
+            : 'Down Payment Received: Rs $amount',
       );
 
       // Get theme info
@@ -1085,9 +1007,11 @@ class NewSaleController extends GetxController {
                       const SizedBox(height: 8),
                       _buildSuccessDetailRow(
                         'Amount:',
-                        saleType.value == SaleType.cash
-                            ? 'Rs. ${cashAmountController.text}'
-                            : 'Rs. ${calculationResult.value?.grandTotal.toStringAsFixed(0) ?? '0'} (Down: Rs. ${downPaymentController.text})',
+                        result.tax != null
+                            ? '${SalesTaxService.money(result.tax!.grossPaisa)} (collected ${SalesTaxService.money(result.tax!.upfrontPaisa)})'
+                            : saleType.value == SaleType.cash
+                                ? 'Rs. ${cashAmountController.text}'
+                                : 'Rs. ${calculationResult.value?.grandTotal.toStringAsFixed(0) ?? '0'} (Down: Rs. ${downPaymentController.text})',
                         labelColor,
                         valueColor,
                       ),
@@ -1122,7 +1046,7 @@ class NewSaleController extends GetxController {
               TextButton.icon(
                 onPressed: () {
                   Get.back();
-                  _generateInvoiceForCompletedSale();
+                  _generateInvoiceForCompletedSale(result);
                 },
                 icon: const Icon(LucideIcons.download, size: 18),
                 label: const Text(
@@ -1148,6 +1072,15 @@ class NewSaleController extends GetxController {
         barrierDismissible: true,
       );
     } catch (e, stackTrace) {
+      if (!committed) {
+        for (final file in prepared) {
+          try {
+            if (await file.exists()) await file.delete();
+          } on FileSystemException catch (error) {
+            debugPrint('Could not remove a staged sale photo: $error');
+          }
+        }
+      }
       // Only reach here if the transaction actually failed
       debugPrint('======= SALE CREATION ERROR =======');
       debugPrint('Error type: ${e.runtimeType}');
@@ -1159,7 +1092,14 @@ class NewSaleController extends GetxController {
       String title = 'Sale Failed';
 
       // Check for specific error types
-      if (errorMessage.contains('unique') ||
+      if (e is TaxValidationException) {
+        title = 'Review Sale Tax';
+        errorMessage = e.message;
+        if (e.message.contains('changed')) await _loadTaxConfig();
+      } else if (e is BikeNotAvailableException) {
+        title = 'Bike Not Available';
+        errorMessage = e.message;
+      } else if (errorMessage.contains('unique') ||
           errorMessage.contains('UniqueViolation') ||
           errorMessage.contains('duplicate') ||
           errorMessage.contains('already exists')) {
@@ -1323,7 +1263,7 @@ class NewSaleController extends GetxController {
     }
   }
 
-  Future<void> _generateInvoiceForCompletedSale() async {
+  Future<void> _generateInvoiceForCompletedSale(SaleCommitResult result) async {
     try {
       AppToast.showInfo(title: 'Exporting', message: 'Generating invoice...');
       final pdfService = Get.find<ReportPdfService>();
@@ -1351,8 +1291,8 @@ class NewSaleController extends GetxController {
         'customerCnic': customerCnicController.text,
         'customerContact': customerPhoneController.text,
         'customerAddress': customerAddressController.text,
-        'bikeMaker': selectedBike.value?.brand ?? '',
-        'bikeModel': selectedBike.value?.model ?? '',
+        if (selectedBike.value != null) ...SalesController.invoiceBikeFields(selectedBike.value!),
+        'bikeModel': selectedBike.value == null ? '' : '${selectedBike.value!.model} ${selectedBike.value!.brand}',
         'bikeYear': selectedBike.value?.modelYear.toString() ?? '',
         'bikeColor': selectedBike.value?.color ?? '',
         'bikeChassisNumber': selectedBike.value?.chassisNumber ?? '',
@@ -1379,6 +1319,8 @@ class NewSaleController extends GetxController {
         saleMap['installmentDuration'] = int.tryParse(monthsController.text) ?? 12;
       }
 
+      if (result.tax != null) saleMap['taxReceipt'] = result.tax;
+      saleMap['amountPaid'] = result.sale.receivedAmount;
       final filePath = await pdfService.generateSaleInvoice(saleData: saleMap);
       if (filePath != null) {
         AppToast.showSuccess(title: 'Success', message: 'Invoice saved to $filePath');

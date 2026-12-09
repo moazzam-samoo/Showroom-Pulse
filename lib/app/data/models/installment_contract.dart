@@ -1,24 +1,15 @@
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
+import 'package:tahir_showroom/app/data/models/sync_key.dart';
+import 'package:showroom_domain/showroom_domain.dart';
+
+export 'package:showroom_domain/showroom_domain.dart'
+    show ContractStatusEnum, MarkupType;
 
 part 'installment_contract.g.dart';
 
-/// Contract Status Enum
-enum ContractStatusEnum {
-  active,
-  partiallyPaid,
-  overdue,
-  completed,
-  defaulted,
-}
-
-enum MarkupType {
-  percentage, // % Logic
-  fixed,      // Fixed Amount Logic
-}
-
 /// Installment Contract Collection - Represents an installment sale agreement
 @collection
-class InstallmentContract {
+class InstallmentContract with SyncKeyed implements ContractTerms {
   Id id = Isar.autoIncrement;
 
   /// ID of the bike being sold
@@ -43,21 +34,26 @@ class InstallmentContract {
   late double totalMarkupAmount;
 
   /// Total amount after markup
+  @override
   late double totalAmount;
 
   /// Down payment amount
+  @override
   late double downPayment;
 
   /// Number of months for installment
+  @override
   late int months;
 
   /// Monthly EMI amount
+  @override
   late double monthlyEMI;
 
   /// Contract date
   DateTime contractDate = DateTime.now();
 
   /// First EMI due date
+  @override
   late DateTime firstDueDate;
 
   /// Day of month when payment is due (e.g., 15 = 15th of each month)
@@ -71,9 +67,11 @@ class InstallmentContract {
 
   /// Contract status
   @enumerated
+  @override
   ContractStatusEnum status = ContractStatusEnum.active;
 
   /// Total amount paid so far
+  @override
   double totalPaid = 0;
 
   /// Number of payments made
@@ -104,8 +102,9 @@ class InstallmentContract {
   }
 
   /// Get the number of payments remaining
-  int get paymentsRemaining =>
-      status == ContractStatusEnum.completed ? 0 : months - paymentsMade;
+  int get paymentsRemaining => status == ContractStatusEnum.completed
+      ? 0
+      : InstallmentSchedule.remainingInstallments(this);
 
   /// Whether remaining balance was waived (not collected)
   bool isWaived = false;

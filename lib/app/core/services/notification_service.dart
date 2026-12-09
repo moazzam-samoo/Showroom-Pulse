@@ -1,8 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'package:get/get.dart';
+import 'package:window_manager/window_manager.dart';
+import 'package:tahir_showroom/app/core/utils/installment_schedule.dart';
 import 'package:local_notifier/local_notifier.dart';
-import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/notification_alert.dart';
 import 'package:tahir_showroom/app/features/installments/data/repositories/installment_repository.dart';
 import 'package:tahir_showroom/app/core/widgets/app_toast.dart';
@@ -18,17 +19,8 @@ class NotificationService extends GetxService {
   bool _isInitialized = false;
 
   Future<void> init() async {
-    if (_isInitialized) return;
-    try {
-      await localNotifier.setup(
-        appName: 'Showroom Pulse',
-        shortcutPolicy: ShortcutPolicy.requireCreate,
-      );
-      _isInitialized = true;
-    } catch (e) {
-      debugPrint('Failed to initialize local_notifier: $e');
-      // If we are on non-desktop platforms or it fails, we just rely on in-app notifications
-    }
+    // localNotifier.setup() already ran in main(); calling it twice is not needed.
+    _isInitialized = true;
   }
 
   void startPeriodicCheck() {
@@ -43,77 +35,61 @@ class NotificationService extends GetxService {
     _periodicTimer?.cancel();
   }
 
-  Future<void> checkAndNotify() async {
+  /// Alerts for open contracts that are overdue, due today, or due within
+  /// 3 days, critical first. No UI side effects (testable).
+  Future<List<NotificationAlert>> computeAlerts({DateTime? now}) async {
     final repository = InstallmentRepository();
-
-    // Get active and partially paid contracts
     final contracts = await repository.getActiveContracts();
-    
-    final newAlerts = <NotificationAlert>[];
-    final now = DateTime.now();
+    now ??= DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    
-    int windowsToastCount = 0;
+    final alerts = <NotificationAlert>[];
 
-    for (var contract in contracts) {
-      if (contract.status == ContractStatusEnum.completed || contract.status == ContractStatusEnum.defaulted) {
-        continue;
-      }
+    for (final contract in contracts) {
+      final next = contract.nextDueDate;
+      if (next == null) continue;
 
-      final dueDateStr = contract.nextDueDate;
-      if (dueDateStr == null) continue;
-
-      final dueDate = DateTime(dueDateStr.year, dueDateStr.month, dueDateStr.day);
+      final dueDate = DateTime(next.year, next.month, next.day);
       final daysUntilDue = dueDate.difference(today).inDays;
-      
-      final amountDue = contract.monthlyEMI;
 
       AlertSeverity? severity;
-
-      if (daysUntilDue < 0) {
-        severity = AlertSeverity.critical; // Overdue
-      } else if (daysUntilDue == 0) {
-        severity = AlertSeverity.critical; // Due Today
-      } else if (daysUntilDue <= 3) { // TEMPORARY: Changed from 3 to 30 for testing
-        severity = AlertSeverity.warning; // Due in 1-30 days
+      if (daysUntilDue <= 0) {
+        severity = AlertSeverity.critical; // overdue or due today
+      } else if (daysUntilDue <= 3) {
+        severity = AlertSeverity.warning; // due in 1-3 days
       }
+      if (severity == null) continue;
 
-      if (severity != null) {
-        final customer = await repository.getCustomerForContract(contract);
-        final bike = await repository.getBikeForContract(contract);
+      final customer = await repository.getCustomerForContract(contract);
+      final bike = await repository.getBikeForContract(contract);
+      if (customer == null || bike == null) continue;
 
-        if (customer != null && bike != null) {
-          final alert = NotificationAlert(
-            contractId: contract.id,
-            customerName: customer.fullName,
-            bikeModel: bike.model,
-            amountDue: amountDue,
-            dueDate: dueDate,
-            daysUntilDue: daysUntilDue,
-            severity: severity,
-          );
-
-          newAlerts.add(alert);
-
-          // Only show up to 3 desktop toasts at a time to avoid spamming the user
-          // We will show a toast for every alert if count is small, else rely on in-app
-          if (windowsToastCount < 3) {
-             _showDesktopToast(alert, bike.brand);
-             windowsToastCount++;
-          }
-        }
-      }
+      alerts.add(NotificationAlert(
+        contractId: contract.id,
+        customerName: customer.fullName,
+        bikeModel: '${bike.model} ${bike.brand}',
+        // all missed installments, not just one EMI
+        amountDue: InstallmentSchedule.amountDueBy(contract, now),
+        dueDate: dueDate,
+        daysUntilDue: daysUntilDue,
+        severity: severity,
+      ));
     }
 
-    // Sort alerts: critical first (overdue, due today), then warnings (due soon)
-    newAlerts.sort((a, b) {
-       // Primary sort: severity
-       if (a.severity == AlertSeverity.critical && b.severity != AlertSeverity.critical) return -1;
-       if (a.severity != AlertSeverity.critical && b.severity == AlertSeverity.critical) return 1;
-       
-       // Secondary sort: days left
-       return a.daysUntilDue.compareTo(b.daysUntilDue);
+    alerts.sort((a, b) {
+      if (a.severity == AlertSeverity.critical && b.severity != AlertSeverity.critical) return -1;
+      if (a.severity != AlertSeverity.critical && b.severity == AlertSeverity.critical) return 1;
+      return a.daysUntilDue.compareTo(b.daysUntilDue);
     });
+    return alerts;
+  }
+
+  Future<void> checkAndNotify() async {
+    final newAlerts = await computeAlerts();
+
+    // Only show up to 3 desktop toasts at a time to avoid spamming the user
+    for (final alert in newAlerts.take(3)) {
+      _showDesktopToast(alert);
+    }
 
     pendingAlerts.assignAll(newAlerts);
     
@@ -129,7 +105,24 @@ class NotificationService extends GetxService {
     }
   }
 
-  void _showDesktopToast(NotificationAlert alert, String brand) {
+  /// A Windows notification with a plain message (Cloud approval, ...).
+  /// [onClick] runs after the window is brought back.
+  void showMessage(String title, String body, {Future<void> Function()? onClick}) {
+    if (!_isInitialized) return;
+    try {
+      final n = LocalNotification(title: title, body: body);
+      n.onClick = () async {
+        await windowManager.show();
+        await windowManager.focus();
+        await onClick?.call();
+      };
+      n.show();
+    } catch (e) {
+      debugPrint('Error showing local notification: $e');
+    }
+  }
+
+  void _showDesktopToast(NotificationAlert alert) {
     if (!_isInitialized) return;
 
     try {
@@ -139,7 +132,7 @@ class NotificationService extends GetxService {
       
       final formattedAmount = _currencyFormat.format(alert.amountDue);
       final body = '${alert.customerName} — $formattedAmount ${alert.timeText}';
-      final subtitle = '${alert.bikeModel} • $brand';
+      final subtitle = alert.bikeModel;
 
       final notification = LocalNotification(
         title: title,
@@ -151,9 +144,12 @@ class NotificationService extends GetxService {
         debugPrint('Notification onShow');
       };
       
-      notification.onClick = () {
+      notification.onClick = () async {
         // We could route to /installments when notification is clicked, 
         // but ensuring the app comes to foreground might require windowManager
+        // The window may be hidden in the tray: bring it back first.
+        await windowManager.show();
+        await windowManager.focus();
         Get.toNamed('/installments');
       };
 

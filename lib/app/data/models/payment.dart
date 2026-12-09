@@ -1,4 +1,5 @@
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
+import 'package:tahir_showroom/app/data/models/sync_key.dart';
 
 part 'payment.g.dart';
 
@@ -13,7 +14,7 @@ enum PaymentMethod {
 
 /// Payment Collection - Represents a payment on an installment contract
 @collection
-class Payment {
+class Payment with SyncKeyed {
   Id id = Isar.autoIncrement;
 
   /// ID of the contract this payment is for

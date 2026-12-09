@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/core/services/file_service.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:intl/intl.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
@@ -181,7 +182,7 @@ class _BikeDetailDialogState extends State<BikeDetailDialog> {
           ? ClipRRect(
               borderRadius: BorderRadius.circular(AppRadius.lg - 1),
               child: Image.file(
-                File(bike.imageFilename!),
+                File(FileService.bikeMedia(bike.imageFilename)!),
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => _buildPlaceholderImage(isDark),
               ),
@@ -580,10 +581,10 @@ class _BikeDetailDialogState extends State<BikeDetailDialog> {
           children: [
             if (bike.purchaserCnicFrontFilename != null)
               _buildImageThumb(
-                  bike.purchaserCnicFrontFilename!, 'Front', isDark),
+                  FileService.bikeMedia(bike.purchaserCnicFrontFilename)!, 'Front', isDark),
             const SizedBox(width: 8),
             if (bike.purchaserCnicBackFilename != null)
-              _buildImageThumb(bike.purchaserCnicBackFilename!, 'Back', isDark),
+              _buildImageThumb(FileService.bikeMedia(bike.purchaserCnicBackFilename)!, 'Back', isDark),
           ],
         ),
       ],

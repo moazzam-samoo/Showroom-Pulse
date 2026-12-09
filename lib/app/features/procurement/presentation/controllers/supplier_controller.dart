@@ -7,12 +7,11 @@ import 'package:tahir_showroom/app/data/models/bike.dart';
 import 'package:tahir_showroom/app/data/models/purchase_batch.dart';
 import 'package:tahir_showroom/app/data/models/supplier.dart';
 import 'package:tahir_showroom/app/features/procurement/domain/supplier_service.dart';
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
 
 import 'package:tahir_showroom/app/core/widgets/app_notification_dialog.dart';
 import 'package:tahir_showroom/app/core/widgets/app_toast.dart';
 import 'package:tahir_showroom/app/core/services/report_pdf_service.dart';
-import 'package:tahir_showroom/app/data/models/investment.dart';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
 import 'package:tahir_showroom/app/features/investment/presentation/controllers/investment_controller.dart';
 
@@ -32,6 +31,42 @@ class BikeEntry {
   // Vehicle Paper Tracking
   bool isPapersReceived = false;
   DateTime? papersPromisedDate;
+
+  BikeEntry();
+
+  /// Entry for editing an existing bike of a batch.
+  factory BikeEntry.fromBike(Bike bike) => BikeEntry()
+    ..engineNumber = bike.engineNumber
+    ..chassisNumber = bike.chassisNumber
+    ..model = bike.model
+    ..brand = bike.brand
+    ..condition = bike.condition
+    ..registrationNumber = bike.registrationNumber ?? ''
+    ..color = bike.color
+    ..modelYear = bike.modelYear
+    ..purchasePrice = bike.purchasePrice
+    ..isPapersReceived = bike.isDealerPapersCollected
+    ..papersPromisedDate = bike.dealerPapersPromisedDate
+    ..existingBike = bike;
+
+  /// Copies the row into [bike] (used for both new and edited bikes).
+  void applyTo(Bike bike) {
+    bike
+      ..engineNumber = engineNumber.trim()
+      ..chassisNumber = chassisNumber.trim()
+      ..model = model
+      ..brand = brand
+      ..condition = condition
+      ..color = color
+      ..modelYear = modelYear ?? existingBike?.modelYear ?? DateTime.now().year
+      ..purchasePrice = purchasePrice
+      ..registrationNumber =
+          condition == BikeConditionEnum.usedBike ? registrationNumber : null
+      // Papers here are the DEALER's papers (collected from the supplier);
+      // customer papers are tracked at sale time.
+      ..isDealerPapersCollected = isPapersReceived
+      ..dealerPapersPromisedDate = isPapersReceived ? null : papersPromisedDate;
+  }
 
   // Focus Nodes for Keyboard Navigation
   final FocusNode engineFocus = FocusNode();
@@ -60,6 +95,14 @@ class BikeEntry {
 }
 
 class SupplierController extends GetxController {
+  /// Extra cash a batch save needs. For a new batch that is its whole price;
+  /// when editing, the old bikes' money is already spent, so only the
+  /// increase counts (and a lower price needs none).
+  static double batchCashNeeded({required double newTotal, required double previousTotal}) {
+    final extra = newTotal - previousTotal;
+    return extra > 0 ? extra : 0;
+  }
+
   final SupplierService _supplierService = Get.put(SupplierService());
   final FileService _fileService = Get.find<FileService>();
 
@@ -177,24 +220,15 @@ class SupplierController extends GetxController {
     final bikes = await batch.bikes.filter().findAll();
     bikeEntries.clear();
     for (var bike in bikes) {
-      final entry = BikeEntry()
-        ..engineNumber = bike.engineNumber
-        ..chassisNumber = bike.chassisNumber
-        ..model = bike.model
-        ..brand = bike.brand
-        ..condition = bike.condition
-        ..registrationNumber = bike.registrationNumber ?? ''
-        ..color = bike.color
-        ..modelYear = bike.modelYear
-        ..purchasePrice = bike.purchasePrice
-        ..isPapersReceived = bike.isCustomerPapersDelivered
-        ..papersPromisedDate = bike.customerPapersPromisedDate
-        ..existingBike = bike; 
-        
+      final entry = BikeEntry.fromBike(bike);
       bikeEntries.add(entry);
     }
     calculateTotal();
   }
+
+  /// Text for a failed supplier save (duplicate CNIC, file or DB error).
+  static String saveErrorMessage(Object error) =>
+      error is ArgumentError ? '${error.message}' : '$error';
 
   Future<void> createSupplier(String name, String cnic, String phone, File? profilePic, {File? cnicPic}) async {
     await _supplierService.createSupplier(name, cnic, phone, profilePic: profilePic, cnicPic: cnicPic);
@@ -208,9 +242,13 @@ class SupplierController extends GetxController {
   }
 
   Future<void> deleteSupplier(Supplier supplier) async {
-    await _supplierService.deleteSupplier(supplier);
-    selectedSupplier.value = null; // Clear selection
-    await loadSuppliers();
+    try {
+      await _supplierService.deleteSupplier(supplier);
+      selectedSupplier.value = null; // Clear selection
+      await loadSuppliers();
+    } on StateError catch (e) {
+      AppNotificationDialog.showError(title: 'Cannot Delete', message: e.message);
+    }
   }
 
   Future<void> deleteSupplierOnly(Supplier supplier) async {
@@ -226,9 +264,13 @@ class SupplierController extends GetxController {
   }
 
   Future<void> deleteBatch(PurchaseBatch batch) async {
-    await _supplierService.deletePurchaseBatch(batch);
-    await loadSuppliers();
-    _refreshSelectedSupplier();
+    try {
+      await _supplierService.deletePurchaseBatch(batch);
+      await loadSuppliers();
+      _refreshSelectedSupplier();
+    } on StateError catch (e) {
+      AppNotificationDialog.showError(title: 'Cannot Delete', message: e.message);
+    }
   }
   
   // --- Image Pickers for New Supplier ---
@@ -368,14 +410,21 @@ class SupplierController extends GetxController {
         final double batchTotal = totalBatchCost.value;
         final String supplierName = finalSupplier.name;
 
-        // Capital Guard
+        // Capital Guard: only the extra money counts when editing a batch
+        // (the bikes it already holds are paid for).
         final invService = _getInvestmentService();
+        double previousTotal = 0;
+        if (editingBatch.value != null) {
+          final oldBikes = await editingBatch.value!.bikes.filter().findAll();
+          previousTotal = oldBikes.fold<double>(0, (sum, b) => sum + b.purchasePrice);
+        }
+        final cashNeeded = batchCashNeeded(newTotal: batchTotal, previousTotal: previousTotal);
         final availableBalance = await invService.getAvailableBalance();
-        if (batchTotal > availableBalance) {
+        if (cashNeeded > availableBalance + 0.5) {
           final format = NumberFormat('#,##0', 'en_US');
           AppNotificationDialog.showError(
             title: 'Not Enough Capital',
-            message: 'You cannot use Rs ${format.format(batchTotal)} because your available balance is only Rs ${format.format(availableBalance)}.\n\nPlease go to the Investment screen and add capital first.',
+            message: 'This needs Rs ${format.format(cashNeeded)} more, but your available balance is only Rs ${format.format(availableBalance < 0 ? 0 : availableBalance)}.\n\nPlease go to the Investment screen and add capital first.',
           );
           return;
         }
@@ -461,6 +510,11 @@ class SupplierController extends GetxController {
           barrierDismissible: false,
         );
         
+      } on InsufficientCashException catch (e) {
+        AppNotificationDialog.showError(
+          title: 'Not Enough Capital',
+          message: '${e.message}\n\nPlease go to the Investment screen and add capital first.',
+        );
       } catch (e) {
         final errorMessage = e.toString().toLowerCase();
         if (errorMessage.contains('unique index violated') || errorMessage.contains('unique')) {
@@ -484,28 +538,36 @@ class SupplierController extends GetxController {
     }
   }
 
+  /// Duplicate engine/chassis numbers must be rejected before any image is
+  /// written (images are named after the engine number).
+  Future<void> _ensureNoDuplicates({Set<int> ignoreBikeIds = const {}}) async {
+    final dups = await _supplierService.findDuplicateIdentifiers(
+      bikeEntries
+          .map((e) => (engine: e.engineNumber, chassis: e.chassisNumber))
+          .toList(),
+      ignoreBikeIds: ignoreBikeIds,
+    );
+    if (dups.isNotEmpty) {
+      throw 'These numbers are already used by another bike: ${dups.join(', ')}';
+    }
+  }
+
   Future<void> _handleCreateBatch(Supplier supplier) async {
-      List<Bike> bikes = [];
       for (var entry in bikeEntries) {
         if (entry.engineNumber.isEmpty || entry.chassisNumber.isEmpty) {
           throw 'Engine and Chassis numbers are required for all bikes';
         }
+      }
+      await _ensureNoDuplicates();
+
+      List<Bike> bikes = [];
+      for (var entry in bikeEntries) {
 
         final bike = Bike()
-          ..engineNumber = entry.engineNumber
-          ..chassisNumber = entry.chassisNumber
-          ..model = entry.model
-          ..brand = entry.brand
-          ..condition = entry.condition
-          ..color = entry.color
-          ..modelYear = entry.modelYear ?? DateTime.now().year
-          ..purchasePrice = entry.purchasePrice
-          ..registrationNumber = entry.condition == BikeConditionEnum.usedBike ? entry.registrationNumber : null
-          ..cashSalePrice = 0 
+          ..cashSalePrice = 0
           ..status = BikeStatusEnum.available
-          ..investmentAmount = entry.purchasePrice
-          ..isCustomerPapersDelivered = entry.isPapersReceived
-          ..customerPapersPromisedDate = entry.isPapersReceived ? null : entry.papersPromisedDate;
+          ..investmentAmount = entry.purchasePrice;
+        entry.applyTo(bike);
 
         if (entry.imageFile != null) {
           bike.imageFilename = await _fileService.saveBikeImage(entry.imageFile!, entry.engineNumber);
@@ -513,29 +575,24 @@ class SupplierController extends GetxController {
         bikes.add(bike);
       }
 
-      // Automatically allocate capital priorities for all bikes in batch
-      final invService = _getInvestmentService();
-      final financials = await invService.getCategoryFinancials();
-      _allocateFundingForBikes(bikes, financials);
-
-      final batch = await _supplierService.savePurchaseBatch(
-        supplier: supplier,
-        date: purchaseDate.value,
-        billImage: billImage.value,
-        bikes: bikes,
-      );
-
-      // Record investment for this batch
+      // Funding, cash check and the batch purchase record all happen in
+      // one transaction inside the service.
       try {
-        final investmentService = _getInvestmentService();
-        final totalBatchInvestment = bikes.fold<double>(0, (sum, b) => sum + b.purchasePrice);
-        await investmentService.recordBatchPurchaseInvestment(
-          amount: totalBatchInvestment,
-          batchId: batch.id,
+        await _supplierService.savePurchaseBatch(
+          supplier: supplier,
           date: purchaseDate.value,
+          billImage: billImage.value,
+          bikes: bikes,
         );
-      } catch (e) {
-        debugPrint('Failed to record batch investment: $e');
+      } catch (_) {
+        // refused: remove the photos written for these new bikes
+        for (final b in bikes) {
+          if (b.imageFilename == null) continue;
+          try {
+            await File(_fileService.getBikeImagePath(b.imageFilename!)).delete();
+          } catch (_) {}
+        }
+        rethrow;
       }
   }
 
@@ -548,6 +605,13 @@ class SupplierController extends GetxController {
       final currentEntriesIds = bikeEntries.where((e) => e.existingBike != null).map((e) => e.existingBike!.id).toSet();
       final originalBikes = await batch.bikes.filter().findAll();
       final bikesToDeleteIds = originalBikes.where((b) => !currentEntriesIds.contains(b.id)).map((b) => b.id).toList();
+
+      await _ensureNoDuplicates(
+        ignoreBikeIds: bikeEntries
+            .where((e) => e.existingBike != null)
+            .map((e) => e.existingBike!.id)
+            .toSet(),
+      );
 
       // 2. Prepare Bikes to Save (Update existing or Create new)
       List<Bike> bikesToSave = [];
@@ -565,18 +629,7 @@ class SupplierController extends GetxController {
         }
 
         // Update Fields
-        bike
-          ..engineNumber = entry.engineNumber
-          ..chassisNumber = entry.chassisNumber
-          ..model = entry.model
-          ..brand = entry.brand
-          ..condition = entry.condition
-          ..color = entry.color
-          ..modelYear = entry.modelYear ?? entry.existingBike?.modelYear ?? DateTime.now().year
-          ..purchasePrice = entry.purchasePrice
-          ..registrationNumber = entry.condition == BikeConditionEnum.usedBike ? entry.registrationNumber : null
-          ..isCustomerPapersDelivered = entry.isPapersReceived
-          ..customerPapersPromisedDate = entry.isPapersReceived ? null : entry.papersPromisedDate;
+        entry.applyTo(bike);
           
         // Handle Image Update
         if (entry.imageFile != null) {
@@ -586,11 +639,7 @@ class SupplierController extends GetxController {
         bikesToSave.add(bike);
       }
 
-      // Re-allocate capital priorities (Handles New Bikes + Price Changes in existing bikes)
-      final invService = _getInvestmentService();
-      final financials = await invService.getCategoryFinancials();
-      _allocateFundingForBikes(bikesToSave, financials);
-
+      // Funding of the whole batch is re-done inside the service transaction.
       await _supplierService.updateFullPurchaseBatch(
         batch: batch,
         newSupplier: supplier,
@@ -599,70 +648,6 @@ class SupplierController extends GetxController {
         bikesToSave: bikesToSave,
         deletedBikeIds: bikesToDeleteIds,
       );
-  }
-
-  void _allocateFundingForBikes(List<Bike> bikes, List<CategoryFinancials> financials) {
-    final priorityOrder = [
-      InvestmentCategoryEnum.personalCapital,
-      InvestmentCategoryEnum.partnership,
-      InvestmentCategoryEnum.other,
-      InvestmentCategoryEnum.loan,
-    ];
-
-    Map<InvestmentCategoryEnum, double> availableFunds = {};
-    for (final cat in priorityOrder) {
-      availableFunds[cat] = financials.firstWhere(
-        (e) => e.category == cat,
-        orElse: () => CategoryFinancials(category: cat, injected: 0, available: 0)
-      ).available;
-    }
-
-    // Recover funds from existing bikes in THIS batch so we can perfectly re-distribute them
-    for (var bike in bikes) {
-      if (bike.id != Isar.autoIncrement && bike.id > 0) {
-         availableFunds[InvestmentCategoryEnum.personalCapital] = (availableFunds[InvestmentCategoryEnum.personalCapital] ?? 0) + bike.fundedByPersonal;
-         availableFunds[InvestmentCategoryEnum.partnership] = (availableFunds[InvestmentCategoryEnum.partnership] ?? 0) + bike.fundedByPartnership;
-         availableFunds[InvestmentCategoryEnum.other] = (availableFunds[InvestmentCategoryEnum.other] ?? 0) + bike.fundedByOther;
-         availableFunds[InvestmentCategoryEnum.loan] = (availableFunds[InvestmentCategoryEnum.loan] ?? 0) + bike.fundedByLoan;
-      }
-    }
-
-    for (var bike in bikes) {
-      double remainingToFund = bike.purchasePrice;
-
-      // Reset existing funding before recalculating
-      bike.fundedByPersonal = 0;
-      bike.fundedByPartnership = 0;
-      bike.fundedByOther = 0;
-      bike.fundedByLoan = 0;
-      bike.investmentAmount = bike.purchasePrice;
-
-      for (final cat in priorityOrder) {
-        if (remainingToFund <= 0) break;
-        
-        final availableForCat = availableFunds[cat] ?? 0.0;
-        if (availableForCat > 0) {
-          double assigned = 0.0;
-          if (availableForCat >= remainingToFund) {
-            assigned = remainingToFund;
-            remainingToFund = 0;
-          } else {
-            assigned = availableForCat;
-            remainingToFund -= availableForCat;
-          }
-
-          availableFunds[cat] = availableFunds[cat]! - assigned;
-
-          switch(cat) {
-             case InvestmentCategoryEnum.personalCapital: bike.fundedByPersonal = assigned; break;
-             case InvestmentCategoryEnum.partnership: bike.fundedByPartnership = assigned; break;
-             case InvestmentCategoryEnum.other: bike.fundedByOther = assigned; break;
-             case InvestmentCategoryEnum.loan: bike.fundedByLoan = assigned; break;
-             default: break;
-          }
-        }
-      }
-    }
   }
 
   void clearBatchForm() {
@@ -716,7 +701,7 @@ class SupplierController extends GetxController {
           await _pdfService.generateAllSuppliersReport(supplierData: supplierData);
       if (path != null) {
         AppToast.showSuccess(
-            title: 'PDF Exported', message: 'Report saved to Downloads');
+            title: 'PDF Exported', message: 'Saved in the "Showroom Pulse PDFs" folder');
       } else {
         AppToast.showError(
             title: 'Export Failed', message: 'Could not generate PDF');
@@ -749,7 +734,7 @@ class SupplierController extends GetxController {
 
       if (path != null) {
         AppToast.showSuccess(
-            title: 'PDF Exported', message: 'History saved to Downloads');
+            title: 'PDF Exported', message: 'Saved in the "Showroom Pulse PDFs" folder');
       } else {
         AppToast.showError(
             title: 'Export Failed', message: 'Could not generate PDF');

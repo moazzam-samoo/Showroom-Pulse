@@ -1,0 +1,83 @@
+{
+  "availableCashPaisa": 109600000,
+  "contracts": {
+    "contract-1": {
+      "nextDueDate": "2027-01-05T00:00:00.000",
+      "remainingPaisa": 10000000,
+      "status": "partiallyPaid"
+    },
+    "contract-2": {
+      "nextDueDate": "2026-12-01T00:00:00.000",
+      "remainingPaisa": 17900000,
+      "status": "overdue"
+    },
+    "contract-3": {
+      "nextDueDate": null,
+      "remainingPaisa": 0,
+      "status": "completed"
+    },
+    "contract-4": {
+      "nextDueDate": null,
+      "remainingPaisa": 0,
+      "status": "completed"
+    }
+  },
+  "dashboard": {
+    "activeContracts": 2,
+    "monthSalesPaisa": 29000000,
+    "overdueCount": 1,
+    "pendingInstallmentsPaisa": 27900000,
+    "todaySalesPaisa": 29000000
+  },
+  "now": "2026-12-10T18:00:00.000",
+  "pools": {
+    "loan": {
+      "allocatedPaisa": 0,
+      "availablePaisa": 0,
+      "injectedPaisa": 0,
+      "returnedPaisa": 0,
+      "withdrawnPaisa": 0
+    },
+    "other": {
+      "allocatedPaisa": 0,
+      "availablePaisa": 0,
+      "injectedPaisa": 0,
+      "returnedPaisa": 0,
+      "withdrawnPaisa": 0
+    },
+    "partnership": {
+      "allocatedPaisa": 109000000,
+      "availablePaisa": 109600000,
+      "injectedPaisa": 150000000,
+      "returnedPaisa": 69600000,
+      "withdrawnPaisa": 1000000
+    },
+    "personalCapital": {
+      "allocatedPaisa": 0,
+      "availablePaisa": 0,
+      "injectedPaisa": 10000000,
+      "returnedPaisa": 0,
+      "withdrawnPaisa": 10000000
+    }
+  },
+  "reports": {
+    "allTime": {
+      "expensesPaisa": 9000000,
+      "netPaisa": -4500000,
+      "profitPaisa": 4500000,
+      "salesPaisa": 48000000
+    },
+    "month": {
+      "expensesPaisa": 9000000,
+      "netPaisa": -5000000,
+      "profitPaisa": 4000000,
+      "salesPaisa": 29000000
+    }
+  },
+  "tax": {
+    "cancelledPaisa": 3360000,
+    "collectedPaisa": 8000000,
+    "liabilityPaisa": 3640000,
+    "remittedPaisa": 1000000
+  }
+}

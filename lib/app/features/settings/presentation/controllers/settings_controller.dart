@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -10,6 +9,7 @@ import '../../../../core/services/file_service.dart';
 import '../../../../core/services/checkpoint_service.dart';
 import '../../../dashboard/presentation/controllers/dashboard_controller.dart';
 import 'package:tahir_showroom/app/core/widgets/app_toast.dart';
+import 'package:tahir_showroom/app/core/utils/app_restarter.dart';
 import 'package:tahir_showroom/app/core/widgets/app_notification_dialog.dart';
 import 'package:tahir_showroom/app/core/services/walkthrough_service.dart' as tahir_showroom_walkthrough_service;
 import 'package:tahir_showroom/app/features/auth/data/auth_service.dart';
@@ -96,6 +96,45 @@ class SettingsController extends GetxController {
 
   void changeCategory(String category) {
     selectedCategory.value = category;
+  }
+
+  /// Upload a new owner profile picture using the file picker.
+  /// Returns true on success, false if cancelled or on failure.
+  Future<bool> uploadOwnerProfilePicture() async {
+    if (settings.value == null) return false;
+
+    try {
+      final fileService = Get.find<FileService>();
+      final pickedFile = await fileService.pickImage();
+      if (pickedFile == null) return false;
+
+      final savedPath = await fileService.saveOwnerProfilePicture(
+        pickedFile,
+        previousPath: settings.value!.ownerProfilePicPath,
+      );
+      if (savedPath == null) {
+        AppNotificationDialog.showError(
+          title: 'Error',
+          message: 'Failed to save profile picture',
+        );
+        return false;
+      }
+
+      settings.value!.ownerProfilePicPath = savedPath;
+      await saveSettings();
+      settings.refresh();
+      AppToast.showSuccess(
+        title: 'Profile Updated',
+        message: 'Profile picture saved successfully',
+      );
+      return true;
+    } catch (e) {
+      AppNotificationDialog.showError(
+        title: 'Error',
+        message: 'Failed to save profile picture: $e',
+      );
+      return false;
+    }
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -241,9 +280,11 @@ class SettingsController extends GetxController {
     saveSettings();
   }
 
-  Future<bool> updateCredentials(String username, String password) async {
+  /// Returns false if [currentPassword] is wrong or the username is taken.
+  Future<bool> updateCredentials(String currentPassword, String username, String password) async {
     final authService = Get.find<AuthService>();
     final success = await authService.updateCredentials(
+      currentPassword: currentPassword,
       newUsername: username.isNotEmpty ? username : null,
       newPassword: password.isNotEmpty ? password : null,
     );
@@ -292,12 +333,23 @@ class SettingsController extends GetxController {
     }
   }
 
+  static String backupDateLabel(String? iso) {
+    if (iso == null || iso.isEmpty) return 'Unknown';
+    final parsed = DateTime.tryParse(iso);
+    if (parsed == null) return iso;
+    return iso.length >= 10 ? iso.substring(0, 10) : iso;
+  }
+
+  static int totalRecords(Map<String, dynamic> collections) =>
+      collections.values.fold<int>(0, (sum, v) => sum + (v is int ? v : 0));
+
   Future<void> importDatabase() async {
     if (isImporting.value) return;
 
     // Step 1: Let user pick file and show info
     importProgress.value = 'Reading backup file...';
     final info = await _backupService.getBackupInfo();
+    importProgress.value = '';
 
     if (info == null) return;
 
@@ -313,7 +365,7 @@ class SettingsController extends GetxController {
     final filePath = info['_filePath'] as String;
     final backupDate = info['backupDate'] as String? ?? 'Unknown';
     final collections = info['collections'] as Map<String, dynamic>? ?? {};
-    final totalRecords = collections.values.fold<int>(0, (sum, v) => sum + (v as int));
+    final recordCount = totalRecords(collections);
     final fileSizeMB = (info['_fileSize'] as double?)?.toStringAsFixed(1) ?? '?';
 
     final confirmed = await Get.dialog<bool>(
@@ -335,8 +387,8 @@ class SettingsController extends GetxController {
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.red[400]),
             ),
             const SizedBox(height: 12),
-            _infoLine('Backup Date', backupDate.substring(0, 10)),
-            _infoLine('Total Records', '$totalRecords'),
+            _infoLine('Backup Date', backupDateLabel(backupDate)),
+            _infoLine('Total Records', '$recordCount'),
             _infoLine('File Size', '$fileSizeMB MB'),
             const SizedBox(height: 8),
             if (collections.isNotEmpty)
@@ -375,12 +427,20 @@ class SettingsController extends GetxController {
       );
 
       if (success) {
-        // Reload settings from new DB
-        await loadSettings();
-
-        AppToast.showSuccess(
-          title: 'Restore Complete',
-          message: 'All data has been restored from backup. Please restart the app for full effect.',
+        // Every open screen still holds data from the old database, so the
+        // app must restart before it is used again.
+        await Get.dialog(
+          barrierDismissible: false,
+          AlertDialog(
+            title: const Text('Restore Complete'),
+            content: const Text('All data has been restored. The app will now restart to load it.'),
+            actions: [
+              ElevatedButton(
+                onPressed: AppRestarter.restart,
+                child: const Text('Restart App'),
+              ),
+            ],
+          ),
         );
       } else {
         AppNotificationDialog.showError(
@@ -439,10 +499,7 @@ class SettingsController extends GetxController {
             content: const Text('The checkpoint has been staged. The app will now restart to apply the rollback.'),
             actions: [
               ElevatedButton(
-                onPressed: () {
-                  Process.start(Platform.resolvedExecutable, []);
-                  exit(0);
-                },
+                onPressed: AppRestarter.restart,
                 child: const Text('Restart App'),
               ),
             ],

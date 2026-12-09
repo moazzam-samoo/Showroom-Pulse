@@ -58,7 +58,9 @@ class _ColorSkinSelectorState extends State<ColorSkinSelector> {
 
   @override
   void dispose() {
-    _closeDropdown();
+    // Only take the list off the screen: setState is not allowed here.
+    _overlayEntry?.remove();
+    _overlayEntry = null;
     super.dispose();
   }
 
@@ -285,3 +287,4 @@ class _ColorSkinSelectorState extends State<ColorSkinSelector> {
     );
   }
 }
+// Authored by: Moazzam Samoo

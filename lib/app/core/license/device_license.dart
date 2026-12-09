@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -22,14 +24,14 @@ Future<String> getDeviceUuid() async {
       runInShell: true,
     );
 
-    if (result.exitCode != 0) return 'UNKNOWN_DEVICE_ID';
+    if (result.exitCode != 0) return DeviceLicense.unknownDeviceId;
 
     final output = (result.stdout as String).trim();
-    if (output.isEmpty) return 'UNKNOWN_DEVICE_ID';
+    if (output.isEmpty) return DeviceLicense.unknownDeviceId;
 
     return output.toUpperCase();
   } catch (_) {
-    return 'UNKNOWN_DEVICE_ID';
+    return DeviceLicense.unknownDeviceId;
   }
 }
 
@@ -44,7 +46,49 @@ Future<String> getDeviceUuid() async {
 class DeviceLicense {
   DeviceLicense._();
 
-  static const _keyAuthorized = 'device_license_authorized';
+  /// Prefs key of the cached old-style approval.
+  static const cacheKey = 'device_license_authorized';
+
+  static const unknownDeviceId = 'UNKNOWN_DEVICE_ID';
+
+  /// How often the license is re-validated when the window regains focus.
+  static const recheckInterval = Duration(hours: 6);
+
+  /// Mixed into the cache token so a plain "true" in the prefs file is
+  /// rejected. This is tamper-resistance, not cryptographic security.
+  static const _cachePepper = 'showroom-pulse/license/v1';
+
+  /// Cache value bound to this device: copying it from another PC or
+  /// hand-editing the prefs file does not authorize the app.
+  static String cacheToken(String deviceId, bool authorized) {
+    final digest = sha256.convert(utf8.encode('$_cachePepper|$deviceId|$authorized'));
+    return 'v1:$authorized:$digest';
+  }
+
+  /// Returns the cached decision, or null when there is no valid token.
+  static bool? readCache(String? value, String deviceId) {
+    if (value == null) return null;
+    for (final authorized in const [true, false]) {
+      if (value == cacheToken(deviceId, authorized)) return authorized;
+    }
+    return null;
+  }
+
+  /// Pure decision: remote answer when available, else the cache, else
+  /// "needs internet". An unreadable device id is never authorized.
+  static ({bool authorized, String deviceId, bool needsInternet}) decide({
+    required String deviceId,
+    required bool? cached,
+    required bool? remote,
+  }) {
+    if (deviceId == unknownDeviceId || deviceId == 'UNSUPPORTED_PLATFORM') {
+      return (authorized: false, deviceId: deviceId, needsInternet: false);
+    }
+    if (remote != null) return (authorized: remote, deviceId: deviceId, needsInternet: false);
+    if (cached != null) return (authorized: cached, deviceId: deviceId, needsInternet: !cached);
+    return (authorized: false, deviceId: deviceId, needsInternet: true);
+  }
+
   static const _networkProbeHost = 'firestore.googleapis.com';
 
   static Future<bool> _hasInternetConnection() async {
@@ -77,39 +121,19 @@ class DeviceLicense {
       isDeviceAuthorized() async {
     final deviceId = await getDeviceUuid();
     final prefs = await SharedPreferences.getInstance();
-    final cachedAuth = prefs.getBool(_keyAuthorized);
+    // Older versions stored a plain bool under the same key; it is ignored.
+    final rawCache = prefs.get(cacheKey);
+    final cached = readCache(rawCache is String ? rawCache : null, deviceId);
 
-    final hasInternet = await _hasInternetConnection();
-
-    if (hasInternet) {
+    bool? remote;
+    if (deviceId != unknownDeviceId && await _hasInternetConnection()) {
       try {
-        final remoteAuthorized = await _fetchRemoteAuthorization(deviceId);
-        await prefs.setBool(_keyAuthorized, remoteAuthorized);
-        return (
-          authorized: remoteAuthorized,
-          deviceId: deviceId,
-          needsInternet: false,
-        );
+        remote = await _fetchRemoteAuthorization(deviceId);
+        await prefs.setString(cacheKey, cacheToken(deviceId, remote));
       } catch (_) {
-        if (cachedAuth != null) {
-          return (
-            authorized: cachedAuth,
-            deviceId: deviceId,
-            needsInternet: false,
-          );
-        }
-        return (authorized: false, deviceId: deviceId, needsInternet: true);
+        remote = null; // fall back to the cache
       }
     }
-
-    if (cachedAuth != null) {
-      return (
-        authorized: cachedAuth,
-        deviceId: deviceId,
-        needsInternet: !cachedAuth,
-      );
-    }
-
-    return (authorized: false, deviceId: deviceId, needsInternet: true);
+    return decide(deviceId: deviceId, cached: cached, remote: remote);
   }
 }

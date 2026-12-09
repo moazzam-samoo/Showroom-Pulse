@@ -5,9 +5,7 @@ import 'package:tahir_showroom/app/core/utils/data_refresher.dart';
 import 'package:file_picker/file_picker.dart';
 
 import 'package:tahir_showroom/app/core/services/file_service.dart';
-import 'package:intl/intl.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
-import 'package:tahir_showroom/app/data/models/investment.dart';
 import 'package:tahir_showroom/app/features/inventory/domain/inventory_service.dart';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
 import 'package:tahir_showroom/app/features/investment/presentation/controllers/investment_controller.dart';
@@ -67,58 +65,13 @@ class InventoryController extends GetxController {
     isLoading.value = true;
     errorMessage.value = '';
     try {
-      final loadedBikes = await _inventoryService.getAllBikes();
-      
-      // MIGRATION SCRIPT to fix reversed brand/model fields globally
-      bool changed = false;
-      final makers = ['honda', 'yamaha', 'suzuki', 'united', 'road prince', 'super power', 'unique', 'ravi', 'hi-speed', 'zxmco', 'metro', 'crown', 'other'];
-      for (var bike in loadedBikes) {
-        String brandLower = bike.brand.toLowerCase();
-        bool hasReversed = false;
-        
-        for (var maker in makers) {
-          if (brandLower.contains(maker)) {
-            hasReversed = true;
-            break;
-          }
-        }
-        
-        if (!hasReversed) {
-          String modelLower = bike.model.toLowerCase();
-          if ((modelLower.contains('125') || modelLower.contains('70') || modelLower.contains('110') || modelLower.contains('150')) &&
-              !(brandLower.contains('125') || brandLower.contains('70') || brandLower.contains('110') || brandLower.contains('150'))) {
-            hasReversed = true;
-          }
-        }
-        
-        if (hasReversed) {
-          String temp = bike.model;
-          bike.model = bike.brand;
-          bike.brand = temp;
-          await _inventoryService.updateBike(bike);
-          changed = true;
-        }
-      }
+      // Note: an older "brand/model swap" migration used to run here on every
+      // load and flip maker/horse-power back and forth (e.g. HP "Other").
+      bikes.assignAll(await _inventoryService.getAllBikes());
 
-      if (changed) {
-        final fixedBikes = await _inventoryService.getAllBikes();
-        bikes.assignAll(fixedBikes);
-      } else {
-        bikes.assignAll(loadedBikes);
-      }
-      
-      // Update image paths to full paths
-      for (var bike in bikes) {
-        if (bike.imageFilename != null && !bike.imageFilename!.contains('\\') && !bike.imageFilename!.contains('/')) {
-          bike.imageFilename = _fileService.getBikeImagePath(bike.imageFilename!);
-        }
-        if (bike.purchaserCnicFrontFilename != null && !bike.purchaserCnicFrontFilename!.contains('\\') && !bike.purchaserCnicFrontFilename!.contains('/')) {
-          bike.purchaserCnicFrontFilename = _fileService.getBikeImagePath(bike.purchaserCnicFrontFilename!);
-        }
-        if (bike.purchaserCnicBackFilename != null && !bike.purchaserCnicBackFilename!.contains('\\') && !bike.purchaserCnicBackFilename!.contains('/')) {
-          bike.purchaserCnicBackFilename = _fileService.getBikeImagePath(bike.purchaserCnicBackFilename!);
-        }
-      }
+      // Image fields stay as stored filenames; widgets resolve them with
+      // FileService.bikeMedia(). Never rewrite them on the model — the
+      // same objects are saved back to the DB.
     } catch (e) {
       errorMessage.value = 'Failed to load inventory: $e';
       AppNotificationDialog.showError(title: 'Error', message: errorMessage.value);
@@ -154,113 +107,35 @@ class InventoryController extends GetxController {
         ..isDealerPapersCollected = data['isDealerPapersCollected'] ?? false
         ..dealerPapersPromisedDate = data['dealerPapersPromisedDate'];
 
-      // Handle Image
-      if (data['imageFile'] != null && data['imageFile'] is File) {
-        final File imageFile = data['imageFile'];
-        final filename = await _fileService.saveBikeImage(
-          imageFile,
-          bike.engineNumber,
-        );
-        bike.imageFilename = filename; // Save filename in DB
-      }
-
-      // Handle Purchaser CNIC Images
-      if (data['purchaserCnicFront'] != null && data['purchaserCnicFront'] is File) {
-        bike.purchaserCnicFrontFilename = await _fileService.saveBikePurchaserCnic(
-          data['purchaserCnicFront'],
-          bike.engineNumber,
-          'front',
-        );
-      }
-      if (data['purchaserCnicBack'] != null && data['purchaserCnicBack'] is File) {
-        bike.purchaserCnicBackFilename = await _fileService.saveBikePurchaserCnic(
-          data['purchaserCnicBack'],
-          bike.engineNumber,
-          'back',
-        );
-      }
-
       bike.purchaserName = data['purchaserName'];
       bike.purchaserPhone = data['purchaserPhone'];
       bike.purchaserCnic = data['purchaserCnic'];
 
-      // Assign investment amount if provided
       final investmentAmount = double.tryParse(data['investmentAmount']?.toString() ?? '0') ?? 0.0;
-      bike.investmentAmount = investmentAmount;
 
-      if (investmentAmount > 0) {
-        final invService = _getInvestmentService();
-        final availableBalance = await invService.getAvailableBalance();
-        if (investmentAmount > availableBalance) {
-          final format = NumberFormat('#,##0', 'en_US');
-          AppNotificationDialog.showError(
-            title: 'Not Enough Capital',
-            message: 'You cannot use Rs ${format.format(investmentAmount)} because your available balance is only Rs ${format.format(availableBalance)}.\n\nPlease go to the Investment screen and invest more cash first.',
-          );
-          return false;
-        }
-
-        // --- Priority Distribution (Funding Snapshot) ---
-        final financials = await invService.getCategoryFinancials();
-        double remainingToFund = investmentAmount;
-
-        final priorityOrder = [
-          InvestmentCategoryEnum.personalCapital,
-          InvestmentCategoryEnum.partnership,
-          InvestmentCategoryEnum.other,
-          InvestmentCategoryEnum.loan,
-        ];
-
-        for (final cat in priorityOrder) {
-          if (remainingToFund <= 0) break;
-          
-          final catData = financials.firstWhere(
-            (e) => e.category == cat, 
-            orElse: () => CategoryFinancials(category: cat, injected: 0, available: 0)
-          );
-          
-          final availableForCat = catData.available;
-          if (availableForCat > 0) {
-            double assigned = 0.0;
-            if (availableForCat >= remainingToFund) {
-              assigned = remainingToFund;
-              remainingToFund = 0;
-            } else {
-              assigned = availableForCat;
-              remainingToFund -= availableForCat;
-            }
-
-            switch(cat) {
-               case InvestmentCategoryEnum.personalCapital: bike.fundedByPersonal = assigned; break;
-               case InvestmentCategoryEnum.partnership: bike.fundedByPartnership = assigned; break;
-               case InvestmentCategoryEnum.other: bike.fundedByOther = assigned; break;
-               case InvestmentCategoryEnum.loan: bike.fundedByLoan = assigned; break;
-               default: break;
-            }
-          }
-        }
+      // Duplicate check, photos, cash check, funding, bike and purchase
+      // record — in the safe order and in one transaction (InventoryService).
+      try {
+        await _inventoryService.addBikeWithMedia(
+          bike,
+          imageFile: data['imageFile'] is File ? data['imageFile'] as File : null,
+          cnicFrontFile: data['purchaserCnicFront'] is File ? data['purchaserCnicFront'] as File : null,
+          cnicBackFile: data['purchaserCnicBack'] is File ? data['purchaserCnicBack'] as File : null,
+          investmentAmount: investmentAmount,
+        );
+      } on DuplicateBikeException catch (e) {
+        AppNotificationDialog.showError(title: 'Duplicate Bike', message: e.message);
+        return false;
+      } on InsufficientCashException catch (e) {
+        AppNotificationDialog.showError(
+          title: 'Not Enough Capital',
+          message: '${e.message}\n\nPlease go to the Investment screen and invest more cash first.',
+        );
+        return false;
       }
 
-
-
-      final addedId = await _inventoryService.addBike(bike);
-      
-      // Record investment if capital was injected
-      if (investmentAmount > 0) {
-        try {
-          final invService = _getInvestmentService();
-          await invService.recordBikePurchaseInvestment(
-            amount: investmentAmount,
-            date: DateTime.now(),
-            bikeId: addedId,
-          );
-        } catch (e) {
-          debugPrint('Failed to record investment: $e');
-        }
-      }
-      
       await loadBikes();
-      DataRefresher.refreshAll();
+      await DataRefresher.refreshAll();
       
       // Trigger Investment UI Refresh
       if (Get.isRegistered<InvestmentController>()) {
@@ -313,6 +188,17 @@ class InventoryController extends GetxController {
   /// Update complete bike details
   Future<bool> updateBikeDetails(Bike bike, Map<String, dynamic> data) async {
     try {
+      // A higher purchase price takes more cash: check before changing anything.
+      try {
+        await _getInvestmentService().ensureCashForPriceChange(
+          bike,
+          newPrice: (data['purchasePrice'] as num?)?.toDouble() ?? 0.0,
+        );
+      } on InsufficientCashException catch (e) {
+        AppNotificationDialog.showError(title: 'Not Enough Cash', message: e.message);
+        return false;
+      }
+
       // Update bike fields
       bike.model = data['maker'] ?? '';
       bike.brand = data['horsePower'] ?? '';
@@ -322,7 +208,10 @@ class InventoryController extends GetxController {
       bike.engineNumber = data['engineNumber'] ?? '';
       bike.chassisNumber = data['chassisNumber'] ?? '';
       bike.registrationNumber = data['registrationNumber'];
+      final previousPrice = bike.purchasePrice;
       bike.purchasePrice = data['purchasePrice'] ?? 0.0;
+      // keep the capital funding snapshot in line with the new price
+      _getInvestmentService().rescaleBikeFunding(bike, previousPrice: previousPrice);
       bike.cashSalePrice = data['sellingPrice'] ?? 0.0;
       bike.purchaserName = data['purchaserName'];
       bike.purchaserPhone = data['purchaserPhone'];
@@ -337,7 +226,7 @@ class InventoryController extends GetxController {
         // Delete old image if exists
         if (bike.imageFilename != null && bike.imageFilename!.isNotEmpty) {
           try {
-            final oldFile = File(bike.imageFilename!);
+            final oldFile = File(_fileService.getBikeImagePath(bike.imageFilename!));
             if (await oldFile.exists()) {
               await oldFile.delete();
             }
@@ -373,7 +262,7 @@ class InventoryController extends GetxController {
       await _inventoryService.updateBike(bike);
       
       await loadBikes();
-      DataRefresher.refreshAll();
+      await DataRefresher.refreshAll();
       
       // Trigger Investment UI Refresh
       if (Get.isRegistered<InvestmentController>()) {
@@ -464,6 +353,13 @@ class InventoryController extends GetxController {
 
   /// Delete a bike
   Future<void> deleteBike(Bike bike) async {
+    if (bike.status != BikeStatusEnum.available) {
+      AppNotificationDialog.showError(
+        title: 'Cannot Delete',
+        message: 'This bike has already been sold. Delete its sale first (Sales screen), then delete the bike.',
+      );
+      return;
+    }
     try {
       // 1. Handle Investment Refund
       double refundedAmount = 0;

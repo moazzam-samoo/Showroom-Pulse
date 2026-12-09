@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/core/widgets/tile_list_surface.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:tahir_showroom/app/core/constants/app_colors.dart';
 import 'package:tahir_showroom/app/core/constants/app_radius.dart';
@@ -109,7 +110,7 @@ class CustomerListSidebar extends GetView<CustomersController> {
               }
 
               return Scrollbar(
-                child: ListView.separated(
+                child: TileListSurface(child: ListView.separated(
                 padding: const EdgeInsets.only(right: AppSpacing.sm),
                 itemCount: controller.customers.length,
                 separatorBuilder: (_, __) => const Divider(height: 1),
@@ -175,7 +176,7 @@ class CustomerListSidebar extends GetView<CustomersController> {
                     );
                   });
                 },
-              ),
+              )),
               );
             }),
           ),

@@ -1,0 +1,21 @@
+name: license_admin
+description: Developer tool to create signing keys, issue Showroom Pulse licenses and publish them to Firestore. Never shipped to clients.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+
+dependencies:
+  args: ^2.4.0
+  googleapis_auth: ^1.6.0
+  http: ^1.2.0
+  showroom_license:
+    path: ../../packages/showroom_license
+  showroom_domain:
+    path: ../../packages/showroom_domain
+  showroom_firestore:
+    path: ../../packages/showroom_firestore
+
+dev_dependencies:
+  test: ^1.25.0

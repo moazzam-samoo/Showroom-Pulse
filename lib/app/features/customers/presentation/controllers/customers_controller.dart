@@ -1,3 +1,4 @@
+import 'package:tahir_showroom/app/core/license/license_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:tahir_showroom/app/core/services/file_service.dart' as tahir_showroom;
@@ -5,7 +6,6 @@ import 'package:tahir_showroom/app/features/customers/data/repositories/customer
 import 'package:tahir_showroom/app/features/customers/presentation/widgets/add_customer_dialog.dart';
 import 'package:tahir_showroom/app/core/services/report_pdf_service.dart';
 import 'package:tahir_showroom/app/core/services/customer_export_service.dart';
-import 'package:intl/intl.dart';
 import 'package:tahir_showroom/app/core/widgets/app_toast.dart';
 import 'package:tahir_showroom/app/core/widgets/app_notification_dialog.dart';
 
@@ -155,6 +155,7 @@ class CustomersController extends GetxController {
   }
   /// Open Add Customer Dialog
   void openAddCustomerDialog() {
+    if (!licenseAllowsWrite()) return;
     Get.dialog(
       AddCustomerDialog(
         onSave: (data) => _addCustomer(data),
@@ -220,6 +221,7 @@ class CustomersController extends GetxController {
   }
   /// Open Edit Customer Dialog
   void editCustomer(CustomerWithTransactions customerData) {
+    if (!licenseAllowsWrite()) return;
     Get.dialog(
       AddCustomerDialog(
         customer: customerData.customer,
@@ -230,6 +232,7 @@ class CustomersController extends GetxController {
 
   /// Delete customer
   Future<void> deleteCustomer(int id) async {
+    if (!licenseAllowsWrite()) return;
     // 1. Check if safe to delete (no history)
     final canDelete = await _repository.canDeleteCustomer(id);
     
@@ -327,6 +330,20 @@ class CustomersController extends GetxController {
       
       final fileService = Get.find<tahir_showroom.FileService>();
 
+      final existingCust = customers.firstWhereOrNull((c) => c.customer.id == id)?.customer;
+      if (existingCust == null) throw Exception('Customer not found in list');
+      final String newCnic = data['cnicNumber'];
+
+      // Validate BEFORE touching any file: a duplicate CNIC would otherwise
+      // write photos into the other customer's folder.
+      if (await _repository.isCnicTaken(newCnic, exceptId: id)) {
+        throw Exception('Another customer with CNIC $newCnic already exists');
+      }
+      // Photos live in Media/Customers/<CNIC>/ — move them with the CNIC.
+      if (existingCust.cnicNumber != newCnic) {
+        await fileService.moveCustomerMedia(existingCust.cnicNumber, newCnic);
+      }
+
       // Update Profile Image if changed
       if (data['profileImage'] != null) {
         profileImageFilename = await fileService.saveCustomerImage(
@@ -365,9 +382,6 @@ class CustomersController extends GetxController {
       // We don't have dateRegistered in data map easily unless passed.
       // Let's rely on repository logic or fetch first.
       
-      final existingCust = customers.firstWhereOrNull((c) => c.customer.id == id)?.customer;
-      if (existingCust == null) throw Exception('Customer not found in list');
-
       final updatedCustomer = existingCust
         ..fullName = data['fullName']
         ..fatherName = data['fatherName']
@@ -404,32 +418,8 @@ class CustomersController extends GetxController {
       AppToast.showInfo(title: 'Exporting', message: 'Generating customer statement...');
       final pdfService = Get.find<ReportPdfService>();
 
-      final customerMap = {
-        'fullName': customerData.customer.fullName,
-        'phoneNumber': customerData.customer.phoneNumber,
-        'cnicNumber': customerData.customer.cnicNumber,
-        'address': customerData.customer.address,
-      };
-
-      // Create transactions list mapped
-      final DateFormat dateFormat = DateFormat('dd/MM/yyyy');
-      final txList = customerData.transactions.map((tx) {
-        final date = dateFormat.format(tx.sale.saleDate);
-        final vehicle = tx.bike.model;
-        final type = tx.isInstallment ? 'Installment' : 'Cash';
-        final total = tx.isInstallment ? (tx.contract?.totalAmount ?? tx.sale.totalAmount) : tx.sale.totalAmount;
-        final paid = tx.sale.receivedAmount;
-        final bal = total - paid;
-        
-        return {
-          'date': date,
-          'vehicle': vehicle,
-          'type': type,
-          'totalPrice': total,
-          'amountPaid': paid,
-          'amountRemaining': bal,
-        };
-      }).toList();
+    final customerMap = CustomerRepository.statementHeader(customerData);
+    final txList = CustomerRepository.statementRows(customerData);
 
       final filePath = await pdfService.generateCustomerStatement(
         customerData: customerMap,

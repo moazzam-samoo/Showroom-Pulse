@@ -1,9 +1,11 @@
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/core/utils/installment_schedule.dart';
 import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/payment.dart';
 import 'package:tahir_showroom/app/data/models/customer.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
+import 'package:tahir_showroom/app/data/models/sales_tax.dart';
 import 'package:tahir_showroom/app/features/installments/data/repositories/installment_repository.dart';
 import 'package:tahir_showroom/app/core/services/statement_service.dart';
 import 'package:tahir_showroom/app/core/services/notification_service.dart';
@@ -14,12 +16,14 @@ enum DateFilter { all, thisMonth, lastMonth, last3Months, thisYear }
 
 /// Data class for displaying contract with related info
 class ContractDisplayData {
+  final SaleTaxRecord? taxReceipt;
   final InstallmentContract contract;
   final Customer customer;
   final Bike bike;
   final List<Payment> payments;
 
   ContractDisplayData({
+    this.taxReceipt,
     required this.contract,
     required this.customer,
     required this.bike,
@@ -45,7 +49,7 @@ class ContractDisplayData {
   /// Get progress text (e.g., "7/12")
   String get progressText => contract.status == ContractStatusEnum.completed
       ? '${contract.paymentsMade}/${contract.paymentsMade}'
-      : '${contract.paymentsMade}/${contract.months}';
+      : '${InstallmentSchedule.coveredInstallments(contract)}/${contract.months}';
 
   /// Calculate days until next due
   int? get daysUntilDue {
@@ -87,7 +91,14 @@ class InstallmentsController extends GetxController {
   void onInit() {
     super.onInit();
     _initRepository();
-    loadContracts();
+    _repairThenLoad();
+  }
+
+  /// Legacy repair re-derives contract fields from payments; it only needs
+  /// to run once per screen open, not on every reload or search keystroke.
+  Future<void> _repairThenLoad() async {
+    await _repository.repairLegacyData();
+    await loadContracts();
   }
 
   @override
@@ -106,9 +117,6 @@ class InstallmentsController extends GetxController {
     try {
       // Update overdue status first
       await _repository.updateOverdueContracts();
-      
-      // Repair legacy data (fix 0 down payments)
-      await _repository.repairLegacyData();
 
       List<InstallmentContract> rawContracts;
       
@@ -135,6 +143,7 @@ class InstallmentsController extends GetxController {
             contract.dayOfMonth = contract.firstDueDate.day;
           }
           displayData.add(ContractDisplayData(
+            taxReceipt: await _repository.taxReceipt(contract.id),
             contract: contract,
             customer: customer,
             bike: bike,
@@ -322,17 +331,10 @@ class InstallmentsController extends GetxController {
       return;
     }
 
-    final discountAmount = currentRemaining - newRemainingAmount;
-    final newTotalAmount = contract.totalAmount - discountAmount;
-    final months = contract.paymentsRemaining > 0 ? contract.paymentsRemaining : 1;
-    final newMonthlyEMI = newRemainingAmount / months;
-
     try {
       await _repository.applyDiscountToContract(
         contractId: contract.id,
-        discountAmount: discountAmount,
-        newTotalAmount: newTotalAmount,
-        newMonthlyEMI: newMonthlyEMI,
+        newRemainingAmount: newRemainingAmount,
       );
       
       await loadContracts();
@@ -350,7 +352,7 @@ class InstallmentsController extends GetxController {
     final service = StatementService();
     final path = await service.generateSingleStatement(data);
     if (path != null) {
-      AppToast.showSuccess(title: 'Success', message: 'Statement saved to Downloads folder');
+      AppToast.showSuccess(title: 'Success', message: 'Saved in the "Showroom Pulse PDFs" folder');
     } else {
       AppNotificationDialog.showError(title: 'Error', message: 'Failed to generate statement');
     }
@@ -369,7 +371,7 @@ class InstallmentsController extends GetxController {
     final zipPath = await service.generateGlobalZip(contracts.toList());
 
     if (pdfPath != null && zipPath != null) {
-      AppToast.showSuccess(title: 'Success', message: 'All statements saved to Downloads folder');
+      AppToast.showSuccess(title: 'Success', message: 'Saved in the "Showroom Pulse PDFs" folder');
     } else {
       AppNotificationDialog.showError(title: 'Error', message: 'Failed to generate statements');
     }

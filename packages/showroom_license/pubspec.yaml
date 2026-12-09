@@ -1,0 +1,13 @@
+name: showroom_license
+description: Signed license files for Showroom Pulse (Ed25519). Used by the Windows app to verify and by the admin tool to issue.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+
+dependencies:
+  ed25519_edwards: ^0.3.1
+
+dev_dependencies:
+  test: ^1.25.0

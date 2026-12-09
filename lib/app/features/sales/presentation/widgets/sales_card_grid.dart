@@ -48,8 +48,8 @@ class SalesCardGrid extends StatelessWidget {
           if (dateComparison == 0) {
             // For cash sales, use bikePrice (which is sale.totalAmount for cash)
             // Fall back to amountPaid if bikePrice is null
-            final priceA = a.bikePrice ?? a.amountPaid;
-            final priceB = b.bikePrice ?? b.amountPaid;
+            final priceA = a.invoiceTotal;
+            final priceB = b.invoiceTotal;
             return priceB.compareTo(priceA);
           }
           
@@ -64,8 +64,8 @@ class SalesCardGrid extends StatelessWidget {
           if (dateComparison == 0) {
             // For installment sales, use sellingPrice (contract.totalAmount)
             // Fall back to bikePrice if sellingPrice is null
-            final priceA = a.sellingPrice ?? a.bikePrice ?? a.amountPaid;
-            final priceB = b.sellingPrice ?? b.bikePrice ?? b.amountPaid;
+            final priceA = a.invoiceTotal;
+            final priceB = b.invoiceTotal;
             return priceB.compareTo(priceA);
           }
           

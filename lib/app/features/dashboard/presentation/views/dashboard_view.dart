@@ -1,7 +1,10 @@
+import 'package:tahir_showroom/app/features/cloud/presentation/widgets/cloud_banner.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/widgets/release_restore_dialog.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/core/utils/app_shutdown.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:tahir_showroom/app/core/constants/app_colors.dart';
@@ -23,6 +26,8 @@ import '../widgets/stock_allocation_chart.dart';
 import '../widgets/quick_actions.dart';
 import '../widgets/investment_snapshot.dart';
 import '../widgets/kpi_detail_dialogs.dart';
+import 'package:tahir_showroom/app/core/license/license_banner.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/widgets/sync_indicator.dart';
 
 /// Dashboard View - Main screen after login
 class DashboardView extends StatefulWidget {
@@ -51,6 +56,9 @@ class _DashboardViewState extends State<DashboardView> {
         setState(() {
           _showCoachMarks = true;
         });
+      } else {
+        // Restored data held back from the cloud: ask the owner once.
+        ReleaseRestoreDialog.maybePrompt();
       }
     });
   }
@@ -122,6 +130,10 @@ class _DashboardViewState extends State<DashboardView> {
                     padding: const EdgeInsets.all(AppSpacing.lg),
                     child: Column(
                       children: [
+                        // License renewal warning (hidden when all is well)
+                        const LicenseBanner(),
+                        // Cloud trial / plan (hidden when the PC is not online)
+                        const CloudBanner(),
                         // Quick Actions Row
                         QuickActionsRow(key: _quickActionsKey),
                         const SizedBox(height: AppSpacing.lg),
@@ -306,6 +318,9 @@ class _DashboardViewState extends State<DashboardView> {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
+              // Cloud sync: state, last time, Sync now (only when online)
+              const SyncStatusChip(),
               const SizedBox(width: 16),
               // Theme Toggle
               IconButton(
@@ -558,7 +573,7 @@ class _DashboardViewState extends State<DashboardView> {
             ),
           ),
           ElevatedButton(
-            onPressed: () => exit(0),
+            onPressed: AppShutdown.shutdown,
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             child: const Text('Yes, Exit', style: TextStyle(color: Colors.white)),
           ),

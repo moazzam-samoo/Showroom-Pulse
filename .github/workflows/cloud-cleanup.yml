@@ -24,9 +24,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-        with:
-          # The cleanup code lives on this branch until it is merged to main.
-          ref: feature/multi-branch-sync
 
       - uses: dart-lang/setup-dart@v1
         with:

@@ -7,12 +7,15 @@ import 'package:tahir_showroom/app/features/walkthrough/presentation/views/walkt
 import 'package:window_manager/window_manager.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'app/core/license/device_license.dart';
+import 'app/core/license/license_gate.dart';
+import 'app/core/license/license_notice.dart';
 import 'app/core/license/unauthorized_screen.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'package:windows_single_instance/windows_single_instance.dart';
 
 import 'app/core/bindings/initial_binding.dart';
+import 'app/core/utils/app_shutdown.dart';
 import 'app/core/theme/app_theme.dart';
 import 'app/core/constants/app_colors.dart';
 import 'app/features/auth/presentation/views/login_view.dart';
@@ -87,6 +90,7 @@ void main(List<String> args) async {
     await windowManager.setPreventClose(true);
   });
 
+  installReadOnlyErrorHandler();
   runApp(const LicenseGateApp());
 }
 
@@ -121,7 +125,7 @@ class _LicenseGateAppState extends State<LicenseGateApp>
     if (state != AppLifecycleState.resumed) return;
     final last = _lastRecheckAt;
     if (last != null &&
-        DateTime.now().difference(last) < const Duration(seconds: 10)) {
+        DateTime.now().difference(last) < DeviceLicense.recheckInterval) {
       return;
     }
     _checkLicense();
@@ -133,7 +137,7 @@ class _LicenseGateAppState extends State<LicenseGateApp>
         _checking = true;
       });
     }
-    final license = await DeviceLicense.isDeviceAuthorized();
+    final license = await LicenseGate.resolve();
     if (!mounted) return;
     setState(() {
       _license = license;
@@ -163,7 +167,7 @@ class _LicenseGateAppState extends State<LicenseGateApp>
     return UnauthorizedApp(
       deviceId: _license!.deviceId,
       needsInternet: _license!.needsInternet,
-      onRetry: DeviceLicense.isDeviceAuthorized,
+      onRetry: LicenseGate.resolve,
       onAuthorized: _checkLicense,
     );
   }
@@ -180,11 +184,94 @@ class _TahirShowroomAppState extends State<TahirShowroomApp>
     with WindowListener, TrayListener {
   @override
   void initState() {
+    super.initState();
     windowManager.addListener(this);
     trayManager.addListener(this);
     _initSystemTray();
-    super.initState();
+    _registerGetX();
   }
+
+  /// GetX config, global bindings and routes are registered ONCE here.
+  /// (They used to run in build(), i.e. again on every theme change.)
+  void _registerGetX() {
+    Get.config(
+      enableLog: true,
+      defaultTransition: Transition.fadeIn,
+      defaultDurationTransition: const Duration(milliseconds: 300),
+    );
+    InitialBinding().dependencies();
+    Get.addPages(_pages);
+  }
+
+  Future<void> _shutdown() => AppShutdown.shutdown();
+
+  static final List<GetPage> _pages = [
+    GetPage(
+      name: '/login',
+      page: () => const LoginView(),
+      binding: LoginBinding(),
+    ),
+    GetPage(
+      name: '/dashboard',
+      page: () => const DashboardView(),
+      binding: DashboardBinding(),
+    ),
+    GetPage(
+      name: '/procurement',
+      page: () => const ProcurementView(),
+      binding: ProcurementBinding(),
+    ),
+    GetPage(
+      name: '/inventory',
+      page: () => const InventoryView(),
+      binding: InventoryBinding(),
+    ),
+    GetPage(
+      name: '/inventory/add',
+      page: () => const AddStockView(),
+      binding: ProcurementBinding(),
+    ),
+    GetPage(
+      name: '/sales/new',
+      page: () => const NewSaleView(),
+      binding: NewSaleBinding(),
+    ),
+    GetPage(
+      name: '/sales',
+      page: () => const SalesView(),
+      binding: SalesBinding(),
+    ),
+    GetPage(
+      name: '/installments',
+      page: () => const InstallmentsView(),
+      binding: InstallmentsBinding(),
+    ),
+    GetPage(
+      name: '/customers',
+      page: () => const CustomersView(),
+      binding: CustomersBinding(),
+    ),
+    GetPage(
+      name: '/reports',
+      page: () => const ReportsView(),
+      binding: ReportsBinding(),
+    ),
+    GetPage(
+      name: '/investment',
+      page: () => const InvestmentView(),
+      binding: InvestmentBinding(),
+    ),
+    GetPage(
+      name: '/settings',
+      page: () => const SettingsView(),
+      binding: SettingsBinding(),
+    ),
+    GetPage(
+      name: '/walkthrough',
+      page: () => const WalkthroughView(),
+      binding: WalkthroughBinding(),
+    ),
+  ];
 
   Future<void> _initSystemTray() async {
     // Set tray icon (Windows relies on .ico)
@@ -221,8 +308,7 @@ class _TahirShowroomAppState extends State<TahirShowroomApp>
 
   @override
   void onWindowClose() async {
-    // Instantly terminate the process for better responsiveness
-    exit(0);
+    await _shutdown();
   }
 
   @override
@@ -242,7 +328,7 @@ class _TahirShowroomAppState extends State<TahirShowroomApp>
       windowManager.show();
       windowManager.focus();
     } else if (menuItem.key == 'exit_app') {
-      windowManager.destroy(); // Fully close app
+      _shutdown(); // close the DB, then exit
     }
   }
 
@@ -252,83 +338,6 @@ class _TahirShowroomAppState extends State<TahirShowroomApp>
     // which GetMaterialApp v4.7.3 doesn't expose. This prevents AnimatedTheme cross-fade
     // that causes GlobalKey collisions on Material ink renderers during theme switches.
 
-    // Initialize GetX config and bindings
-    Get.config(
-      enableLog: true,
-      defaultTransition: Transition.fadeIn,
-      defaultDurationTransition: const Duration(milliseconds: 300),
-    );
-    InitialBinding().dependencies();
-
-    // Register pages with GetX
-    final getPages = [
-      GetPage(
-        name: '/login',
-        page: () => const LoginView(),
-        binding: LoginBinding(),
-      ),
-      GetPage(
-        name: '/dashboard',
-        page: () => const DashboardView(),
-        binding: DashboardBinding(),
-      ),
-      GetPage(
-        name: '/procurement',
-        page: () => const ProcurementView(),
-        binding: ProcurementBinding(),
-      ),
-      GetPage(
-        name: '/inventory',
-        page: () => const InventoryView(),
-        binding: InventoryBinding(),
-      ),
-      GetPage(
-        name: '/inventory/add',
-        page: () => const AddStockView(),
-        binding: ProcurementBinding(),
-      ),
-      GetPage(
-        name: '/sales/new',
-        page: () => const NewSaleView(),
-        binding: NewSaleBinding(),
-      ),
-      GetPage(
-        name: '/sales',
-        page: () => const SalesView(),
-        binding: SalesBinding(),
-      ),
-      GetPage(
-        name: '/installments',
-        page: () => const InstallmentsView(),
-        binding: InstallmentsBinding(),
-      ),
-      GetPage(
-        name: '/customers',
-        page: () => const CustomersView(),
-        binding: CustomersBinding(),
-      ),
-      GetPage(
-        name: '/reports',
-        page: () => const ReportsView(),
-        binding: ReportsBinding(),
-      ),
-      GetPage(
-        name: '/investment',
-        page: () => const InvestmentView(),
-        binding: InvestmentBinding(),
-      ),
-      GetPage(
-        name: '/settings',
-        page: () => const SettingsView(),
-        binding: SettingsBinding(),
-      ),
-      GetPage(
-        name: '/walkthrough',
-        page: () => const WalkthroughView(),
-        binding: WalkthroughBinding(),
-      ),
-    ];
-    Get.addPages(getPages);
 
     return GetBuilder<GetMaterialController>(
       init: Get.rootController,

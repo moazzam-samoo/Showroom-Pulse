@@ -1,11 +1,30 @@
+import 'package:tahir_showroom/app/core/services/sync_key_repair.dart';
+import '../../features/sales/domain/sales_tax_service.dart';
 import 'package:get/get.dart';
 import '../services/file_service.dart';
 import '../services/isar_service.dart';
+import '../services/media_path_repair.dart';
+import '../../features/inventory/domain/bike_data_repair.dart';
+import '../../features/reports/domain/expense_service.dart';
 import '../services/theme_service.dart';
 import '../../features/auth/presentation/controllers/login_controller.dart';
 import '../../features/auth/data/auth_service.dart';
 import '../services/notification_service.dart';
 import '../services/report_pdf_service.dart';
+import '../../features/cloud/data/cloud_connection.dart';
+import '../../features/cloud/domain/cloud_sync_service.dart';
+import 'package:tahir_showroom/app/features/sync/domain/cloud_records.dart';
+import 'package:tahir_showroom/app/features/cloud/presentation/widgets/release_restore_dialog.dart';
+import '../../features/cloud/domain/cloud_status_service.dart';
+import '../../features/cloud/domain/workspace_status.dart';
+import '../../features/cloud/domain/cloud_account.dart';
+import '../../features/cloud/domain/cloud_approval_watcher.dart';
+import '../../features/cloud/data/firebase_cloud.dart';
+import '../../features/cloud/presentation/bindings/cloud_pane_binding.dart';
+import '../../features/cloud/presentation/widgets/cloud_pane.dart';
+import '../license/signed_license.dart';
+import '../widgets/app_toast.dart';
+import '../../features/sync/domain/publisher.dart';
 import '../services/checkpoint_service.dart';
 import '../services/customer_export_service.dart';
 import '../services/walkthrough_service.dart';
@@ -28,13 +47,41 @@ Future<bool> initializeAsyncServices() async {
   
   // Initialize IsarService (database)
   final isarService = await IsarService().init();
+  final receiptResetMarker = fileService.receiptSeriesResetMarker;
+  if (await receiptResetMarker.exists()) {
+    await SalesTaxService.rotateReceiptSeries(isarService.isar);
+    await receiptResetMarker.delete();
+  }
   Get.put(isarService);
+
+  // R0.2: every synced row gets a uid and the main branch (fills only empty
+  // fields, so it is safe on every start and after a restore).
+  await SyncKeyRepair(isarService.isar).run();
+
+  // Fix media paths saved by older versions (absolute paths, witness photos
+  // that were never copied into the app folder).
+  await MediaPathRepair(isarService.isar, fileService).run();
+  await BikeDataRepair(isarService.isar).movePapersToDealerFields();
+  // Connect expenses copied into the ledger by an old migration to their Expense rows
+  await ExpenseService().linkLegacyExpenses();
   
   // Initialize Settings (depends on IsarService)
   final settingsRepo = SettingsRepository(isarService);
   Get.put(settingsRepo);
   final settingsController = SettingsController(settingsRepo);
   Get.put(settingsController, permanent: true);
+
+  // Apply the saved theme, and save every later change (dashboard toggle or
+  // Settings switch) to AppSettings.isDarkTheme.
+  final themeService = Get.find<ThemeService>();
+  themeService.applySaved(isDark: (await settingsRepo.getSettings()).isDarkTheme);
+  themeService.onChanged = (isDark) async {
+    final saved = await settingsRepo.getSettings();
+    saved.isDarkTheme = isDark;
+    await settingsRepo.updateSettings(saved);
+    settingsController.settings.value?.isDarkTheme = isDark;
+    settingsController.settings.refresh();
+  };
 
   // Initialize CheckpointService (auto-snapshots)
   final checkpointService = CheckpointService(fileService, isarService);
@@ -66,6 +113,64 @@ Future<bool> initializeAsyncServices() async {
   // Initial check and start timer
   await notificationService.checkAndNotify();
   notificationService.startPeriodicCheck();
+
+  // Cloud sync (only does something once the showroom is online)
+  final hold = Get.find<FileService>().cloudPublishHoldMarker;
+  final cloudSync = Get.put(
+      CloudSyncService(
+        publish: (ws) => Publisher(Get.find<IsarService>().isar, CloudConnection.store(),
+                workspace: ws, holdMarker: hold)
+            .run(),
+        releaseHold: () => Publisher.releaseHold(hold),
+        // Publish on each change: a few seconds after the owner stops typing.
+        changes: CloudRecords.changes(Get.find<IsarService>().isar),
+      ),
+      permanent: true);
+  // Held after a restore or reset: the Dashboard asks once (if it is open
+  // when the first sync finishes; otherwise it asks when it opens).
+  ever<String?>(cloudSync.held, (reason) {
+    if (reason != null && Get.currentRoute == '/dashboard') ReleaseRestoreDialog.maybePrompt();
+  });
+  cloudSync.syncNow();
+  final cloudStatus = Get.put(
+      CloudStatusService(
+          read: CloudConnection.subscriptionReader(),
+          readProof: CloudConnection.paymentProofs().read,
+          workspaceStatus: WorkspaceStatus(CloudConnection.statusWriter())),
+      permanent: true);
+  cloudStatus.refresh();
+
+  // Go Online: the approval (or rejection) is told by a Windows
+  // notification, also when the wizard is closed; a waiting request is
+  // checked in the background.
+  CloudAccount.onDecision = (step, reason) {
+    final approved = step != GoOnlineStep.rejected;
+    final title = approved ? 'Cloud plan approved' : 'Cloud request not approved';
+    final body = approved
+        ? 'Open Settings → Cloud to upload your data and finish Go Online.'
+        : (reason.isEmpty ? 'Open Settings → Cloud to see why.' : reason);
+    Future<void> open() async {
+      Get.find<SettingsController>().changeCategory('Cloud');
+      if (Get.currentRoute != '/settings') await Get.offNamed('/settings');
+      ensureCloudPane().show(CloudPage.goOnline);
+    }
+
+    notificationService.showMessage(title, body, onClick: open);
+    if (approved) {
+      AppToast.showSuccess(title: title, message: body);
+    } else {
+      AppToast.showError(title: title, message: body);
+    }
+  };
+  final watcher = Get.put(
+      CloudApprovalWatcher(
+        check: () => CloudAccount(FirebaseCloudAuth(), CloudConnection.trialRequests(),
+                pcId: SignedLicense.deviceId,
+                branchId: Get.find<SettingsController>().settings.value?.mainBranchUid ?? '')
+            .status(),
+      ),
+      permanent: true);
+  watcher.tick();
 
   return isFreshDb;
 }

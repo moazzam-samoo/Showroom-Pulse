@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/features/investment/presentation/controllers/investment_controller.dart';
+import 'package:tahir_showroom/app/features/dashboard/presentation/controllers/dashboard_controller.dart';
+import 'package:tahir_showroom/app/features/reports/domain/expense_service.dart';
 import 'package:intl/intl.dart';
 
 import 'package:tahir_showroom/app/data/models/expense.dart';
@@ -14,6 +17,7 @@ import 'package:tahir_showroom/app/core/widgets/app_notification_dialog.dart';
 enum ReportFilterMode { monthly, yearly, allTime }
 
 class ReportsController extends GetxController {
+  final ExpenseService _expenseService = ExpenseService();
   late final ReportsRepository _repository;
   final _pdfService = ReportPdfService();
 
@@ -66,8 +70,8 @@ class ReportsController extends GetxController {
       // Load data in parallel
       final results = await Future.wait([
         invService.getAvailableBalance(),
-        invService.getTotalWithdrawals(),
-        invService.getTotalProfit(),
+        _repository.getTotalExpenses(month: month, year: year),
+        _repository.getNetProfit(month: month, year: year),
         _repository.getMonthlyProfitTrend(6),
         _repository.getStockDistribution(),
         _repository.getProfitByBrand(month: month, year: year),
@@ -79,9 +83,9 @@ class ReportsController extends GetxController {
         mode == ReportFilterMode.yearly ? _repository.getYearlyRevenueBreakdown(selectedYear.value) : Future.value(<MapEntry<String, double>>[]),
       ]);
 
-      totalRevenue.value = results[0] as double; // Represents Available Cash
-      totalExpenses.value = results[1] as double; // Represents Total Withdrawals
-      netProfit.value = results[2] as double;
+      totalRevenue.value = results[0] as double; // Available Cash (card label)
+      totalExpenses.value = results[1] as double; // Expenses recorded in this period
+      netProfit.value = results[2] as double; // Sales profit - expenses, same period
 
       monthlyProfitData.assignAll(results[3] as List<MapEntry<String, double>>);
       stockDistribution.assignAll(results[4] as Map<String, int>);
@@ -170,19 +174,44 @@ class ReportsController extends GetxController {
 
   // ─── Expense CRUD ──────────────────────────────────────────
 
-  Future<void> addExpense(Expense expense) async {
-    await _repository.addExpense(expense);
-    await loadData();
-  }
+  /// Saves an expense. Returns null on success, or a message to show the
+  /// user (for example when there is not enough cash). Nothing is saved
+  /// when a message is returned.
+  Future<String?> addExpense(Expense expense) =>
+      _runExpenseAction(() => _expenseService.addExpense(expense));
 
-  Future<void> updateExpense(Expense expense) async {
-    await _repository.updateExpense(expense);
-    await loadData();
-  }
+  Future<String?> updateExpense(Expense expense) =>
+      _runExpenseAction(() => _expenseService.updateExpense(expense));
 
   Future<void> deleteExpense(int id) async {
-    await _repository.deleteExpense(id);
+    await _expenseService.deleteExpense(id);
     await loadData();
+    await _refreshLinkedScreens();
+  }
+
+  /// Expenses move cash and affect Net Profit across Dashboard and Investment.
+  Future<void> _refreshLinkedScreens() async {
+    final jobs = <Future<void>>[
+      if (Get.isRegistered<InvestmentController>())
+        Get.find<InvestmentController>().loadInvestmentData(),
+      if (Get.isRegistered<DashboardController>())
+        Get.find<DashboardController>().loadAllDashboardData(),
+    ];
+    await Future.wait(jobs.map((j) => j.catchError((_) {})));
+  }
+
+  Future<String?> _runExpenseAction(Future<void> Function() action) async {
+    try {
+      await action();
+    } on InsufficientCashException catch (e) {
+      await loadData(); // refresh the object the dialog edited
+      return e.message;
+    } on ArgumentError catch (e) {
+      return '${e.message}';
+    }
+    await loadData();
+    await _refreshLinkedScreens();
+    return null;
   }
 
   // ─── PDF Download ──────────────────────────────────────────
@@ -229,3 +258,4 @@ class ReportsController extends GetxController {
     }
   }
 }
+// Authored by: Moazzam Samoo

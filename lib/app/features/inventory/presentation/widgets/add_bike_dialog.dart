@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'tax_price_hint.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -544,6 +545,7 @@ class _AddBikeDialogState extends State<AddBikeDialog> {
                                 labelColor,
                                 _sellingFocus,
                                 isNumber: true),
+                            const TaxPriceHint(),
                             const SizedBox(height: 10),
                             // Investment tracking is automatically 100% of Purchase Price
                             const SizedBox(height: 16),

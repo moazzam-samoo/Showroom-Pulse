@@ -17,8 +17,9 @@ class CustomerHistoryPanel extends GetView<CustomersController> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = isDark ? AppColors.darkPrimary : AppColors.lightPrimary;
 
-    return Expanded(
-      child: Column(
+    // No Expanded here: the Customers screen already puts this panel inside
+    // Expanded > Container, and Expanded is only allowed directly in a Flex.
+    return Column(
         children: [
           // KPI Section (Top - Always visible)
           Obx(() => _buildKPISection(context, controller, isDark)),
@@ -65,8 +66,8 @@ class CustomerHistoryPanel extends GetView<CustomersController> {
                  final dateComparison = dateB.compareTo(dateA);
                  
                  if (dateComparison == 0) {
-                   final amountA = a.contract?.totalAmount ?? a.sale.totalAmount;
-                   final amountB = b.contract?.totalAmount ?? b.sale.totalAmount;
+                   final amountA = a.invoiceTotal;
+                   final amountB = b.invoiceTotal;
                    return amountB.compareTo(amountA);
                  }
                  
@@ -164,7 +165,6 @@ class CustomerHistoryPanel extends GetView<CustomersController> {
             }),
           ),
         ],
-      ),
     );
   }
 

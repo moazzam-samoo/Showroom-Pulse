@@ -6,7 +6,6 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../auth/data/auth_service.dart';
-import '../../../dashboard/presentation/controllers/dashboard_controller.dart';
 import '../controllers/settings_controller.dart';
 
 class ProfileSettingsView extends GetView<SettingsController> {
@@ -115,7 +114,7 @@ class ProfileSettingsView extends GetView<SettingsController> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 8),
                     ),
-                    onPressed: () => _handleProfilePicUpload(settings),
+                    onPressed: _handleProfilePicUpload,
                   ),
                 ],
               ),
@@ -260,6 +259,7 @@ class ProfileSettingsView extends GetView<SettingsController> {
   void _showUpdateUsernameDialog(BuildContext context, bool isDark) {
     final usernameController = TextEditingController(
         text: Get.find<AuthService>().currentUser.value?.username);
+    final currentController = TextEditingController();
 
     Get.dialog(
       AlertDialog(
@@ -273,6 +273,24 @@ class ProfileSettingsView extends GetView<SettingsController> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            TextFormField(
+              controller: currentController,
+              obscureText: true,
+              style: TextStyle(
+                  color: isDark
+                      ? AppColors.darkTextPrimary
+                      : AppColors.lightTextPrimary),
+              decoration: InputDecoration(
+                labelText: 'Current Password',
+                labelStyle: TextStyle(
+                    color: isDark
+                        ? AppColors.darkTextMuted
+                        : AppColors.lightTextMuted),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
             TextFormField(
               controller: usernameController,
               autofocus: true,
@@ -309,14 +327,15 @@ class ProfileSettingsView extends GetView<SettingsController> {
                 return;
               }
               final success = await controller.updateCredentials(
-                  usernameController.text.trim(), '');
+                  currentController.text, usernameController.text.trim(), '');
               if (success) {
                 Get.back();
                 AppToast.showSuccess(
                     title: 'Success', message: 'Username updated successfully');
               } else {
                 AppToast.showError(
-                    title: 'Error', message: 'Failed to update username');
+                    title: 'Error',
+                    message: 'Current password is wrong or the username is already taken');
               }
             },
             child: const Text('Save Changes'),
@@ -329,6 +348,7 @@ class ProfileSettingsView extends GetView<SettingsController> {
   void _showUpdatePasswordDialog(BuildContext context, bool isDark) {
     final passwordController = TextEditingController();
     final confirmController = TextEditingController();
+    final currentController = TextEditingController();
 
     Get.dialog(
       AlertDialog(
@@ -342,6 +362,24 @@ class ProfileSettingsView extends GetView<SettingsController> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            TextFormField(
+              controller: currentController,
+              obscureText: true,
+              style: TextStyle(
+                  color: isDark
+                      ? AppColors.darkTextPrimary
+                      : AppColors.lightTextPrimary),
+              decoration: InputDecoration(
+                labelText: 'Current Password',
+                labelStyle: TextStyle(
+                    color: isDark
+                        ? AppColors.darkTextMuted
+                        : AppColors.lightTextMuted),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
             TextFormField(
               controller: passwordController,
               obscureText: true,
@@ -401,14 +439,14 @@ class ProfileSettingsView extends GetView<SettingsController> {
                 return;
               }
               final success = await controller.updateCredentials(
-                  '', passwordController.text);
+                  currentController.text, '', passwordController.text);
               if (success) {
                 Get.back();
                 AppToast.showSuccess(
                     title: 'Success', message: 'Password changed successfully');
               } else {
                 AppToast.showError(
-                    title: 'Error', message: 'Failed to change password');
+                    title: 'Error', message: 'Current password is wrong');
               }
             },
             child: const Text('Update Password'),
@@ -427,19 +465,9 @@ class ProfileSettingsView extends GetView<SettingsController> {
     );
   }
 
-  Future<void> _handleProfilePicUpload(settings) async {
-    final dashboardController = Get.find<DashboardController>();
-    final success = await dashboardController.uploadProfilePicture();
-
-    if (success) {
-      // Keep SettingsController's copy in sync so this screen's Obx reflects it too
-      settings.ownerProfilePicPath = dashboardController.ownerProfilePicPath.value;
-      controller.settings.refresh();
-      AppToast.showSuccess(
-          title: 'Profile Updated',
-          message: 'Profile picture saved successfully');
-    }
-    // uploadProfilePicture() already shows its own error snackbar on failure
+  Future<void> _handleProfilePicUpload() async {
+    // Success/error feedback is shown by uploadOwnerProfilePicture() itself.
+    await controller.uploadOwnerProfilePicture();
   }
 
   Widget _buildSettingInputRow({

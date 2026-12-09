@@ -1,7 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
-import 'package:isar/isar.dart';
+import 'package:intl/intl.dart';
+import 'package:isar_community/isar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:showroom_domain/showroom_domain.dart';
+export 'package:showroom_domain/showroom_domain.dart' show PoolSplit;
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
 import 'package:tahir_showroom/app/data/models/investment.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
@@ -10,18 +13,42 @@ import 'package:tahir_showroom/app/data/models/sale.dart';
 import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/payment.dart';
 import 'package:tahir_showroom/app/data/models/purchase_batch.dart';
+import 'package:tahir_showroom/app/core/license/signed_license.dart';
+
+/// Thrown when something would spend more than the available cash.
+class InsufficientCashException implements Exception {
+  final double requested;
+  final double available;
+  InsufficientCashException({required this.requested, required this.available});
+
+  String get message {
+    final fmt = NumberFormat('#,##0', 'en_US');
+    final have = available < 0 ? 0 : available;
+    return 'Not enough cash. You have Rs ${fmt.format(have)} available '
+        'but this needs Rs ${fmt.format(requested)}.';
+  }
+
+  @override
+  String toString() => message;
+}
 
 class CategoryFinancials {
   final InvestmentCategoryEnum category;
   final double injected;
   final double available;
   final double earnedProfit;
+  final double withdrawn;
+  final double allocated; // Σ bike.fundedBy<pool>
+  final double returned; // sale and installment revenue back to the pool
 
   CategoryFinancials({
     required this.category,
     required this.injected,
     required this.available,
     this.earnedProfit = 0.0,
+    this.withdrawn = 0.0,
+    this.allocated = 0.0,
+    this.returned = 0.0,
   });
 }
 
@@ -33,6 +60,38 @@ class InvestmentService extends GetxService {
     super.onInit();
   }
 
+  // ==================== CASH GUARD ====================
+
+  /// Throws [InsufficientCashException] if [amount] is more than the
+  /// available cash. [releasing] is money that the change gives back
+  /// (e.g. the old amount of an expense that is being edited).
+  Future<void> ensureCash(double amount, {double releasing = 0}) async {
+    final available = await getAvailableBalance() + releasing;
+    if (amount > available + 0.5) {
+      throw InsufficientCashException(requested: amount, available: available);
+    }
+  }
+
+  /// Splits [amount] over the pools in spending priority:
+  /// Personal -> Partnership -> Other -> Loan (see [CapitalPools.split]).
+  static PoolSplit splitAcrossPools(
+    double amount,
+    Map<InvestmentCategoryEnum, double> available,
+  ) =>
+      CapitalPools.split(amount, available);
+
+  /// Raising the purchase price of a bike that was bought with capital takes
+  /// more cash. Throws [InsufficientCashException] if the increase is more
+  /// than the available cash. Lowering the price, or a bike that was not
+  /// funded from capital, needs no cash.
+  Future<void> ensureCashForPriceChange(Bike bike, {required double newPrice}) async {
+    final funded = bike.fundedByPersonal + bike.fundedByPartnership +
+        bike.fundedByOther + bike.fundedByLoan;
+    if (funded <= 0) return;
+    final extra = newPrice - bike.purchasePrice;
+    if (extra > 0) await ensureCash(extra);
+  }
+
   // ==================== CAPITAL OPERATIONS ====================
 
   /// Record a new capital injection
@@ -42,6 +101,7 @@ class InvestmentService extends GetxService {
     InvestmentCategoryEnum category = InvestmentCategoryEnum.personalCapital,
     String? description,
   }) async {
+    SignedLicense.ensureWritable();
     final inv = Investment()
       ..amount = amount
       ..date = date
@@ -147,6 +207,15 @@ class InvestmentService extends GetxService {
     double deductLoan = 0.0,
     String? description,
   }) async {
+    SignedLicense.ensureWritable();
+    if (amount <= 0) {
+      throw ArgumentError.value(amount, 'amount', 'Amount must be greater than zero');
+    }
+    final deducted = deductPersonal + deductPartnership + deductOther + deductLoan;
+    if ((deducted - amount).abs() > 0.5) {
+      throw ArgumentError('The amounts taken from the pools ($deducted) must add up to $amount');
+    }
+
     final inv = Investment()
       ..amount = amount
       ..date = date
@@ -158,7 +227,22 @@ class InvestmentService extends GetxService {
       ..returnOther = deductOther
       ..returnLoan = deductLoan;
 
+    // Pool balances are checked inside the write transaction, so two
+    // withdrawals at the same moment cannot take the same cash twice.
     await _isar.writeTxn(() async {
+      final pools = {for (final p in await getCategoryFinancials()) p.category: p.available};
+      final asked = {
+        InvestmentCategoryEnum.personalCapital: deductPersonal,
+        InvestmentCategoryEnum.partnership: deductPartnership,
+        InvestmentCategoryEnum.other: deductOther,
+        InvestmentCategoryEnum.loan: deductLoan,
+      };
+      for (final entry in asked.entries) {
+        final have = pools[entry.key] ?? 0;
+        if (entry.value > have + 0.5) {
+          throw InsufficientCashException(requested: entry.value, available: have);
+        }
+      }
       await _isar.investments.put(inv);
     });
     return inv;
@@ -224,6 +308,7 @@ class InvestmentService extends GetxService {
     required double purchasePrice,
     required int saleId,
     String? bikeName,
+    bool inTransaction = false,
   }) async {
     final profit = saleAmount - purchasePrice;
     
@@ -245,10 +330,30 @@ class InvestmentService extends GetxService {
           ? 'Cash Sale Revenue — $bikeName'
           : 'Cash Sale Revenue — Bike #$bikeId';
 
-    await _isar.writeTxn(() async {
+    if (inTransaction) {
       await _isar.investments.put(inv);
-    });
+    } else {
+      await _isar.writeTxn(() async {
+        await _isar.investments.put(inv);
+      });
+    }
     return inv;
+  }
+
+  /// Keeps a bike's funding snapshot in line with an edited purchase price:
+  /// each pool's share is scaled by newPrice / previousPrice.
+  void rescaleBikeFunding(Bike bike, {required double previousPrice}) {
+    final funded = bike.fundedByPersonal + bike.fundedByPartnership +
+        bike.fundedByOther + bike.fundedByLoan;
+    if (funded > 0 && previousPrice > 0 && bike.purchasePrice != previousPrice) {
+      final ratio = bike.purchasePrice / previousPrice;
+      bike
+        ..fundedByPersonal *= ratio
+        ..fundedByPartnership *= ratio
+        ..fundedByOther *= ratio
+        ..fundedByLoan *= ratio
+        ..investmentAmount *= ratio;
+    }
   }
 
   /// Record an installment payment received (down payment or monthly EMI)
@@ -439,7 +544,12 @@ class InvestmentService extends GetxService {
     
     // For bikes, we filter by date too if needed (though bikes might be lifecycle objects)
     // Actually, investment records for bikes are already filtered in allInvestments.
-    final allBikes = await _isar.bikes.where().findAll();
+    // Bike purchases follow the same date range as the investment records
+    final allBikes = (await _isar.bikes.where().findAll()).where((b) {
+      if (start != null && b.dateAdded.isBefore(start)) return false;
+      if (end != null && b.dateAdded.isAfter(end)) return false;
+      return true;
+    }).toList();
 
     final categories = [
       InvestmentCategoryEnum.personalCapital,
@@ -536,6 +646,9 @@ class InvestmentService extends GetxService {
         injected: injected, // Represents raw cash initially put into business
         available: available, // Represents perfectly tracked balance at this exact second
         earnedProfit: earnedProfit,
+        withdrawn: withdrawn,
+        allocated: bikePurchases,
+        returned: returns,
       ));
     }
 
@@ -569,10 +682,21 @@ class InvestmentService extends GetxService {
     return saleProfit + installmentProfit;
   }
 
-  /// Returns total expenses 
-  Future<double> getTotalExpenses() async {
+  /// Returns total realized net profit (gross realized profit minus expenses)
+  Future<double> getNetProfit({DateTime? start, DateTime? end}) async {
+    final realized = await getTotalProfit(start: start, end: end);
+    final expenses = await getTotalExpenses(start: start, end: end);
+    return realized - expenses;
+  }
+
+  /// Returns total expenses
+  Future<double> getTotalExpenses({DateTime? start, DateTime? end}) async {
     final expenses = await _isar.expenses.where().findAll();
-    return expenses.fold<double>(0.0, (sum, exp) => sum + exp.amount);
+    return expenses
+        .where((exp) =>
+            (start == null || !exp.date.isBefore(start)) &&
+            (end == null || !exp.date.isAfter(end)))
+        .fold<double>(0.0, (sum, exp) => sum + exp.amount);
   }
 
   /// Returns total withdrawals 
@@ -644,8 +768,8 @@ class InvestmentService extends GetxService {
   Future<double> calculateROI() async {
     final totalCapital = await getTotalCapital();
     if (totalCapital <= 0) return 0.0;
-    final totalProfit = await getTotalProfit();
-    return (totalProfit / totalCapital) * 100;
+    final netProfit = await getNetProfit();
+    return (netProfit / totalCapital) * 100;
   }
 
   // ==================== FUTURE INSTALLMENT PREDICTIONS ====================

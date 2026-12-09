@@ -7,7 +7,7 @@ part of 'supplier.dart';
 // **************************************************************************
 
 // coverage:ignore-file
-// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types
+// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types, experimental_member_use
 
 extension GetSupplierCollection on Isar {
   IsarCollection<Supplier> get suppliers => this.collection();
@@ -17,29 +17,39 @@ const SupplierSchema = CollectionSchema(
   name: r'Supplier',
   id: -3022359166140243741,
   properties: {
-    r'cnic': PropertySchema(
+    r'branchId': PropertySchema(
       id: 0,
+      name: r'branchId',
+      type: IsarType.string,
+    ),
+    r'cnic': PropertySchema(
+      id: 1,
       name: r'cnic',
       type: IsarType.string,
     ),
     r'cnicPicFilename': PropertySchema(
-      id: 1,
+      id: 2,
       name: r'cnicPicFilename',
       type: IsarType.string,
     ),
     r'name': PropertySchema(
-      id: 2,
+      id: 3,
       name: r'name',
       type: IsarType.string,
     ),
     r'phone': PropertySchema(
-      id: 3,
+      id: 4,
       name: r'phone',
       type: IsarType.string,
     ),
     r'profilePicFilename': PropertySchema(
-      id: 4,
+      id: 5,
       name: r'profilePicFilename',
+      type: IsarType.string,
+    ),
+    r'uid': PropertySchema(
+      id: 6,
+      name: r'uid',
       type: IsarType.string,
     )
   },
@@ -52,11 +62,24 @@ const SupplierSchema = CollectionSchema(
     r'cnic': IndexSchema(
       id: 2156336864798544313,
       name: r'cnic',
-      unique: true,
-      replace: true,
+      unique: false,
+      replace: false,
       properties: [
         IndexPropertySchema(
           name: r'cnic',
+          type: IndexType.hash,
+          caseSensitive: true,
+        )
+      ],
+    ),
+    r'uid': IndexSchema(
+      id: 8193695471701937315,
+      name: r'uid',
+      unique: false,
+      replace: false,
+      properties: [
+        IndexPropertySchema(
+          name: r'uid',
           type: IndexType.hash,
           caseSensitive: true,
         )
@@ -76,7 +99,7 @@ const SupplierSchema = CollectionSchema(
   getId: _supplierGetId,
   getLinks: _supplierGetLinks,
   attach: _supplierAttach,
-  version: '3.1.0+1',
+  version: '3.4.1',
 );
 
 int _supplierEstimateSize(
@@ -85,6 +108,7 @@ int _supplierEstimateSize(
   Map<Type, List<int>> allOffsets,
 ) {
   var bytesCount = offsets.last;
+  bytesCount += 3 + object.branchId.length * 3;
   bytesCount += 3 + object.cnic.length * 3;
   {
     final value = object.cnicPicFilename;
@@ -100,6 +124,7 @@ int _supplierEstimateSize(
       bytesCount += 3 + value.length * 3;
     }
   }
+  bytesCount += 3 + object.uid.length * 3;
   return bytesCount;
 }
 
@@ -109,11 +134,13 @@ void _supplierSerialize(
   List<int> offsets,
   Map<Type, List<int>> allOffsets,
 ) {
-  writer.writeString(offsets[0], object.cnic);
-  writer.writeString(offsets[1], object.cnicPicFilename);
-  writer.writeString(offsets[2], object.name);
-  writer.writeString(offsets[3], object.phone);
-  writer.writeString(offsets[4], object.profilePicFilename);
+  writer.writeString(offsets[0], object.branchId);
+  writer.writeString(offsets[1], object.cnic);
+  writer.writeString(offsets[2], object.cnicPicFilename);
+  writer.writeString(offsets[3], object.name);
+  writer.writeString(offsets[4], object.phone);
+  writer.writeString(offsets[5], object.profilePicFilename);
+  writer.writeString(offsets[6], object.uid);
 }
 
 Supplier _supplierDeserialize(
@@ -123,12 +150,14 @@ Supplier _supplierDeserialize(
   Map<Type, List<int>> allOffsets,
 ) {
   final object = Supplier();
-  object.cnic = reader.readString(offsets[0]);
-  object.cnicPicFilename = reader.readStringOrNull(offsets[1]);
+  object.branchId = reader.readString(offsets[0]);
+  object.cnic = reader.readString(offsets[1]);
+  object.cnicPicFilename = reader.readStringOrNull(offsets[2]);
   object.id = id;
-  object.name = reader.readString(offsets[2]);
-  object.phone = reader.readString(offsets[3]);
-  object.profilePicFilename = reader.readStringOrNull(offsets[4]);
+  object.name = reader.readString(offsets[3]);
+  object.phone = reader.readString(offsets[4]);
+  object.profilePicFilename = reader.readStringOrNull(offsets[5]);
+  object.uid = reader.readString(offsets[6]);
   return object;
 }
 
@@ -142,13 +171,17 @@ P _supplierDeserializeProp<P>(
     case 0:
       return (reader.readString(offset)) as P;
     case 1:
-      return (reader.readStringOrNull(offset)) as P;
-    case 2:
       return (reader.readString(offset)) as P;
+    case 2:
+      return (reader.readStringOrNull(offset)) as P;
     case 3:
       return (reader.readString(offset)) as P;
     case 4:
+      return (reader.readString(offset)) as P;
+    case 5:
       return (reader.readStringOrNull(offset)) as P;
+    case 6:
+      return (reader.readString(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
   }
@@ -166,60 +199,6 @@ void _supplierAttach(IsarCollection<dynamic> col, Id id, Supplier object) {
   object.id = id;
   object.batches
       .attach(col, col.isar.collection<PurchaseBatch>(), r'batches', id);
-}
-
-extension SupplierByIndex on IsarCollection<Supplier> {
-  Future<Supplier?> getByCnic(String cnic) {
-    return getByIndex(r'cnic', [cnic]);
-  }
-
-  Supplier? getByCnicSync(String cnic) {
-    return getByIndexSync(r'cnic', [cnic]);
-  }
-
-  Future<bool> deleteByCnic(String cnic) {
-    return deleteByIndex(r'cnic', [cnic]);
-  }
-
-  bool deleteByCnicSync(String cnic) {
-    return deleteByIndexSync(r'cnic', [cnic]);
-  }
-
-  Future<List<Supplier?>> getAllByCnic(List<String> cnicValues) {
-    final values = cnicValues.map((e) => [e]).toList();
-    return getAllByIndex(r'cnic', values);
-  }
-
-  List<Supplier?> getAllByCnicSync(List<String> cnicValues) {
-    final values = cnicValues.map((e) => [e]).toList();
-    return getAllByIndexSync(r'cnic', values);
-  }
-
-  Future<int> deleteAllByCnic(List<String> cnicValues) {
-    final values = cnicValues.map((e) => [e]).toList();
-    return deleteAllByIndex(r'cnic', values);
-  }
-
-  int deleteAllByCnicSync(List<String> cnicValues) {
-    final values = cnicValues.map((e) => [e]).toList();
-    return deleteAllByIndexSync(r'cnic', values);
-  }
-
-  Future<Id> putByCnic(Supplier object) {
-    return putByIndex(r'cnic', object);
-  }
-
-  Id putByCnicSync(Supplier object, {bool saveLinks = true}) {
-    return putByIndexSync(r'cnic', object, saveLinks: saveLinks);
-  }
-
-  Future<List<Id>> putAllByCnic(List<Supplier> objects) {
-    return putAllByIndex(r'cnic', objects);
-  }
-
-  List<Id> putAllByCnicSync(List<Supplier> objects, {bool saveLinks = true}) {
-    return putAllByIndexSync(r'cnic', objects, saveLinks: saveLinks);
-  }
 }
 
 extension SupplierQueryWhereSort on QueryBuilder<Supplier, Supplier, QWhere> {
@@ -339,10 +318,184 @@ extension SupplierQueryWhere on QueryBuilder<Supplier, Supplier, QWhereClause> {
       }
     });
   }
+
+  QueryBuilder<Supplier, Supplier, QAfterWhereClause> uidEqualTo(String uid) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(IndexWhereClause.equalTo(
+        indexName: r'uid',
+        value: [uid],
+      ));
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterWhereClause> uidNotEqualTo(
+      String uid) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [],
+              upper: [uid],
+              includeUpper: false,
+            ))
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [uid],
+              includeLower: false,
+              upper: [],
+            ));
+      } else {
+        return query
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [uid],
+              includeLower: false,
+              upper: [],
+            ))
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [],
+              upper: [uid],
+              includeUpper: false,
+            ));
+      }
+    });
+  }
 }
 
 extension SupplierQueryFilter
     on QueryBuilder<Supplier, Supplier, QFilterCondition> {
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> branchIdEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> branchIdGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> branchIdLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> branchIdBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'branchId',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> branchIdStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> branchIdEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> branchIdContains(
+      String value,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> branchIdMatches(
+      String pattern,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'branchId',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> branchIdIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'branchId',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> branchIdIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'branchId',
+        value: '',
+      ));
+    });
+  }
+
   QueryBuilder<Supplier, Supplier, QAfterFilterCondition> cnicEqualTo(
     String value, {
     bool caseSensitive = true,
@@ -1092,6 +1245,136 @@ extension SupplierQueryFilter
       ));
     });
   }
+
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> uidEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> uidGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> uidLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> uidBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'uid',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> uidStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> uidEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> uidContains(
+      String value,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> uidMatches(
+      String pattern,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'uid',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> uidIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'uid',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterFilterCondition> uidIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'uid',
+        value: '',
+      ));
+    });
+  }
 }
 
 extension SupplierQueryObject
@@ -1158,6 +1441,18 @@ extension SupplierQueryLinks
 }
 
 extension SupplierQuerySortBy on QueryBuilder<Supplier, Supplier, QSortBy> {
+  QueryBuilder<Supplier, Supplier, QAfterSortBy> sortByBranchId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterSortBy> sortByBranchIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.desc);
+    });
+  }
+
   QueryBuilder<Supplier, Supplier, QAfterSortBy> sortByCnic() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cnic', Sort.asc);
@@ -1218,10 +1513,34 @@ extension SupplierQuerySortBy on QueryBuilder<Supplier, Supplier, QSortBy> {
       return query.addSortBy(r'profilePicFilename', Sort.desc);
     });
   }
+
+  QueryBuilder<Supplier, Supplier, QAfterSortBy> sortByUid() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterSortBy> sortByUidDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.desc);
+    });
+  }
 }
 
 extension SupplierQuerySortThenBy
     on QueryBuilder<Supplier, Supplier, QSortThenBy> {
+  QueryBuilder<Supplier, Supplier, QAfterSortBy> thenByBranchId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterSortBy> thenByBranchIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.desc);
+    });
+  }
+
   QueryBuilder<Supplier, Supplier, QAfterSortBy> thenByCnic() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cnic', Sort.asc);
@@ -1294,10 +1613,29 @@ extension SupplierQuerySortThenBy
       return query.addSortBy(r'profilePicFilename', Sort.desc);
     });
   }
+
+  QueryBuilder<Supplier, Supplier, QAfterSortBy> thenByUid() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Supplier, Supplier, QAfterSortBy> thenByUidDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.desc);
+    });
+  }
 }
 
 extension SupplierQueryWhereDistinct
     on QueryBuilder<Supplier, Supplier, QDistinct> {
+  QueryBuilder<Supplier, Supplier, QDistinct> distinctByBranchId(
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'branchId', caseSensitive: caseSensitive);
+    });
+  }
+
   QueryBuilder<Supplier, Supplier, QDistinct> distinctByCnic(
       {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
@@ -1334,6 +1672,13 @@ extension SupplierQueryWhereDistinct
           caseSensitive: caseSensitive);
     });
   }
+
+  QueryBuilder<Supplier, Supplier, QDistinct> distinctByUid(
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'uid', caseSensitive: caseSensitive);
+    });
+  }
 }
 
 extension SupplierQueryProperty
@@ -1341,6 +1686,12 @@ extension SupplierQueryProperty
   QueryBuilder<Supplier, int, QQueryOperations> idProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'id');
+    });
+  }
+
+  QueryBuilder<Supplier, String, QQueryOperations> branchIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'branchId');
     });
   }
 
@@ -1372,6 +1723,12 @@ extension SupplierQueryProperty
       profilePicFilenameProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'profilePicFilename');
+    });
+  }
+
+  QueryBuilder<Supplier, String, QQueryOperations> uidProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'uid');
     });
   }
 }

@@ -1,4 +1,8 @@
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
+import 'package:tahir_showroom/app/data/models/sync_key.dart';
+import 'package:showroom_domain/showroom_domain.dart';
+
+export 'package:showroom_domain/showroom_domain.dart' show InvestmentCategoryEnum;
 
 part 'investment.g.dart';
 
@@ -11,19 +15,9 @@ enum InvestmentTypeEnum {
   installmentPayment, // Monthly/down payment received from installment customer
 }
 
-enum InvestmentCategoryEnum {
-  personalCapital,
-  loan,
-  partnership,
-  other,
-  maintenance,
-  personalUse,
-  expense,
-}
-
 /// Investment Collection - Tracks all capital flowing into and out of the business
 @collection
-class Investment {
+class Investment with SyncKeyed {
   Id id = Isar.autoIncrement;
 
   /// Amount of the investment
@@ -62,6 +56,10 @@ class Investment {
 
   /// For installmentPayment type, links to the InstallmentContract
   int? installmentContractId;
+
+  /// For an expense recorded in the Expense tracker: the Expense this
+  /// ledger withdrawal belongs to, so editing/deleting it keeps cash in sync.
+  int? expenseId;
 
   // -- Return Ratios (V2) --
   /// The exact mathematical amount of Cash Revenue returned to Personal Capital

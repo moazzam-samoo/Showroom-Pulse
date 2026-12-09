@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:tahir_showroom/app/features/investment/domain/investment_service.dart';
 import 'package:tahir_showroom/app/data/models/investment.dart';
+import 'package:tahir_showroom/app/features/dashboard/presentation/controllers/dashboard_controller.dart';
+import 'package:tahir_showroom/app/features/reports/presentation/controllers/reports_controller.dart';
 import 'package:tahir_showroom/app/core/services/report_pdf_service.dart';
 import 'package:tahir_showroom/app/core/services/walkthrough_service.dart';
 import 'package:tahir_showroom/app/core/widgets/app_toast.dart';
@@ -127,7 +129,7 @@ class InvestmentController extends GetxController {
     totalWithdrawals.value = await _investmentService.getTotalWithdrawals();
     availableBalance.value = await _investmentService.getAvailableBalance();
     totalBalance.value = await _investmentService.getTotalRemainingBalance();
-    totalProfit.value = await _investmentService.getTotalProfit();
+    totalProfit.value = await _investmentService.getNetProfit();
     roiPercentage.value = await _investmentService.calculateROI();
 
     // New KPIs — Bikes & Sales
@@ -156,6 +158,16 @@ class InvestmentController extends GetxController {
     final history = await _investmentService.getInvestmentHistory();
     investmentHistory.assignAll(history);
     _applyFilters();
+  }
+
+  Future<void> _refreshLinkedScreens() async {
+    final jobs = <Future<void>>[
+      if (Get.isRegistered<DashboardController>())
+        Get.find<DashboardController>().loadAllDashboardData(),
+      if (Get.isRegistered<ReportsController>())
+        Get.find<ReportsController>().loadData(),
+    ];
+    await Future.wait(jobs.map((j) => j.catchError((_) {})));
   }
 
   // ── Filter Setters ──
@@ -343,7 +355,8 @@ class InvestmentController extends GetxController {
       
       clearDialogForm();
       await loadInvestmentData(); // Refresh UI observables
-      
+      await _refreshLinkedScreens();
+
       AppToast.showFinancial(
         title: 'Investment Added',
         line1: '💰 Capital Added: Rs ${amount.toStringAsFixed(0)}',
@@ -441,7 +454,8 @@ class InvestmentController extends GetxController {
       
       clearDialogForm();
       await loadInvestmentData(); // Refresh UI
-      
+      await _refreshLinkedScreens();
+
       AppToast.showFinancial(
         title: 'Outflow Recorded',
         line1: '💸 Amount: Rs ${amount.toStringAsFixed(0)}',

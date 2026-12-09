@@ -14,8 +14,9 @@ import 'package:tahir_showroom/app/core/utils/thousands_separator_input_formatte
 class RecordPaymentDialog extends StatefulWidget {
   final Function(double amount, PaymentMethod method, String? collector, String? notes) onSubmit;
   final double? defaultAmount;
+  final double? maxAmount;
 
-  const RecordPaymentDialog({super.key, required this.onSubmit, this.defaultAmount});
+  const RecordPaymentDialog({super.key, required this.onSubmit, this.defaultAmount, this.maxAmount});
 
   @override
   State<RecordPaymentDialog> createState() => _RecordPaymentDialogState();
@@ -38,9 +39,15 @@ class _RecordPaymentDialogState extends State<RecordPaymentDialog> {
   @override
   void initState() {
     super.initState();
-    if (widget.defaultAmount != null && widget.defaultAmount! > 0) {
+    var initial = widget.defaultAmount;
+    // The last installment can be smaller than the EMI: never suggest more
+    // than what is still owed.
+    if (initial != null && widget.maxAmount != null && initial > widget.maxAmount!) {
+      initial = widget.maxAmount;
+    }
+    if (initial != null && initial > 0) {
       final formatter = NumberFormat('#,###', 'en_US');
-      _amountController.text = formatter.format(widget.defaultAmount!);
+      _amountController.text = formatter.format(initial.round());
     }
   }
 
@@ -138,8 +145,16 @@ class _RecordPaymentDialogState extends State<RecordPaymentDialog> {
                     if (value == null || value.isEmpty) {
                       return 'Amount is required';
                     }
-                    if (double.tryParse(value.replaceAll(',', '')) == null) {
+                    final amount = double.tryParse(value.replaceAll(',', ''));
+                    if (amount == null) {
                       return 'Enter a valid amount';
+                    }
+                    if (amount <= 0) {
+                      return 'Amount must be greater than zero';
+                    }
+                    final max = widget.maxAmount;
+                    if (max != null && amount > max + 0.5) {
+                      return 'This is more than the remaining balance (${NumberFormat('#,###', 'en_US').format(max.round())})';
                     }
                     return null;
                   },

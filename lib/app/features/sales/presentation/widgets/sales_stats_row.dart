@@ -70,7 +70,6 @@ class SalesStatsRow extends StatelessWidget {
     Color colorStart,
     Color colorEnd,
   ) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),

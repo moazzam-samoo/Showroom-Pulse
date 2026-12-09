@@ -1,3 +1,4 @@
+import 'package:tahir_showroom/app/core/license/license_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -10,8 +11,9 @@ import 'package:tahir_showroom/app/data/models/expense.dart';
 class ExpenseTracker extends StatelessWidget {
   final List<Expense> expenses;
   final List<String> categories;
-  final Function(Expense) onAdd;
-  final Function(Expense) onUpdate;
+  final double availableCash;
+  final Future<String?> Function(Expense) onAdd;
+  final Future<String?> Function(Expense) onUpdate;
   final Function(int) onDelete;
   final double totalExpenses;
   final double totalRevenue;
@@ -21,6 +23,7 @@ class ExpenseTracker extends StatelessWidget {
     super.key,
     required this.expenses,
     required this.categories,
+    required this.availableCash,
     required this.onAdd,
     required this.onUpdate,
     required this.onDelete,
@@ -28,6 +31,39 @@ class ExpenseTracker extends StatelessWidget {
     required this.totalRevenue,
     required this.netProfit,
   });
+
+  /// Why [amount] cannot be saved as an expense, or null when it can.
+  /// An expense is paid from the available cash, so it can never be more.
+  static String? amountError(double? amount, double availableCash) {
+    if (amount == null) return 'Enter an amount';
+    if (amount <= 0) return 'Amount must be greater than zero';
+    if (amount > availableCash + 0.5) {
+      final have = availableCash < 0 ? 0 : availableCash;
+      return 'Not enough cash. You have Rs ${NumberFormat('#,##0', 'en_US').format(have)} available.';
+    }
+    return null;
+  }
+
+  Widget _cashFeedback(bool isDark, String hint, ValueNotifier<String?> error) {
+    return ValueListenableBuilder<String?>(
+      valueListenable: error,
+      builder: (context, message, _) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            message ?? hint,
+            style: TextStyle(
+              fontSize: 12,
+              color: message != null
+                  ? (isDark ? AppColors.darkError : AppColors.lightError)
+                  : (isDark ? AppColors.darkTextMuted : AppColors.lightTextSecondary),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -309,31 +345,49 @@ class ExpenseTracker extends StatelessWidget {
   // ─── Dialogs ─────────────────────────────────────────────────
 
   void _showAddExpenseDialog(BuildContext context, bool isDark) {
+    if (!licenseAllowsWrite()) return;
     final categoryController = TextEditingController();
     final amountController = TextEditingController();
     final descriptionController = TextEditingController();
     DateTime selectedDate = DateTime.now();
     String? selectedCategory;
     bool isNewCategory = false;
+    final errorNote = ValueNotifier<String?>(null);
+    BuildContext? dialogContext;
 
-    void saveExpense() {
+    Future<void> saveExpense() async {
       final category = isNewCategory ? categoryController.text.trim() : selectedCategory;
       final amount = double.tryParse(amountController.text.replaceAll(',', ''));
-      if (category == null || category.isEmpty || amount == null || amount <= 0) return;
+      if (category == null || category.isEmpty) return;
+
+      // An expense is paid from the available cash and cannot be more.
+      final problem = amountError(amount, availableCash);
+      if (problem != null) {
+        errorNote.value = problem;
+        return;
+      }
 
       final expense = Expense()
         ..category = category
-        ..amount = amount
+        ..amount = amount!
         ..date = selectedDate
         ..description = descriptionController.text.trim().isEmpty ? null : descriptionController.text.trim();
 
-      onAdd(expense);
-      Navigator.pop(context);
+      final failure = await onAdd(expense);
+      if (failure != null) {
+        errorNote.value = failure;
+        return;
+      }
+      // The screen reloads after a save and may take this tracker off the
+      // screen, so close with the dialog's own context.
+      final open = dialogContext;
+      if (open != null && open.mounted) Navigator.pop(open);
     }
 
     showDialog(
       context: context,
       builder: (context) {
+        dialogContext = context;
         return StatefulBuilder(
           builder: (context, setState) {
             return AlertDialog(
@@ -444,6 +498,7 @@ class ExpenseTracker extends StatelessWidget {
                         color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
                       ),
                     ),
+                    _cashFeedback(isDark, 'Available cash: Rs ${NumberFormat('#,##0', 'en_US').format(availableCash < 0 ? 0 : availableCash)}', errorNote),
                     const SizedBox(height: AppSpacing.sm),
                     // Date picker
                     ListTile(
@@ -512,27 +567,52 @@ class ExpenseTracker extends StatelessWidget {
   }
 
   void _showEditExpenseDialog(BuildContext context, bool isDark, Expense expense) {
+    if (!licenseAllowsWrite()) return;
     final amountController = TextEditingController(
       text: NumberFormat('#,##0').format(expense.amount),
     );
     final descriptionController = TextEditingController(text: expense.description ?? '');
     DateTime selectedDate = expense.date;
+    final errorNote = ValueNotifier<String?>(null);
 
-    void saveEdit() {
+    // The expense's own amount is free again while it is being edited.
+    final originalAmount = expense.amount;
+    final originalDate = expense.date;
+    final originalDescription = expense.description;
+    final editLimit = availableCash + originalAmount;
+    BuildContext? dialogContext;
+
+    Future<void> saveEdit() async {
       final amount = double.tryParse(amountController.text.replaceAll(',', ''));
-      if (amount == null || amount <= 0) return;
+      final problem = amountError(amount, editLimit);
+      if (problem != null) {
+        errorNote.value = problem;
+        return;
+      }
 
-      expense.amount = amount;
+      expense.amount = amount!;
       expense.date = selectedDate;
       expense.description = descriptionController.text.trim().isEmpty ? null : descriptionController.text.trim();
 
-      onUpdate(expense);
-      Navigator.pop(context);
+      final failure = await onUpdate(expense);
+      if (failure != null) {
+        // not saved: put the object back as it was
+        expense.amount = originalAmount;
+        expense.date = originalDate;
+        expense.description = originalDescription;
+        errorNote.value = failure;
+        return;
+      }
+      // The screen reloads after a save and may take this tracker off the
+      // screen, so close with the dialog's own context.
+      final open = dialogContext;
+      if (open != null && open.mounted) Navigator.pop(open);
     }
 
     showDialog(
       context: context,
       builder: (context) {
+        dialogContext = context;
         return StatefulBuilder(
           builder: (context, setState) {
             return AlertDialog(
@@ -582,6 +662,7 @@ class ExpenseTracker extends StatelessWidget {
                         color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
                       ),
                     ),
+                    _cashFeedback(isDark, 'You can use up to Rs ${NumberFormat('#,##0', 'en_US').format(editLimit < 0 ? 0 : editLimit)} for this expense', errorNote),
                     const SizedBox(height: AppSpacing.sm),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -646,6 +727,7 @@ class ExpenseTracker extends StatelessWidget {
   }
 
   void _confirmDelete(BuildContext context, bool isDark, Expense expense) {
+    if (!licenseAllowsWrite()) return;
     showDialog(
       context: context,
       builder: (context) => AlertDialog(

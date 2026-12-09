@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:tahir_showroom/app/core/services/file_service.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:intl/intl.dart';
 import 'package:tahir_showroom/app/core/constants/app_colors.dart';
@@ -56,7 +57,7 @@ class VehicleCard extends StatelessWidget {
                 children: [
                   if (bike.imageFilename != null && bike.imageFilename!.isNotEmpty)
                     Image.file(
-                      File(bike.imageFilename!),
+                      File(FileService.bikeMedia(bike.imageFilename)!),
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => _buildPlaceholder(isDark),
                     )

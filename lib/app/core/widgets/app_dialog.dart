@@ -118,17 +118,7 @@ class AppDialog extends StatelessWidget {
               const SizedBox(height: 32),
               
               // Content
-              Flexible(
-                child: Scrollbar(
-                  thumbVisibility: true,
-                  thickness: 6,
-                  radius: const Radius.circular(3),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.only(right: 16),
-                    child: child,
-                  ),
-                ),
-              ),
+              Flexible(child: _DialogScrollBody(child: child)),
 
               if (actions != null) ...[
                 const SizedBox(height: 32),
@@ -144,3 +134,41 @@ class AppDialog extends StatelessWidget {
     );
   }
 }
+
+/// The dialog's scrollable content. The Scrollbar and the scroll view share
+/// one controller: on Windows a Scrollbar gets no primary controller, so an
+/// always-visible thumb without one reports "no ScrollPosition attached".
+class _DialogScrollBody extends StatefulWidget {
+  const _DialogScrollBody({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_DialogScrollBody> createState() => _DialogScrollBodyState();
+}
+
+class _DialogScrollBodyState extends State<_DialogScrollBody> {
+  final ScrollController _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scrollbar(
+      controller: _controller,
+      thumbVisibility: true,
+      thickness: 6,
+      radius: const Radius.circular(3),
+      child: SingleChildScrollView(
+        controller: _controller,
+        padding: const EdgeInsets.only(right: 16),
+        child: widget.child,
+      ),
+    );
+  }
+}
+// Authored by: Moazzam Samoo

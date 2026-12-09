@@ -11,13 +11,6 @@ class ThousandsSeparatorInputFormatter extends TextInputFormatter {
       return newValue.copyWith(text: '');
     }
 
-    // Handle "deletion" of a separator
-    if (oldValue.text.length > newValue.text.length) {
-      final int selectionIndex = newValue.selection.end;
-      // If the user deleted a comma, we need to delete the digit before it too
-      // or just trust the standard behavior if we strip non-digits.
-      // But actually, standard behavior is usually just to re-format.
-    }
 
     // 1. Get the pure number
     String newText = newValue.text.replaceAll(RegExp(r'[^\d]'), '');

@@ -5,7 +5,6 @@ import 'package:tahir_showroom/app/core/constants/app_colors.dart';
 import 'package:tahir_showroom/app/core/constants/app_radius.dart';
 import 'package:tahir_showroom/app/core/widgets/app_text_field.dart';
 import 'package:tahir_showroom/app/features/sales/presentation/controllers/new_sale_controller.dart';
-import 'package:tahir_showroom/app/features/inventory/presentation/controllers/inventory_controller.dart';
 import 'package:tahir_showroom/app/features/inventory/presentation/widgets/bike_card.dart';
 import 'package:tahir_showroom/app/core/widgets/blinking_focus_builder.dart';
 
@@ -14,8 +13,6 @@ class BikeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Put InventoryController if not exists, to fetch bikes
-    final invController = Get.put(InventoryController());
     final saleController = Get.find<NewSaleController>();
 
     return Column(
@@ -24,23 +21,22 @@ class BikeSelector extends StatelessWidget {
         BlinkingFocusBuilder(
           focusNode: saleController.searchBikeFocus,
           child: ValueListenableBuilder<TextEditingValue>(
-            valueListenable: invController.searchController,
+            valueListenable: saleController.bikeSearchController,
             builder: (context, value, child) {
               return AppTextField(
                 hint: 'Search by Model, Engine #, or Chassis #',
                 prefixIcon: LucideIcons.search,
                 focusNode: saleController.searchBikeFocus,
-                controller: invController.searchController,
+                controller: saleController.bikeSearchController,
                 textInputAction: TextInputAction.next,
                 formNavigationManager: saleController.formNavigationManager,
                 showClearIcon: value.text.isNotEmpty,
                 onClear: () {
-                  invController.searchController.clear();
-                  invController.bikes.refresh(); // Trigger Obx in filteredBikes
+                  saleController.bikeSearchController.clear();
+                  saleController.bikeSearchQuery.value = '';
                 },
                 onChanged: (val) {
-                  // AppTextField inherently updates the controller
-                  invController.bikes.refresh(); // Trigger Obx in filteredBikes
+                  saleController.bikeSearchQuery.value = val;
                 },
               );
             },

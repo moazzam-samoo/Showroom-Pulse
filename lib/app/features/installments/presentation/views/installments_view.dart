@@ -1,6 +1,9 @@
+import 'package:tahir_showroom/app/core/license/license_notice.dart';
 import 'package:flutter/material.dart';
+import 'package:tahir_showroom/app/features/sales/presentation/widgets/tax_receipt_summary.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/core/utils/installment_schedule.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:tahir_showroom/app/core/constants/app_colors.dart';
 import 'package:tahir_showroom/app/core/constants/app_radius.dart';
@@ -495,6 +498,7 @@ class _InstallmentsViewState extends State<InstallmentsView> {
             children: [
               // Customer Header Card
               _buildCustomerHeader(selected, isDark),
+              TaxReceiptSummary(receipt: selected.taxReceipt),
               const SizedBox(height: AppSpacing.base),
               // Payment Summary Cards
               PaymentSummaryCards(
@@ -625,9 +629,9 @@ class _InstallmentsViewState extends State<InstallmentsView> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              _buildInfoChip('Horse Power: ${data.bike.model}', isDark),
+              _buildInfoChip('Bike: ${data.bike.model} ${data.bike.brand}', isDark),
               const SizedBox(height: 4),
-              _buildInfoChip('Chassis: ${data.bike.chassisNumber ?? 'N/A'}', isDark),
+              _buildInfoChip('Chassis: ${data.bike.chassisNumber}', isDark),
               if (data.contract.discountAmount > 0) ...[
                 const SizedBox(height: 4),
                 _buildInfoChip('Discount Added: Rs ${NumberFormat('#,###').format(data.contract.discountAmount)}', isDark, isDiscount: true),
@@ -674,6 +678,7 @@ class _InstallmentsViewState extends State<InstallmentsView> {
   }
 
   void _showApplyDiscountDialog(BuildContext context, InstallmentsController controller) {
+    if (!licenseAllowsWrite()) return;
     final selected = controller.selectedContract;
     if (selected == null) return;
     
@@ -691,10 +696,15 @@ class _InstallmentsViewState extends State<InstallmentsView> {
   }
 
   void _showRecordPaymentDialog(InstallmentsController controller) {
+    if (!licenseAllowsWrite()) return;
     final selected = controller.selectedContract;
     Get.dialog(
       RecordPaymentDialog(
-        defaultAmount: selected?.contract.monthlyEMI,
+        // what is due now (all missed installments), capped to the balance
+        defaultAmount: selected == null
+            ? null
+            : InstallmentSchedule.amountDueBy(selected.contract, DateTime.now()),
+        maxAmount: selected?.contract.remainingBalance,
         onSubmit: (amount, method, collector, notes) {
           controller.recordPayment(
             amount: amount,
@@ -734,45 +744,10 @@ class _InstallmentsViewState extends State<InstallmentsView> {
     }
   }
 
-  void _handleNavigation(int index) {
-    switch (index) {
-      case 0:
-        Get.offNamed('/dashboard');
-        break;
-      case 1:
-        Get.offNamed('/procurement');
-        break;
-      case 2:
-        Get.offNamed('/inventory');
-        break;
-      case 3:
-        Get.offNamed('/sales');
-        break;
-      case 4:
-        // Already on installments
-        break;
-      case 5:
-        Get.offNamed('/customers');
-        break;
-      case 6:
-        Get.offNamed('/reports');
-        break;
-      case 7:
-
-        Get.offNamed('/investment');
-
-        break;
-
-      case 8:
-
-        Get.offNamed('/settings');
-
-        break;
-    }
-  }
 
   /// Show dialog to manually complete an installment
   void _showCompleteInstallmentDialog(BuildContext context, InstallmentsController controller) {
+    if (!licenseAllowsWrite()) return;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     showDialog(
       context: context,

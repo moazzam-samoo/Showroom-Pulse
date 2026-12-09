@@ -1,4 +1,7 @@
-import 'package:isar/isar.dart';
+import 'package:intl/intl.dart';
+import 'package:isar_community/isar.dart';
+import 'package:tahir_showroom/app/data/models/sales_tax.dart';
+import 'package:tahir_showroom/app/features/sales/domain/sales_tax_service.dart';
 import 'package:get/get.dart';
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
 import 'package:tahir_showroom/app/data/models/customer.dart';
@@ -7,6 +10,8 @@ import 'package:tahir_showroom/app/data/models/bike.dart';
 import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/payment.dart';
 import 'package:tahir_showroom/app/data/models/witness.dart';
+import 'package:tahir_showroom/app/features/sales/domain/sale_reversal.dart';
+import 'package:tahir_showroom/app/core/license/signed_license.dart';
 
 /// Data class for customer with aggregated transaction data
 class CustomerWithTransactions {
@@ -40,6 +45,7 @@ class CustomerWithTransactions {
 
 /// Data class for a single transaction record
 class TransactionRecord {
+  final SaleTaxRecord? taxReceipt;
   final Sale sale;
   final Bike bike;
   final InstallmentContract? contract;
@@ -52,6 +58,7 @@ class TransactionRecord {
   final List<Witness> witnesses;
 
   TransactionRecord({
+    this.taxReceipt,
     required this.sale,
     required this.bike,
     this.contract,
@@ -64,6 +71,7 @@ class TransactionRecord {
   });
 
   bool get isInstallment => sale.saleType == SaleType.installment;
+  double get invoiceTotal => taxReceipt == null ? (contract?.totalAmount ?? sale.totalAmount) : taxReceipt!.grossPaisa / 100;
   
   String get statusText {
     if (!isInstallment) return 'Paid';
@@ -141,6 +149,7 @@ class CustomerRepository {
         // Get the bike
         final bike = await _isar.bikes.get(sale.bikeId);
         if (bike == null) continue;
+        final taxReceipt = await SalesTaxService(_isar).receiptForSale(sale.id);
 
         // Update last purchase date
         if (lastPurchaseDate == null || sale.saleDate.isAfter(lastPurchaseDate)) {
@@ -172,6 +181,7 @@ class CustomerRepository {
                 : null;
 
              transactions.add(TransactionRecord(
+              taxReceipt: taxReceipt,
               sale: sale,
               bike: bike,
               contract: contract,
@@ -197,6 +207,7 @@ class CustomerRepository {
             : null;
 
         transactions.add(TransactionRecord(
+          taxReceipt: taxReceipt,
           sale: sale,
           bike: bike,
           contract: contract,
@@ -320,6 +331,7 @@ class CustomerRepository {
     String? cnicFrontFilename,
     String? cnicBackFilename,
   }) async {
+    SignedLicense.ensureWritable();
     final customer = Customer()
       ..fullName = fullName
       ..cnicNumber = cnicNumber
@@ -342,8 +354,50 @@ class CustomerRepository {
     });
   }
 
+  /// Customer block of the statement PDF.
+  static Map<String, dynamic> statementHeader(CustomerWithTransactions data) => {
+        'fullName': data.customer.fullName,
+        'phoneNumber': data.customer.phoneNumber,
+        'cnicNumber': data.customer.cnicNumber,
+        'address': data.customer.address,
+      };
+
+  /// One row per purchase. For installments "paid" is everything received
+  /// on the contract (down payment + all installments), not just the down
+  /// payment stored on the sale.
+  static List<Map<String, dynamic>> statementRows(CustomerWithTransactions data) {
+    final dateFormat = DateFormat('dd/MM/yyyy');
+    return data.transactions.map((tx) {
+      final contract = tx.contract;
+      final total = tx.isInstallment
+          ? (contract?.totalAmount ?? tx.sale.totalAmount)
+          : tx.sale.totalAmount;
+      final paid = tx.isInstallment
+          ? (contract?.totalPaid ?? tx.sale.receivedAmount)
+          : (tx.sale.receivedAmount > 0 ? tx.sale.receivedAmount : tx.sale.totalAmount);
+      final remaining = total - paid;
+      final tax = (tx.taxReceipt?.taxPaisa ?? 0) / 100;
+      return <String, dynamic>{
+        'date': dateFormat.format(tx.sale.saleDate),
+        'vehicle': '${tx.bike.model} ${tx.bike.brand}',
+        'type': tx.isInstallment ? 'Installment' : 'Cash',
+        'totalPrice': total + tax,
+        'amountPaid': paid + tax,
+        if (tx.taxReceipt != null) 'saleTax': tax,
+        'amountRemaining': remaining < 0 ? 0.0 : remaining,
+      };
+    }).toList();
+  }
+
+  /// True if another customer (not [exceptId]) already uses [cnic].
+  Future<bool> isCnicTaken(String cnic, {int? exceptId}) async {
+    final matches = await _isar.customers.filter().cnicNumberEqualTo(cnic).findAll();
+    return matches.any((c) => c.id != exceptId);
+  }
+
   /// Update an existing customer
   Future<void> updateCustomer(Customer customer) async {
+    SignedLicense.ensureWritable();
     // Check if another customer with same CNIC exists (excluding self)
     final existingList = await _isar.customers
         .filter()
@@ -369,6 +423,7 @@ class CustomerRepository {
 
   /// Delete a customer
   Future<void> deleteCustomer(int id) async {
+    SignedLicense.ensureWritable();
     if (!await canDeleteCustomer(id)) {
       throw Exception('Cannot delete customer with existing sales history');
     }
@@ -378,39 +433,15 @@ class CustomerRepository {
     });
   }
 
-  /// Delete customer and ALL associated transaction history
+  /// Delete customer and ALL associated transaction history. Each sale is
+  /// fully reversed (bike freed, contract/payments/witnesses/revenue removed).
   Future<void> deleteCustomerWithHistory(int customerId) async {
+    SignedLicense.ensureWritable();
     await _isar.writeTxn(() async {
-      // 1. Get all sales for this customer
       final sales = await _isar.sales.filter().customerIdEqualTo(customerId).findAll();
-      
       for (final sale in sales) {
-        // 2. Handle installments data
-        if (sale.saleType == SaleType.installment && sale.installmentContractId != null) {
-          // Delete all payments for this contract
-          await _isar.payments.filter()
-              .contractIdEqualTo(sale.installmentContractId!)
-              .deleteAll();
-          
-          // Delete the contract itself
-          await _isar.installmentContracts.delete(sale.installmentContractId!);
-          
-          // Delete witnesses linked to contract
-          await _isar.witness.filter()
-              .contractIdEqualTo(sale.installmentContractId!)
-              .deleteAll();
-        } else {
-          // 3. Handle cash sale witnesses (negated IDs)
-          await _isar.witness.filter()
-              .contractIdEqualTo(-sale.id)
-              .deleteAll();
-        }
+        await reverseSaleInTxn(_isar, sale);
       }
-
-      // 4. Delete all sales records
-      await _isar.sales.filter().customerIdEqualTo(customerId).deleteAll();
-
-      // 5. Delete the customer record
       await _isar.customers.delete(customerId);
     });
   }

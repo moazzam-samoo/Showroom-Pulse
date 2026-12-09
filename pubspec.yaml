@@ -1,7 +1,7 @@
 name: tahir_showroom
 description: Motorcycle Showroom Solution for All local Showrooms
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.5+5
 
 environment:
   sdk: '>=3.2.0 <4.0.0'
@@ -21,8 +21,16 @@ dependencies:
   path: ^1.8.3
   
   # Database
-  isar: ^3.1.0+1
-  isar_flutter_libs: ^3.1.0+1
+  showroom_license:
+    path: packages/showroom_license
+  showroom_domain:
+    path: packages/showroom_domain
+  showroom_sync:
+    path: packages/showroom_sync
+  showroom_firestore:
+    path: packages/showroom_firestore
+  isar_community: ^3.4.1
+  isar_community_flutter_libs: ^3.4.1
   
   # Fonts
   google_fonts: ^6.1.0
@@ -52,6 +60,8 @@ dependencies:
   
   # PDF Generation
   pdf: ^3.11.1
+  showroom_pdf:
+    path: packages/showroom_pdf
   printing: ^5.13.3
   
 
@@ -67,11 +77,17 @@ dependencies:
   # Firebase (Remote License Management)
   firebase_core: ^3.13.0
   cloud_firestore: ^5.6.9
+  # Go Online: the owner's cloud login (spike S3, Q7)
+  firebase_auth: ^5.7.0
+  http: ^1.2.0
+  qr_flutter: ^4.1.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  integration_test:
+    sdk: flutter
   flutter_lints: ^3.0.1
-  isar_generator: ^3.1.0+1
+  isar_community_generator: ^3.4.1
   build_runner: ^2.4.6
 
 flutter:
@@ -79,5 +95,7 @@ flutter:
   
   assets:
     - assets/app_icon.ico
+    - assets/pay/
     - assets/app_logo.jpeg
     - assets/imcs_logo.jpg
+    - assets/background.png

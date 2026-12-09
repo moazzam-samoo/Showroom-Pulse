@@ -1,0 +1,20 @@
+name: sync_spike
+description: Developer tool for spike S3. FirestoreSyncStore over the Firestore REST API, a live contract test and a speed/cost benchmark against a scratch area of the real project. Never shipped.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+
+dependencies:
+  googleapis_auth: ^1.6.0
+  http: ^1.2.0
+  license_admin:
+    path: ../license_admin
+  showroom_firestore:
+    path: ../../packages/showroom_firestore
+  showroom_sync:
+    path: ../../packages/showroom_sync
+
+dev_dependencies:
+  test: ^1.25.0

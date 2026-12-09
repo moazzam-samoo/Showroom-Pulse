@@ -1,15 +1,18 @@
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
+import 'package:tahir_showroom/app/data/models/sync_key.dart';
 import 'package:tahir_showroom/app/data/models/purchase_batch.dart';
 
 part 'supplier.g.dart';
 
 @collection
-class Supplier {
+class Supplier with SyncKeyed {
   Id id = Isar.autoIncrement;
 
   late String name;
   
-  @Index(unique: true, replace: true)
+  // Not unique at the DB level: CNIC is optional (empty for many dealers).
+  // Uniqueness of non-empty CNICs is enforced by SupplierService.
+  @Index()
   late String cnic;
   
   late String phone;

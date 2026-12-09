@@ -1,0 +1,31 @@
+{
+  "hosting": {
+    "site": "showroompulse",
+    "public": "website/public",
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "cleanUrls": true,
+    "trailingSlash": true,
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          { "key": "X-Content-Type-Options", "value": "nosniff" },
+          { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+          { "key": "X-Frame-Options", "value": "SAMEORIGIN" }
+        ]
+      },
+      {
+        "source": "/review{,/**}",
+        "headers": [
+          { "key": "Referrer-Policy", "value": "no-referrer" },
+          { "key": "Cache-Control", "value": "no-store" },
+          { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+          { "key": "Content-Security-Policy", "value": "default-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://firestore.googleapis.com; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" }
+        ]
+      }
+    ]
+  },
+  "firestore": {
+    "rules": "firebase/firestore.rules"
+  }
+}

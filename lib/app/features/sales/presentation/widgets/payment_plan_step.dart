@@ -5,6 +5,8 @@ import 'package:tahir_showroom/app/core/constants/app_colors.dart';
 import 'package:tahir_showroom/app/core/constants/app_spacing.dart';
 import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/sale.dart';
+import 'package:tahir_showroom/app/data/models/sales_tax.dart';
+import 'package:tahir_showroom/app/features/sales/domain/sales_tax_service.dart';
 import 'package:tahir_showroom/app/features/sales/presentation/controllers/new_sale_controller.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:tahir_showroom/app/core/constants/app_radius.dart';
@@ -20,7 +22,6 @@ class PaymentPlanStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = Get.find<NewSaleController>();
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return SingleChildScrollView(
       child: Column(
@@ -57,6 +58,39 @@ class PaymentPlanStep extends StatelessWidget {
             } else {
               return _buildInstallmentForm(context, controller);
             }
+          }),
+          Obx(() {
+            final config = controller.taxConfig.value;
+            if (config?.enabled != true) return const SizedBox.shrink();
+            final error = controller.taxError.value;
+            final quote = controller.taxQuote.value;
+            final installment = controller.saleType.value == SaleType.installment;
+            final calculation = controller.calculationResult.value;
+            final amount = installment ? calculation?.grandTotal : (quote?.netPaisa ?? 0) / 100;
+            final down = SalesTaxService.parsePaisa(controller.downPaymentController.text) ?? 0;
+            final net = amount == null ? null : (amount * 100).round();
+            return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(config!.mode == TaxPriceMode.included ? 'Taxes · price includes tax' : 'Taxes · added to entered price'),
+                for (final rule in controller.verifiedTaxRules)
+                  _VerifiedTaxFields(
+                    key: ValueKey('${controller.taxInputContext.value}-${rule.key}'),
+                    rule: rule,
+                    controller: controller,
+                  ),
+                if (error != null) Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                if (quote == null && error == null) const Text('No applicable tax'),
+                if (quote != null) ...[
+                  if (quote.requiresRegistration)
+                    const Text('Estimate only. Add the showroom STRN under Tax options to collect federal sales tax.'),
+                  for (final line in quote.lines)
+                    Text('${line.name}: ${SalesTaxService.money(line.amountPaisa)}'),
+                  if (net != null) Text('Total including tax: ${SalesTaxService.money(net + quote.taxPaisa)}'),
+                  if (installment) Text('Collect now: ${SalesTaxService.money(down + quote.taxPaisa)}'),
+                ],
+              ],
+            )));
           }),
         ],
       ),
@@ -350,4 +384,36 @@ class PaymentPlanStep extends StatelessWidget {
       ],
     );
   }
+}
+
+class _VerifiedTaxFields extends StatefulWidget {
+  const _VerifiedTaxFields({super.key, required this.rule, required this.controller});
+  final TaxRule rule;
+  final NewSaleController controller;
+
+  @override
+  State<_VerifiedTaxFields> createState() => _VerifiedTaxFieldsState();
+}
+
+class _VerifiedTaxFieldsState extends State<_VerifiedTaxFields> {
+  String _amount = '';
+  String _reference = '';
+
+  void _update() => widget.controller.updateTaxBase(widget.rule.key, _amount, _reference);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(children: [
+      Expanded(child: TextFormField(
+        decoration: InputDecoration(labelText: '${widget.rule.name} verified value (Rs)'),
+        onChanged: (text) { _amount = text; _update(); },
+      )),
+      const SizedBox(width: 12),
+      Expanded(child: TextFormField(
+        decoration: const InputDecoration(labelText: 'Valuation reference'),
+        onChanged: (text) { _reference = text; _update(); },
+      )),
+    ]),
+  );
 }

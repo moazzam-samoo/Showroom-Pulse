@@ -3,10 +3,10 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:archive/archive.dart';
+import 'package:archive/archive_io.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
 
 import 'isar_service.dart';
 import 'file_service.dart';
@@ -22,6 +22,10 @@ import '../../data/models/purchase_batch.dart';
 import '../../data/models/sale.dart';
 import '../../data/models/expense.dart';
 import '../../data/models/investment.dart';
+import '../../data/models/isar_schemas.dart';
+import '../../data/models/sales_tax.dart';
+import '../../data/models/sync_key.dart';
+import '../../features/sales/domain/sales_tax_service.dart';
 
 /// BackupService — Handles database export and import operations
 ///
@@ -43,99 +47,75 @@ class BackupService {
   //  EXPORT (V2 — JSON-based)
   // ═══════════════════════════════════════════════════════════
 
-  Future<String?> exportBackup({Function(String)? onProgress}) async {
+  /// Writes a backup ZIP straight to [path]. Files are streamed into the
+  /// archive one by one, so large Media folders are never held in memory.
+  Future<String?> exportBackupTo(String path, {Function(String)? onProgress}) async {
+    final stagingDir = Directory(p.join(_fileService.rootPath, 'BackupStaging'));
     try {
       onProgress?.call('Preparing backup...');
-
-      // 1. Create temp staging directory
-      final tempDir = await getTemporaryDirectory();
-      final stagingDir = Directory(p.join(tempDir.path, 'tahir_backup_staging'));
-      if (await stagingDir.exists()) {
-        await stagingDir.delete(recursive: true);
-      }
+      if (await stagingDir.exists()) await stagingDir.delete(recursive: true);
       await stagingDir.create(recursive: true);
 
-      // 2. Export all data as JSON
       onProgress?.call('Serializing data...');
-      final data = await _exportDataAsJson();
-      final dataJsonString = const JsonEncoder.withIndent('  ').convert(data);
       final dataFile = File(p.join(stagingDir.path, 'data.json'));
-      await dataFile.writeAsString(dataJsonString);
+      await dataFile.writeAsString(
+        const JsonEncoder.withIndent('  ').convert(await exportDataAsJson()),
+      );
 
-      // 3. Build manifest
       onProgress?.call('Gathering statistics...');
-      final manifest = await _buildManifest();
       final manifestFile = File(p.join(stagingDir.path, 'manifest.json'));
       await manifestFile.writeAsString(
-        const JsonEncoder.withIndent('  ').convert(manifest),
+        const JsonEncoder.withIndent('  ').convert(await _buildManifest()),
       );
 
-      // 4. Build ZIP archive
       onProgress?.call('Creating backup archive...');
-      final archive = Archive();
+      await File(path).parent.create(recursive: true);
+      final encoder = ZipFileEncoder()..create(path);
+      try {
+        await encoder.addFile(manifestFile, 'manifest.json');
+        await encoder.addFile(dataFile, 'data.json');
 
-      // Add manifest
-      final manifestBytes = await manifestFile.readAsBytes();
-      archive.addFile(
-        ArchiveFile('manifest.json', manifestBytes.length, manifestBytes),
-      );
-
-      // Add data.json
-      final dataBytes = await dataFile.readAsBytes();
-      archive.addFile(
-        ArchiveFile('data.json', dataBytes.length, dataBytes),
-      );
-
-      // Add media files (if any exist)
-      onProgress?.call('Adding media files...');
-      final mediaDir = Directory(_fileService.mediaPath);
-      if (await mediaDir.exists()) {
-        await _addDirectoryToArchive(archive, mediaDir, 'media');
+        onProgress?.call('Adding media files...');
+        final mediaDir = Directory(_fileService.mediaPath);
+        if (await mediaDir.exists()) {
+          await for (final entity in mediaDir.list(recursive: true)) {
+            if (entity is File) {
+              final rel = p.relative(entity.path, from: mediaDir.path).replaceAll(r'\', '/');
+              await encoder.addFile(entity, 'media/$rel');
+            }
+          }
+        }
+      } finally {
+        await encoder.close();
       }
 
-      // 5. Encode ZIP
-      onProgress?.call('Compressing...');
-      final zipData = ZipEncoder().encode(archive);
-      if (zipData == null) {
-        debugPrint('BackupService: ZIP encoding returned null');
-        return null;
-      }
-
-      // 6. Let user pick save location
-      final dateStamp = DateFormat('yyyy-MM-dd_HHmm').format(DateTime.now());
-      final defaultFileName = 'ShowroomPulse_Backup_$dateStamp.showroompulse';
-
-      final savePath = await FilePicker.platform.saveFile(
-        dialogTitle: 'Save Backup File',
-        fileName: defaultFileName,
-        type: FileType.custom,
-        allowedExtensions: ['showroompulse'],
-      );
-
-      if (savePath == null) {
-        debugPrint('BackupService: User cancelled save dialog');
-        return null;
-      }
-
-      // 7. Write to chosen location
-      onProgress?.call('Saving backup...');
-      final outputFile = File(savePath);
-      await outputFile.writeAsBytes(zipData);
-
-      // 8. Cleanup staging
-      await stagingDir.delete(recursive: true);
-
-      final fileSizeMB = (await outputFile.length()) / (1024 * 1024);
-      debugPrint(
-        'BackupService: V2 backup saved to $savePath '
-        '(${fileSizeMB.toStringAsFixed(2)} MB)',
-      );
-
-      return savePath;
+      final fileSizeMB = (await File(path).length()) / (1024 * 1024);
+      debugPrint('BackupService: backup saved to $path (${fileSizeMB.toStringAsFixed(2)} MB)');
+      return path;
     } catch (e) {
       debugPrint('BackupService: Export failed — $e');
       return null;
+    } finally {
+      try {
+        if (await stagingDir.exists()) await stagingDir.delete(recursive: true);
+      } catch (_) {}
     }
+  }
+
+  /// Asks where to save first, then writes the backup there.
+  Future<String?> exportBackup({Function(String)? onProgress}) async {
+    final dateStamp = DateFormat('yyyy-MM-dd_HHmm').format(DateTime.now());
+    final savePath = await FilePicker.platform.saveFile(
+      dialogTitle: 'Save Backup File',
+      fileName: 'ShowroomPulse_Backup_$dateStamp.showroompulse',
+      type: FileType.custom,
+      allowedExtensions: ['showroompulse'],
+    );
+    if (savePath == null) {
+      debugPrint('BackupService: User cancelled save dialog');
+      return null;
+    }
+    return exportBackupTo(savePath, onProgress: onProgress);
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -199,10 +179,23 @@ class BackupService {
       final hasDataJson = archive.findFile('data.json') != null;
       final hasIsarDb = archive.findFile('database/default.isar') != null;
 
-      if (hasDataJson) {
-        return await _importV2(archive, onProgress: onProgress);
-      } else if (hasIsarDb) {
-        return await _importV1Legacy(archive, onProgress: onProgress);
+      if (hasDataJson || hasIsarDb) {
+        // Hold the cloud publish BEFORE the live data changes: a publish
+        // that ran between the swap and the hold would send the restored
+        // data without the owner's yes. If the hold cannot be written,
+        // nothing is restored.
+        final hold = _fileService.cloudPublishHoldMarker;
+        final heldBefore = await hold.exists() ? await hold.readAsString() : null;
+        await hold.writeAsString('backup restore', flush: true);
+        var ok = false;
+        try {
+          ok = hasDataJson
+              ? await _importV2(archive, onProgress: onProgress)
+              : await _importV1Legacy(archive, onProgress: onProgress);
+        } finally {
+          if (!ok) await _restoreHold(heldBefore);
+        }
+        return ok;
       } else {
         debugPrint('BackupService: No data.json or database found');
         return false;
@@ -216,6 +209,20 @@ class BackupService {
     }
   }
 
+  /// The data did not change: the hold goes back to what it was.
+  Future<void> _restoreHold(String? before) async {
+    try {
+      final hold = _fileService.cloudPublishHoldMarker;
+      if (before == null) {
+        if (await hold.exists()) await hold.delete();
+      } else {
+        await hold.writeAsString(before, flush: true);
+      }
+    } catch (e) {
+      debugPrint('BackupService: cloud hold not put back — $e');
+    }
+  }
+
   // ═══════════════════════════════════════════════════════════
   //  V2 IMPORT — JSON-based (new format)
   // ═══════════════════════════════════════════════════════════
@@ -224,6 +231,7 @@ class BackupService {
     Archive archive, {
     Function(String)? onProgress,
   }) async {
+    final validateDir = Directory(p.join(_fileService.rootPath, 'RestoreValidate'));
     try {
       // 1. Parse data.json
       onProgress?.call('Parsing data...');
@@ -232,33 +240,115 @@ class BackupService {
         utf8.decode(dataFile.content as List<int>),
       ) as Map<String, dynamic>;
 
-      // 2. Close Isar and clear database
-      onProgress?.call('Closing database...');
-      await _isarService.isar.close(deleteFromDisk: true);
+      // 2. Build the new database in a separate folder. Any bad record fails
+      //    here, while the live database is still untouched.
+      onProgress?.call('Validating records...');
+      await _clearDirectory(validateDir.path);
+      final tmpIsar = await _openIsarAt(validateDir.path);
+      try {
+        await deserializeAllData(dataJson, target: tmpIsar);
+        await SalesTaxService.rotateReceiptSeries(tmpIsar);
+      } finally {
+        await tmpIsar.close();
+      }
 
-      await _clearDirectory(_fileService.databasePath);
-
-      // 3. Clear and restore media
-      onProgress?.call('Restoring media files...');
-      await _clearDirectory(_fileService.mediaPath);
-      await _extractMedia(archive);
-
-      // 4. Open fresh Isar
-      onProgress?.call('Opening fresh database...');
-      await _reopenIsar();
-
-      // 5. Deserialize all data into Isar
-      onProgress?.call('Restoring records...');
-      await _deserializeAllData(dataJson);
+      // 3. Swap the validated database + media into place.
+      final newDbFile = File(p.join(validateDir.path, '$_validateDbName.isar'));
+      await _swapInRestore(archive, newDbFile, onProgress: onProgress);
 
       debugPrint('BackupService: V2 import completed successfully');
       return true;
     } catch (e) {
       debugPrint('BackupService: V2 import failed — $e');
+      await _ensureLiveIsarOpen();
+      return false;
+    } finally {
+      try {
+        if (await validateDir.exists()) await validateDir.delete(recursive: true);
+      } catch (_) {}
+    }
+  }
+
+  /// Replaces the live database file with [newDbFile] and the Media folder
+  /// with the archive's media. Media is extracted to a side folder first and
+  /// a pre-restore snapshot of the live DB is kept in Checkpoints/, so a
+  /// failure part-way rolls back to the previous state.
+  Future<void> _swapInRestore(
+    Archive archive,
+    File newDbFile, {
+    Function(String)? onProgress,
+  }) async {
+    final root = _fileService.rootPath;
+    final mediaNew = p.join(root, 'Media_restore');
+    final mediaOld = p.join(root, 'Media_old');
+
+    onProgress?.call('Extracting media files...');
+    await _clearDirectory(mediaNew);
+    await _extractMedia(archive, mediaNew);
+
+    onProgress?.call('Saving safety snapshot...');
+    await Directory(_fileService.checkpointPath).create(recursive: true);
+    final stamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
+    final snapshot = p.join(_fileService.checkpointPath, 'pre_restore_$stamp.isar');
+    await _isarService.isar.copyToFile(snapshot);
+
+    onProgress?.call('Replacing database...');
+    final liveDb = File(p.join(_fileService.databasePath, 'default.isar'));
+    await _isarService.isar.close();
+    try {
+      await newDbFile.copy(liveDb.path);
+      await _reopenIsar();
+    } catch (e) {
+      await File(snapshot).copy(liveDb.path);
+      await _reopenIsar();
+      rethrow;
+    }
+
+    onProgress?.call('Replacing media files...');
+    final media = Directory(_fileService.mediaPath);
+    var liveMediaMoved = false;
+    try {
+      debugFailAt?.call('media-start');
+      if (await Directory(mediaOld).exists()) {
+        await Directory(mediaOld).delete(recursive: true);
+      }
+      if (await media.exists()) {
+        await media.rename(mediaOld);
+        liveMediaMoved = true;
+      }
+      debugFailAt?.call('media-between-renames');
+      await Directory(mediaNew).rename(_fileService.mediaPath);
+    } catch (_) {
+      // Roll back BOTH: the old media folder and the pre-restore database.
+      if (liveMediaMoved && await Directory(mediaOld).exists()) {
+        if (await media.exists()) await media.delete(recursive: true);
+        await Directory(mediaOld).rename(_fileService.mediaPath);
+      }
+      try {
+        if (await Directory(mediaNew).exists()) await Directory(mediaNew).delete(recursive: true);
+      } catch (_) {}
+      if (_isarService.isar.isOpen) await _isarService.isar.close();
+      await File(snapshot).copy(liveDb.path);
+      await _reopenIsar();
+      rethrow;
+    }
+    try {
+      await Directory(mediaOld).delete(recursive: true);
+    } catch (_) {}
+  }
+
+  /// Tests only: called with the name of each restore phase, so a test can
+  /// throw there and check the rollback.
+  @visibleForTesting
+  static void Function(String phase)? debugFailAt;
+
+  Future<void> _ensureLiveIsarOpen() async {
+    try {
+      if (!_isarService.isar.isOpen) await _reopenIsar();
+    } catch (_) {
       try {
         await _reopenIsar();
       } catch (_) {}
-      return false;
     }
   }
 
@@ -270,45 +360,34 @@ class BackupService {
     Archive archive, {
     Function(String)? onProgress,
   }) async {
+    final validateDir = Directory(p.join(_fileService.rootPath, 'RestoreValidate'));
     try {
-      // 1. Close current Isar
-      onProgress?.call('Closing database...');
-      await _isarService.isar.close(deleteFromDisk: true);
-
-      // 2. Clear database directory
-      onProgress?.call('Clearing old data...');
-      await _clearDirectory(_fileService.databasePath);
-
-      // 3. Clear and restore media
-      onProgress?.call('Restoring media files...');
-      await _clearDirectory(_fileService.mediaPath);
-      await _extractMedia(archive);
-
-      // 4. Extract database file
-      onProgress?.call('Restoring database...');
-      for (final file in archive) {
-        if (file.isFile && file.name.startsWith('database/')) {
-          final relativePath = file.name.substring('database/'.length);
-          final outputPath =
-              p.join(_fileService.databasePath, relativePath);
-          final outputFile = File(outputPath);
-          await outputFile.parent.create(recursive: true);
-          await outputFile.writeAsBytes(file.content as List<int>);
-        }
+      // 1. Extract the legacy DB into a side folder and make sure it opens.
+      onProgress?.call('Validating database...');
+      await _clearDirectory(validateDir.path);
+      final dbEntry = archive.findFile('database/default.isar')!;
+      final newDbFile = File(p.join(validateDir.path, '$_validateDbName.isar'));
+      await newDbFile.writeAsBytes(dbEntry.content as List<int>);
+      final tmpIsar = await _openIsarAt(validateDir.path);
+      try {
+        await SalesTaxService.rotateReceiptSeries(tmpIsar);
+      } finally {
+        await tmpIsar.close();
       }
 
-      // 5. Re-open Isar
-      onProgress?.call('Restarting database...');
-      await _reopenIsar();
+      // 2. Swap it in.
+      await _swapInRestore(archive, newDbFile, onProgress: onProgress);
 
       debugPrint('BackupService: V1 legacy import completed');
       return true;
     } catch (e) {
       debugPrint('BackupService: V1 import failed — $e');
-      try {
-        await _reopenIsar();
-      } catch (_) {}
+      await _ensureLiveIsarOpen();
       return false;
+    } finally {
+      try {
+        if (await validateDir.exists()) await validateDir.delete(recursive: true);
+      } catch (_) {}
     }
   }
 
@@ -316,9 +395,13 @@ class BackupService {
   //  DATA SERIALIZATION (Export)
   // ═══════════════════════════════════════════════════════════
 
-  Future<Map<String, dynamic>> _exportDataAsJson() async {
+  @visibleForTesting
+  Future<Map<String, dynamic>> exportDataAsJson() async {
     final isar = _isarService.isar;
+    return isar.txn(() => _exportSnapshot(isar));
+  }
 
+  Future<Map<String, dynamic>> _exportSnapshot(Isar isar) async {
     // Fetch all records
     final bikes = await isar.bikes.where().findAll();
     final customers = await isar.customers.where().findAll();
@@ -332,6 +415,9 @@ class BackupService {
     final investments = await isar.investments.where().findAll();
     final settingsList = await isar.appSettings.where().findAll();
     final users = await isar.users.where().findAll();
+    final taxConfig = await isar.taxConfigs.get(1);
+    final taxRecords = await isar.saleTaxRecords.where().findAll();
+    final remittances = await isar.taxRemittances.where().findAll();
 
     // Load IsarLinks before serialization
     for (final bike in bikes) {
@@ -342,18 +428,21 @@ class BackupService {
     }
 
     return {
-      'bikes': bikes.map(_bikeToMap).toList(),
-      'customers': customers.map(_customerToMap).toList(),
-      'installmentContracts': contracts.map(_contractToMap).toList(),
-      'payments': payments.map(_paymentToMap).toList(),
-      'witnesses': witnesses.map(_witnessToMap).toList(),
-      'sales': sales.map(_saleToMap).toList(),
-      'suppliers': suppliers.map(_supplierToMap).toList(),
-      'purchaseBatches': batches.map(_batchToMap).toList(),
-      'expenses': expenses.map(_expenseToMap).toList(),
-      'investments': investments.map(_investmentToMap).toList(),
-      'appSettings': settingsList.map(_settingsToMap).toList(),
+      'bikes': bikes.map((x) => {..._bikeToMap(x), ...x.syncKeyJson}).toList(),
+      'customers': customers.map((x) => {..._customerToMap(x), ...x.syncKeyJson}).toList(),
+      'installmentContracts': contracts.map((x) => {..._contractToMap(x), ...x.syncKeyJson}).toList(),
+      'payments': payments.map((x) => {..._paymentToMap(x), ...x.syncKeyJson}).toList(),
+      'witnesses': witnesses.map((x) => {..._witnessToMap(x), ...x.syncKeyJson}).toList(),
+      'sales': sales.map((x) => {..._saleToMap(x), ...x.syncKeyJson}).toList(),
+      'suppliers': suppliers.map((x) => {..._supplierToMap(x), ...x.syncKeyJson}).toList(),
+      'purchaseBatches': batches.map((x) => {..._batchToMap(x), ...x.syncKeyJson}).toList(),
+      'expenses': expenses.map((x) => {..._expenseToMap(x), ...x.syncKeyJson}).toList(),
+      'investments': investments.map((x) => {..._investmentToMap(x), ...x.syncKeyJson}).toList(),
+      'appSettings': settingsList.map((x) => {..._settingsToMap(x), ...x.syncKeyJson}).toList(),
       'users': users.map(_userToMap).toList(),
+      'taxConfig': taxConfig?.toJson(),
+      'saleTaxRecords': taxRecords.map((record) => record.toJson()).toList(),
+      'taxRemittances': remittances.map((entry) => entry.toJson()).toList(),
     };
   }
 
@@ -387,6 +476,10 @@ class BackupService {
         'purchaserCnic': b.purchaserCnic,
         'purchaserCnicFrontFilename': b.purchaserCnicFrontFilename,
         'purchaserCnicBackFilename': b.purchaserCnicBackFilename,
+        'isDealerPapersCollected': b.isDealerPapersCollected,
+        'dealerPapersPromisedDate': b.dealerPapersPromisedDate?.toIso8601String(),
+        'isCustomerPapersDelivered': b.isCustomerPapersDelivered,
+        'customerPapersPromisedDate': b.customerPapersPromisedDate?.toIso8601String(),
       };
 
   Map<String, dynamic> _customerToMap(Customer c) => {
@@ -511,6 +604,7 @@ class BackupService {
         'profitAmount': i.profitAmount,
         'saleId': i.saleId,
         'installmentContractId': i.installmentContractId,
+        'expenseId': i.expenseId,
         'returnPersonal': i.returnPersonal,
         'returnPartnership': i.returnPartnership,
         'returnOther': i.returnOther,
@@ -518,6 +612,7 @@ class BackupService {
       };
 
   Map<String, dynamic> _settingsToMap(AppSettings s) => {
+        'mainBranchUid': s.mainBranchUid,
         'id': s.id,
         'defaultMarkupPercentage': s.defaultMarkupPercentage,
         'automaticLateFeeEnabled': s.automaticLateFeeEnabled,
@@ -555,8 +650,38 @@ class BackupService {
   //  DATA DESERIALIZATION (Import V2)
   // ═══════════════════════════════════════════════════════════
 
-  Future<void> _deserializeAllData(Map<String, dynamic> data) async {
-    final isar = _isarService.isar;
+  @visibleForTesting
+  /// Refuses a backup in which two records of one table share a uid: in
+  /// the cloud they would be one record and one would be lost. Checked
+  /// before anything is written.
+  static void checkUniqueUids(Map<String, dynamic> data) {
+    void check(String table, Object? rows) {
+      if (rows is! List) return;
+      final seen = <String>{};
+      for (final r in rows) {
+        if (r is! Map) continue;
+        final uid = r['uid'];
+        if (uid is String && uid.isNotEmpty && !seen.add(uid)) {
+          throw FormatException('This backup is damaged: two $table records have the same id ($uid).');
+        }
+      }
+    }
+
+    for (final e in data.entries) {
+      check(e.key, e.value);
+      if (e.value is Map) {
+        for (final inner in (e.value as Map).entries) {
+          check('${inner.key}', inner.value);
+        }
+      }
+    }
+  }
+
+  Future<void> deserializeAllData(Map<String, dynamic> data, {Isar? target}) async {
+    final isar = target ?? _isarService.isar;
+    checkUniqueUids(data);
+
+
 
     // --- Phase A: Import independent collections first ---
 
@@ -643,6 +768,7 @@ class BackupService {
 
     final sales = _deserializeSales(data['sales']);
     await isar.writeTxn(() => isar.sales.putAll(sales));
+    await _restoreTaxes(isar, data, sales.map((sale) => sale.id).toSet());
 
     final expenses = _deserializeExpenses(data['expenses']);
     await isar.writeTxn(() => isar.expenses.putAll(expenses));
@@ -663,6 +789,7 @@ class BackupService {
   Bike _mapToBike(Map<String, dynamic> m) {
     final b = Bike()
       ..id = m['id'] as int
+      ..readSyncKey(m)
       ..engineNumber = m['engineNumber'] as String
       ..chassisNumber = m['chassisNumber'] as String
       ..model = m['model'] as String
@@ -687,7 +814,15 @@ class BackupService {
       ..purchaserPhone = m['purchaserPhone'] as String?
       ..purchaserCnic = m['purchaserCnic'] as String?
       ..purchaserCnicFrontFilename = m['purchaserCnicFrontFilename'] as String?
-      ..purchaserCnicBackFilename = m['purchaserCnicBackFilename'] as String?;
+      ..purchaserCnicBackFilename = m['purchaserCnicBackFilename'] as String?
+      ..isDealerPapersCollected = m['isDealerPapersCollected'] as bool? ?? false
+      ..dealerPapersPromisedDate = m['dealerPapersPromisedDate'] != null
+          ? DateTime.parse(m['dealerPapersPromisedDate'] as String)
+          : null
+      ..isCustomerPapersDelivered = m['isCustomerPapersDelivered'] as bool? ?? false
+      ..customerPapersPromisedDate = m['customerPapersPromisedDate'] != null
+          ? DateTime.parse(m['customerPapersPromisedDate'] as String)
+          : null;
     return b;
   }
 
@@ -696,6 +831,7 @@ class BackupService {
     return list.map((m) {
       return Customer()
         ..id = m['id'] as int
+        ..readSyncKey(m)
         ..fullName = m['fullName'] as String
         ..fatherName = m['fatherName'] as String?
         ..cnicNumber = m['cnicNumber'] as String
@@ -715,6 +851,7 @@ class BackupService {
     return list.map((m) {
       return Supplier()
         ..id = m['id'] as int
+        ..readSyncKey(m)
         ..name = m['name'] as String
         ..cnic = m['cnic'] as String
         ..phone = m['phone'] as String
@@ -726,6 +863,7 @@ class BackupService {
   PurchaseBatch _mapToPurchaseBatch(Map<String, dynamic> m) {
     return PurchaseBatch()
       ..id = m['id'] as int
+      ..readSyncKey(m)
       ..purchaseDate = DateTime.parse(m['purchaseDate'] as String)
       ..totalAmount = (m['totalAmount'] as num).toDouble()
       ..totalUnits = m['totalUnits'] as int
@@ -737,6 +875,7 @@ class BackupService {
     return list.map((m) {
       return InstallmentContract()
         ..id = m['id'] as int
+        ..readSyncKey(m)
         ..bikeId = m['bikeId'] as int
         ..customerId = m['customerId'] as int
         ..cashPrice = (m['cashPrice'] as num).toDouble()
@@ -773,6 +912,7 @@ class BackupService {
     return list.map((m) {
       return Payment()
         ..id = m['id'] as int
+        ..readSyncKey(m)
         ..contractId = m['contractId'] as int
         ..amount = (m['amount'] as num).toDouble()
         ..paymentDate = DateTime.parse(m['paymentDate'] as String)
@@ -793,6 +933,7 @@ class BackupService {
     return list.map((m) {
       return Witness()
         ..id = m['id'] as int
+        ..readSyncKey(m)
         ..fullName = m['fullName'] as String
         ..cnicNumber = m['cnicNumber'] as String
         ..phoneNumber = m['phoneNumber'] as String
@@ -810,6 +951,7 @@ class BackupService {
     return list.map((m) {
       return Sale()
         ..id = m['id'] as int
+        ..readSyncKey(m)
         ..saleDate = DateTime.parse(m['saleDate'] as String)
         ..saleType = SaleType.values[m['saleType'] as int]
         ..bikeId = m['bikeId'] as int
@@ -828,6 +970,7 @@ class BackupService {
     return list.map((m) {
       return Expense()
         ..id = m['id'] as int
+        ..readSyncKey(m)
         ..category = m['category'] as String
         ..amount = (m['amount'] as num).toDouble()
         ..date = DateTime.parse(m['date'] as String)
@@ -840,6 +983,7 @@ class BackupService {
     return list.map((m) {
       return Investment()
         ..id = m['id'] as int
+        ..readSyncKey(m)
         ..amount = (m['amount'] as num).toDouble()
         ..date = DateTime.parse(m['date'] as String)
         ..type = InvestmentTypeEnum.values[m['type'] as int]
@@ -850,6 +994,7 @@ class BackupService {
         ..profitAmount = (m['profitAmount'] as num?)?.toDouble() ?? 0.0
         ..saleId = m['saleId'] as int?
         ..installmentContractId = m['installmentContractId'] as int?
+        ..expenseId = m['expenseId'] as int?
         ..returnPersonal = (m['returnPersonal'] as num?)?.toDouble() ?? 0.0
         ..returnPartnership = (m['returnPartnership'] as num?)?.toDouble() ?? 0.0
         ..returnOther = (m['returnOther'] as num?)?.toDouble() ?? 0.0
@@ -862,6 +1007,8 @@ class BackupService {
     return list.map((m) {
       return AppSettings()
         ..id = m['id'] as int
+        ..readSyncKey(m)
+        ..mainBranchUid = m['mainBranchUid'] as String? ?? ''
         ..defaultMarkupPercentage = (m['defaultMarkupPercentage'] as num?)?.toDouble() ?? 40.0
         ..automaticLateFeeEnabled = m['automaticLateFeeEnabled'] as bool? ?? true
         ..lateFeePercentage = (m['lateFeePercentage'] as num?)?.toDouble() ?? 5.0
@@ -915,7 +1062,7 @@ class BackupService {
 
     return {
       'appName': 'Showroom Pulse',
-      'appVersion': '1.0.0',
+      'appVersion': '1.0.5',
       'formatVersion': 2,
       'backupDate': DateTime.now().toIso8601String(),
       'isarVersion': '3.1.0+1',
@@ -936,29 +1083,18 @@ class BackupService {
     };
   }
 
-  Future<void> _addDirectoryToArchive(
-    Archive archive,
-    Directory dir,
-    String archivePrefix,
-  ) async {
-    final entities = dir.listSync(recursive: true);
-    for (final entity in entities) {
-      if (entity is File) {
-        final relativePath =
-            p.relative(entity.path, from: dir.path).replaceAll('\\', '/');
-        final archivePath = '$archivePrefix/$relativePath';
-        final bytes = await entity.readAsBytes();
-        archive.addFile(ArchiveFile(archivePath, bytes.length, bytes));
-      }
-    }
-  }
-
-  Future<void> _extractMedia(Archive archive) async {
+  Future<void> _extractMedia(Archive archive, String targetDir) async {
+    final base = p.normalize(p.absolute(targetDir));
     for (final file in archive) {
       if (file.isFile && file.name.startsWith('media/')) {
         final relativePath = file.name.substring('media/'.length);
         if (relativePath.isEmpty) continue;
-        final outputPath = p.join(_fileService.mediaPath, relativePath);
+        final outputPath = p.normalize(p.join(base, relativePath));
+        // Zip-slip guard: never write outside the target folder.
+        if (!p.isWithin(base, outputPath)) {
+          debugPrint('BackupService: skipping unsafe archive entry ${file.name}');
+          continue;
+        }
         final outputFile = File(outputPath);
         await outputFile.parent.create(recursive: true);
         await outputFile.writeAsBytes(file.content as List<int>);
@@ -986,22 +1122,45 @@ class BackupService {
     await Directory(dirPath).create(recursive: true);
   }
 
+  static const _validateDbName = 'restore_validate';
+
+  Future<void> _restoreTaxes(Isar isar, Map<String, dynamic> data, Set<int> saleIds) async {
+    final rawConfig = data['taxConfig'] as Map<String, dynamic>?;
+    final config = rawConfig == null ? null : TaxConfig.fromJson(rawConfig);
+    if (config != null) SalesTaxService.validate(config);
+    final records = ((data['saleTaxRecords'] as List?) ?? []).cast<Map<String, dynamic>>()
+        .map(SaleTaxRecord.fromJson).toList();
+    final remittances = ((data['taxRemittances'] as List?) ?? []).cast<Map<String, dynamic>>()
+        .map(TaxRemittance.fromJson).toList();
+    final active = <int>{};
+    for (final record in records) {
+      if (record.netPaisa <= 0 || record.taxPaisa < 0 || record.lines.isEmpty ||
+          record.lines.any((line) => line.amountPaisa < 0) ||
+          record.lines.fold<int>(0, (sum, line) => sum + line.amountPaisa) != record.taxPaisa ||
+          record.netPaisa + record.taxPaisa != record.grossPaisa ||
+          record.upfrontPaisa < record.taxPaisa || record.upfrontPaisa > record.grossPaisa ||
+          (record.cancelledAt == null && (!saleIds.contains(record.saleId) || !active.add(record.saleId)))) {
+        throw const FormatException('Invalid tax receipt data');
+      }
+    }
+    if (remittances.any((entry) => entry.amountPaisa <= 0 || entry.reference.trim().isEmpty)) {
+      throw const FormatException('Invalid tax remittance data');
+    }
+    await isar.writeTxn(() async {
+      if (config != null) await isar.taxConfigs.put(config);
+      await isar.saleTaxRecords.putAll(records);
+      await isar.taxRemittances.putAll(remittances);
+    });
+  }
+
+  /// Opens a throw-away Isar instance in [dir] (different instance name so
+  /// it can coexist with the live 'default' instance).
+  Future<Isar> _openIsarAt(String dir) =>
+      Isar.open(allSchemas, directory: dir, name: _validateDbName);
+
   Future<void> _reopenIsar() async {
     final isar = await Isar.open(
-      [
-        BikeSchema,
-        CustomerSchema,
-        InstallmentContractSchema,
-        PaymentSchema,
-        WitnessSchema,
-        UserSchema,
-        AppSettingsSchema,
-        SupplierSchema,
-        PurchaseBatchSchema,
-        SaleSchema,
-        ExpenseSchema,
-        InvestmentSchema,
-      ],
+      allSchemas,
       directory: _fileService.databasePath,
       name: 'default',
     );

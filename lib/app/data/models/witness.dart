@@ -1,10 +1,11 @@
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
+import 'package:tahir_showroom/app/data/models/sync_key.dart';
 
 part 'witness.g.dart';
 
 /// Witness Collection - Represents a witness for installment contracts
 @collection
-class Witness {
+class Witness with SyncKeyed {
   Id id = Isar.autoIncrement;
 
   /// Witness full name

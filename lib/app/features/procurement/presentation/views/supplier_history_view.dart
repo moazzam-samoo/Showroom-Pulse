@@ -1,7 +1,9 @@
+import 'package:tahir_showroom/app/core/license/license_notice.dart';
 import 'dart:io';
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:tahir_showroom/app/core/widgets/tile_list_surface.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:intl/intl.dart';
 import 'package:tahir_showroom/app/core/constants/app_colors.dart';
@@ -74,7 +76,10 @@ class SupplierHistoryView extends GetView<SupplierController> {
                   const SizedBox(width: AppSpacing.sm),
                   ElevatedButton.icon(
                     key: addSupplierKey,
-                    onPressed: () => Get.to(() => const AddStockView()),
+                    onPressed: () {
+                      if (!licenseAllowsWrite()) return;
+                      Get.to(() => const AddStockView());
+                    },
                     icon: const Icon(LucideIcons.plus),
                     label: const Text('Add Stock (Batch)'),
                     style: ElevatedButton.styleFrom(
@@ -143,7 +148,7 @@ class SupplierHistoryView extends GetView<SupplierController> {
                             if (displaySuppliers.isEmpty) {
                               return const Center(child: Text('No suppliers found'));
                             }
-                            return ListView.separated(
+                            return TileListSurface(child: ListView.separated(
                               padding: const EdgeInsets.only(right: AppSpacing.sm),
                               itemCount: displaySuppliers.length,
                               separatorBuilder: (_, __) => const Divider(height: 1),
@@ -175,6 +180,7 @@ class SupplierHistoryView extends GetView<SupplierController> {
                                             tooltip: 'Delete Supplier',
                                             color: Colors.red[400],
                                             onPressed: () async {
+                                              if (!licenseAllowsWrite()) return;
                                               final dialogIsDark = Theme.of(context).brightness == Brightness.dark;
                                               final dialogPrimary = dialogIsDark ? AppColors.darkPrimary : AppColors.lightPrimary;
                                               final dialogBg = dialogIsDark ? AppColors.darkSurface : AppColors.lightSurface;
@@ -388,7 +394,7 @@ class SupplierHistoryView extends GetView<SupplierController> {
                                     );
                                 });
                               },
-                            );
+                            ));
                           }),
                         ),
                       ],
@@ -537,6 +543,7 @@ class SupplierHistoryView extends GetView<SupplierController> {
               color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
               tooltip: 'Edit Batch',
               onPressed: () {
+                if (!licenseAllowsWrite()) return;
                 controller.initEditBatch(batch);
                 Get.to(() => const AddStockView());
               },
@@ -546,6 +553,7 @@ class SupplierHistoryView extends GetView<SupplierController> {
               color: Colors.red[400],
               tooltip: 'Delete Batch',
               onPressed: () async {
+                if (!licenseAllowsWrite()) return;
                 final confirm = await showDialog<bool>(
                   context: Get.context!,
                   builder: (ctx) => AppDialog(
@@ -738,6 +746,7 @@ class SupplierHistoryView extends GetView<SupplierController> {
   }
 
   void _showSupplierDialog(BuildContext context, {Supplier? supplier}) {
+    if (!licenseAllowsWrite()) return;
     // Clear previous state or populate for edit
     controller.clearBatchForm(); 
     
@@ -805,7 +814,7 @@ class SupplierHistoryView extends GetView<SupplierController> {
       if (controller.newSupplierProfilePic.value == null) missingFields.add('Profile Picture');
       if (controller.newSupplierCnicPic.value == null) missingFields.add('CNIC Image');
 
-      void executeSave() async {
+      Future<void> saveSupplier() async {
         if (supplier != null) {
           await controller.updateSupplier(
             supplier,
@@ -827,6 +836,17 @@ class SupplierHistoryView extends GetView<SupplierController> {
           );
           Get.back(); // close Add/Edit dialog
           AppToast.showSuccess(title: 'Success', message: 'Supplier added successfully');
+        }
+      }
+
+      void executeSave() async {
+        try {
+          await saveSupplier();
+        } catch (e) {
+          AppNotificationDialog.showError(
+            title: 'Supplier Not Saved',
+            message: SupplierController.saveErrorMessage(e),
+          );
         }
       }
 

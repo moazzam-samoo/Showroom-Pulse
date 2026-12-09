@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Showroom Pulse · App Review</title>
+  <link rel="stylesheet" href="/policy.css">
+  <script src="/review/review.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="page-width header-inner">
+      <span class="brand-link">
+        <img class="brand-logo" src="/assets/app_logo.svg" alt="" width="34" height="34">
+        Showroom Pulse
+      </span>
+    </div>
+  </header>
+  <main class="page-width">
+    <section aria-labelledby="title">
+      <h1 id="title">App review access</h1>
+      <p>Pair the Android app with Showroom Pulse Review Motors, a sample showroom.</p>
+      <ol>
+        <li>Select <strong>Get pairing code</strong>.</li>
+        <li>In Showroom Pulse, select <strong>Enter Pairing Code</strong> and enter the number.</li>
+        <li>When the app is waiting for approval, return to this page and select <strong>Approve test phone</strong>.</li>
+        <li>Return to the app and tap <strong>Check status</strong> if needed. Select <strong>Continue to App Lock</strong> and follow the prompt.</li>
+        <li>Open the showroom and explore Stock, Customers, Installments and Reports. Open a report to try its PDF options.</li>
+      </ol>
+      <p>A code works once and is valid for 10 minutes. You can switch between this page and the app on the same phone.</p>
+      <div class="btn-row">
+        <button id="get-code" class="button primary" type="button" disabled>Get pairing code</button>
+        <button id="approve" class="button" type="button" disabled>Approve test phone</button>
+      </div>
+      <p id="status" role="status" aria-live="polite">Open the private link provided in Play Console.</p>
+      <div id="result" hidden>
+        <p>Pairing code <strong><code id="code"></code></strong></p>
+        <button id="copy" class="button" type="button">Copy code</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

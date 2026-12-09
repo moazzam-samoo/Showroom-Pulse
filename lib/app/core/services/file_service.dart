@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:get/get.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
@@ -23,6 +25,11 @@ class FileService extends GetxService {
   String get databasePath => p.join(_rootPath, 'Database');
   String get checkpointPath => p.join(_rootPath, 'Checkpoints');
   String get stagingPath => p.join(_rootPath, 'RestoreStaging');
+  File get receiptSeriesResetMarker => File(p.join(_rootPath, 'reset_tax_receipt_series'));
+
+  /// Present after a backup restore, checkpoint restore or factory reset:
+  /// the cloud publisher sends nothing until the owner releases it.
+  File get cloudPublishHoldMarker => File(p.join(_rootPath, 'cloud_publish_hold'));
   String get mediaPath => p.join(_rootPath, 'Media');
   String get bikesMediaPath => p.join(mediaPath, 'Bikes');
   String get customersMediaPath => p.join(mediaPath, 'Customers');
@@ -38,6 +45,18 @@ class FileService extends GetxService {
     // Create directory structure
     await _createDirectoryStructure();
 
+    // A checkpoint rollback staged before the last restart is applied here,
+    // before IsarService opens the database.
+    await applyStagedRestore();
+
+    return this;
+  }
+
+  /// Initialize against an explicit root folder (used by tests and tools).
+  Future<FileService> initWithRoot(String rootPath) async {
+    _documentsPath = rootPath;
+    _rootPath = rootPath;
+    await _createDirectoryStructure();
     return this;
   }
 
@@ -68,6 +87,32 @@ class FileService extends GetxService {
     }
 
     return newRoot;
+  }
+
+  /// Applies a checkpoint staged by CheckpointService.restoreFromCheckpoint.
+  /// Must run before the database is opened.
+  Future<void> applyStagedRestore() async {
+    final staged = File(p.join(stagingPath, 'database', 'default.isar'));
+    if (!await staged.exists()) return;
+    try {
+      await Directory(databasePath).create(recursive: true);
+      final live = File(p.join(databasePath, 'default.isar'));
+      if (await live.exists()) {
+        // keep the replaced DB as a safety copy
+        await Directory(checkpointPath).create(recursive: true);
+        final stamp = DateTime.now().millisecondsSinceEpoch;
+        await live.copy(p.join(checkpointPath, 'pre_rollback_$stamp.isar'));
+      }
+      final lock = File(p.join(databasePath, 'default.isar.lock'));
+      if (await lock.exists()) await lock.delete();
+      await receiptSeriesResetMarker.writeAsString('checkpoint restore', flush: true);
+      await cloudPublishHoldMarker.writeAsString('checkpoint restore', flush: true);
+      await staged.copy(live.path);
+      await Directory(stagingPath).delete(recursive: true);
+      debugPrint('FileService: applied staged checkpoint restore');
+    } catch (e) {
+      debugPrint('FileService: failed to apply staged restore — $e');
+    }
   }
 
   /// Creates the required directory structure if it doesn't exist
@@ -192,11 +237,12 @@ class FileService extends GetxService {
   Future<String> saveCustomerImage(
     File sourceFile,
     String cnic,
-    String imageType,
-  ) async {
+    String imageType, {
+    String? tag,
+  }) async {
     final customerPath = await getCustomerMediaPath(cnic);
     final compressed = await _compressImage(sourceFile);
-    final filename = '$imageType.jpg';
+    final filename = tag == null ? '$imageType.jpg' : '${imageType}_$tag.jpg';
     final destPath = p.join(customerPath, filename);
     
     await compressed.copy(destPath);
@@ -205,15 +251,20 @@ class FileService extends GetxService {
     return filename;
   }
 
-  /// Save a witness image
+  /// Save a witness CNIC image (side = 'front' | 'back') into
+  /// Media/Customers/<cnic>/Witness/. [tag] keeps files of different sales
+  /// to the same customer apart.
   Future<String> saveWitnessImage(
     File sourceFile,
     String customerCnic,
-    int witnessIndex,
-  ) async {
+    int witnessIndex, {
+    String side = 'front',
+    String? tag,
+  }) async {
     final witnessPath = await getWitnessMediaPath(customerCnic);
     final compressed = await _compressImage(sourceFile);
-    final filename = 'witness${witnessIndex}_cnic.jpg';
+    final unique = tag ?? DateTime.now().millisecondsSinceEpoch.toString();
+    final filename = 'witness_${unique}_${witnessIndex}_$side.jpg';
     final destPath = p.join(witnessPath, filename);
     
     await compressed.copy(destPath);
@@ -266,25 +317,83 @@ class FileService extends GetxService {
     }
   }
 
+  /// Get the Profile media folder (creating it if needed)
+  Future<Directory> _getProfileMediaDir() async {
+    final directory = Directory(profileMediaPath);
+    if (!await directory.exists()) {
+      await directory.create(recursive: true);
+    }
+    return directory;
+  }
+
+  /// Save the owner's profile picture. Uses a unique, timestamped filename
+  /// per upload for the same reason as [saveShowroomLogo]. Pass
+  /// [previousPath] to clean up the old picture after a successful save.
+  Future<String?> saveOwnerProfilePicture(File sourceFile, {String? previousPath}) async {
+    try {
+      final profileDir = await _getProfileMediaDir();
+      final ext = p.extension(sourceFile.path).isNotEmpty
+          ? p.extension(sourceFile.path)
+          : '.jpg';
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      final destPath = p.join(profileDir.path, 'profile_$timestamp$ext');
+
+      final savedFile = await sourceFile.copy(destPath);
+
+      if (previousPath != null && previousPath != savedFile.path) {
+        final oldFile = File(previousPath);
+        if (await oldFile.exists()) {
+          try {
+            await oldFile.delete();
+          } catch (_) {}
+        }
+      }
+
+      return savedFile.path;
+    } catch (e) {
+      debugPrint('Error saving owner profile picture: $e');
+      return null;
+    }
+  }
+
   // --- Supplier Media ---
 
   String get suppliersMediaPath => p.join(mediaPath, 'Suppliers');
 
   /// Get (and create) the path for a supplier's media folder
-  Future<String> getSupplierBasePath(String supplierName) async {
+  /// Folder name for a supplier: the name reduced to [a-zA-Z0-9-]. A name
+  /// with no such characters (e.g. written in Urdu) used to become "" — i.e.
+  /// the Suppliers folder itself — so it gets a stable hash-based name.
+  String supplierFolderName(String supplierName) {
     final sanitized = supplierName.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
-    final path = p.join(suppliersMediaPath, sanitized);
+    if (sanitized.isNotEmpty) return sanitized;
+    final hash = sha1.convert(utf8.encode(supplierName.trim())).toString();
+    return 'supplier-${hash.substring(0, 10)}';
+  }
+
+  /// Older versions stored files of such suppliers directly in Suppliers/.
+  String _supplierFileWithLegacyFallback(String supplierName, String sub, String filename) {
+    final current = p.join(suppliersMediaPath, supplierFolderName(supplierName), sub, filename);
+    if (File(current).existsSync()) return current;
+    final legacy = p.join(suppliersMediaPath, sub, filename);
+    return File(legacy).existsSync() ? legacy : current;
+  }
+
+  Future<String> getSupplierBasePath(String supplierName) async {
+    final path = p.join(suppliersMediaPath, supplierFolderName(supplierName));
     
-    final directory = Directory(path);
     if (!await Directory(path).exists()) {
       await Directory(path).create(recursive: true);
     }
     return path;
   }
 
-  Future<void> deleteSupplierDirectory(String supplierName) async {
-    final sanitized = supplierName.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
-    final path = p.join(suppliersMediaPath, sanitized);
+  /// Deletes a supplier's media folder. Pass [stillUsedByOthers] when
+  /// another supplier with the same folder name still exists.
+  Future<void> deleteSupplierDirectory(String supplierName, {bool stillUsedByOthers = false}) async {
+    if (stillUsedByOthers) return;
+    final path = p.join(suppliersMediaPath, supplierFolderName(supplierName));
+    if (p.equals(path, suppliersMediaPath)) return; // never the root
     final directory = Directory(path);
     if (await directory.exists()) {
       await directory.delete(recursive: true);
@@ -292,15 +401,17 @@ class FileService extends GetxService {
   }
 
   Future<void> renameSupplierDirectory(String oldName, String newName) async {
-    final oldSanitized = oldName.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
-    final newSanitized = newName.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
-    
-    if (oldSanitized == newSanitized) return; // No change in folder name
+    final oldFolder = supplierFolderName(oldName);
+    final newFolder = supplierFolderName(newName);
+    if (oldFolder == newFolder) return; // No change in folder name
 
-    final oldPath = p.join(suppliersMediaPath, oldSanitized);
-    final newPath = p.join(suppliersMediaPath, newSanitized);
-    
-    final oldDir = Directory(oldPath);
+    final oldDir = Directory(p.join(suppliersMediaPath, oldFolder));
+    final newPath = p.join(suppliersMediaPath, newFolder);
+    if (await Directory(newPath).exists()) {
+      // Another supplier already uses that folder: do not merge or crash.
+      debugPrint('FileService: supplier folder $newFolder exists, keeping $oldFolder');
+      return;
+    }
     if (await oldDir.exists()) {
       await oldDir.rename(newPath);
     }
@@ -346,12 +457,11 @@ class FileService extends GetxService {
 
   /// Save purchase batch invoice image
   /// Path: Media/Suppliers/{Name}/{YYYY-MM-DD}/inv_{batchId}.jpg
-  Future<String> saveInvoiceImage(File sourceFile, String supplierName, String batchId) async {
+  Future<String> saveInvoiceImage(File sourceFile, String supplierName, String batchId, {DateTime? date}) async {
     final basePath = await getSupplierBasePath(supplierName);
     
-    // Create Date Folder
-    final now = DateTime.now();
-    final dateFolder = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    // Date folder = the batch purchase date (that is what lookups use)
+    final dateFolder = _dateFolder(date ?? DateTime.now());
     final invoicePath = p.join(basePath, dateFolder);
 
     if (!await Directory(invoicePath).exists()) {
@@ -419,6 +529,66 @@ class FileService extends GetxService {
     }
   }
 
+  String _sanitizeCnic(String cnic) => cnic.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
+
+  String _dateFolder(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  /// Moves a customer's photo folder when their CNIC is edited. Throws
+  /// [StateError] if the new CNIC already has a folder with files in it.
+  Future<void> moveCustomerMedia(String oldCnic, String newCnic) async {
+    final from = Directory(p.join(customersMediaPath, _sanitizeCnic(oldCnic)));
+    final to = Directory(p.join(customersMediaPath, _sanitizeCnic(newCnic)));
+    if (from.path == to.path || !await from.exists()) return;
+    if (await to.exists()) {
+      if (to.listSync().isNotEmpty) {
+        throw StateError('Media folder for CNIC $newCnic already exists');
+      }
+      await to.delete();
+    }
+    await from.rename(to.path);
+  }
+
+  /// Deletes only this batch's invoice (other batches of the same supplier
+  /// and day share the date folder).
+  Future<void> deleteBatchInvoice(String supplierName, DateTime date, String filename) async {
+    final file = File(await getInvoiceImagePath(supplierName, date, filename));
+    if (await file.exists()) await file.delete();
+    final folder = file.parent;
+    if (await folder.exists() && folder.listSync().isEmpty) await folder.delete();
+  }
+
+  /// Moves a batch invoice to another supplier and/or date folder.
+  Future<void> moveInvoice({
+    required String fromSupplier,
+    required DateTime fromDate,
+    required String toSupplier,
+    required DateTime toDate,
+    required String filename,
+  }) async {
+    final from = File(await getInvoiceImagePath(fromSupplier, fromDate, filename));
+    if (!await from.exists()) return;
+    final to = File(await getInvoiceImagePath(toSupplier, toDate, filename));
+    if (from.path == to.path) return;
+    await to.parent.create(recursive: true);
+    await from.copy(to.path);
+    await from.delete();
+    final oldFolder = from.parent;
+    if (await oldFolder.exists() && oldFolder.listSync().isEmpty) await oldFolder.delete();
+  }
+
+  /// Moves only this batch's invoice to the folder of its new date.
+  Future<void> moveBatchInvoice(String supplierName, DateTime oldDate, DateTime newDate, String filename) async {
+    final from = File(await getInvoiceImagePath(supplierName, oldDate, filename));
+    if (!await from.exists()) return;
+    final to = File(await getInvoiceImagePath(supplierName, newDate, filename));
+    if (from.path == to.path) return;
+    await to.parent.create(recursive: true);
+    await from.rename(to.path);
+    final oldFolder = from.parent;
+    if (await oldFolder.exists() && oldFolder.listSync().isEmpty) await oldFolder.delete();
+  }
+
   /// Delete a batch directory
   Future<void> deleteBatchDirectory(String supplierName, DateTime date) async {
     final basePath = await getSupplierBasePath(supplierName);
@@ -430,9 +600,32 @@ class FileService extends GetxService {
     }
   }
 
-  /// Get full path to a bike image from just the filename
+  /// Resolves a stored media reference inside [dir].
+  ///
+  /// The DB should hold bare filenames, but older versions stored absolute
+  /// paths (which break after the data folder is renamed or restored on
+  /// another PC). An absolute path that still exists is used as-is;
+  /// otherwise its file name is looked up in [dir].
+  String resolveMediaIn(String dir, String stored) {
+    final looksLikePath =
+        p.isAbsolute(stored) || stored.contains(r'\') || stored.contains('/');
+    if (looksLikePath) {
+      if (File(stored).existsSync()) return stored;
+      return p.join(dir, p.windows.basename(stored));
+    }
+    return p.join(dir, stored);
+  }
+
+  /// Full path for a stored bike media reference (image or purchaser CNIC),
+  /// or null when nothing is stored. Use this in widgets.
+  static String? bikeMedia(String? stored) {
+    if (stored == null || stored.isEmpty) return null;
+    return Get.find<FileService>().getBikeImagePath(stored);
+  }
+
+  /// Get full path to a bike image from its stored filename
   String getBikeImagePath(String filename) {
-    return p.join(bikesMediaPath, filename);
+    return resolveMediaIn(bikesMediaPath, filename);
   }
 
   /// Alias for consistency in the UI
@@ -441,26 +634,22 @@ class FileService extends GetxService {
   /// Get full path to a customer profile image from filename and CNIC
   String getCustomerProfileImagePath(String filename, String cnic) {
     final sanitizedCnic = cnic.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
-    return p.join(customersMediaPath, sanitizedCnic, filename);
+    return resolveMediaIn(p.join(customersMediaPath, sanitizedCnic), filename);
   }
 
   /// Get full path to a witness CNIC image from filename and customer CNIC
   String getWitnessCnicImagePath(String filename, String customerCnic) {
     final sanitizedCnic = customerCnic.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
-    return p.join(customersMediaPath, sanitizedCnic, 'Witness', filename);
+    return resolveMediaIn(p.join(customersMediaPath, sanitizedCnic, 'Witness'), filename);
   }
 
   /// Get full path to a supplier profile image synchronously
-  String getSupplierProfileImagePathSync(String filename, String supplierName) {
-    final sanitized = supplierName.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
-    return p.join(suppliersMediaPath, sanitized, 'Profile', filename);
-  }
+  String getSupplierProfileImagePathSync(String filename, String supplierName) =>
+      _supplierFileWithLegacyFallback(supplierName, 'Profile', filename);
 
   /// Get full path to a supplier CNIC image synchronously
-  String getSupplierCnicImagePathSync(String filename, String supplierName) {
-    final sanitized = supplierName.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
-    return p.join(suppliersMediaPath, sanitized, 'CNIC', filename);
-  }
+  String getSupplierCnicImagePathSync(String filename, String supplierName) =>
+      _supplierFileWithLegacyFallback(supplierName, 'CNIC', filename);
 
   /// Batch compress all existing historical media files
   Future<void> compressHistoricalMedia({
@@ -471,12 +660,19 @@ class FileService extends GetxService {
 
     final files = mediaDirectory.listSync(recursive: true).whereType<File>().toList();
     // Filter for common image extensions
-    final imageFiles = files.where((f) {
+    // Only JPEG photos wider than the target size. PNG/WebP (e.g. the logo)
+    // keep their format and transparency, and already-small JPEGs are not
+    // re-encoded again on every run (each re-encode loses quality).
+    final imageFiles = <File>[];
+    for (final f in files) {
       final ext = p.extension(f.path).toLowerCase();
-      // Skip already compressed temp files if any got orphaned
-      if (f.path.endsWith('_compressed.jpg')) return false;
-      return ext == '.jpg' || ext == '.jpeg' || ext == '.png' || ext == '.webp';
-    }).toList();
+      if (f.path.endsWith('_compressed.jpg')) continue;
+      if (ext != '.jpg' && ext != '.jpeg') continue;
+      try {
+        final decoded = img.decodeImage(await f.readAsBytes());
+        if (decoded != null && decoded.width > 1200) imageFiles.add(f);
+      } catch (_) {}
+    }
 
     int processed = 0;
     // Call progress immediately with 0 processed if there are files

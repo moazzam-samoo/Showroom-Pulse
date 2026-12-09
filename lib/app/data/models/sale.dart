@@ -1,4 +1,5 @@
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
+import 'package:tahir_showroom/app/data/models/sync_key.dart';
 
 part 'sale.g.dart';
 
@@ -8,7 +9,7 @@ enum SaleType {
 }
 
 @collection
-class Sale {
+class Sale with SyncKeyed {
   Id id = Isar.autoIncrement;
 
   /// Date of the sale

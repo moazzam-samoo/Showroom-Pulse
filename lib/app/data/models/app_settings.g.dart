@@ -7,7 +7,7 @@ part of 'app_settings.dart';
 // **************************************************************************
 
 // coverage:ignore-file
-// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types
+// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types, experimental_member_use
 
 extension GetAppSettingsCollection on Isar {
   IsarCollection<AppSettings> get appSettings => this.collection();
@@ -37,84 +37,104 @@ const AppSettingsSchema = CollectionSchema(
       name: r'bikeYears',
       type: IsarType.string,
     ),
-    r'cloudSyncEnabled': PropertySchema(
+    r'branchId': PropertySchema(
       id: 4,
+      name: r'branchId',
+      type: IsarType.string,
+    ),
+    r'cloudSyncEnabled': PropertySchema(
+      id: 5,
       name: r'cloudSyncEnabled',
       type: IsarType.bool,
     ),
     r'currencySymbol': PropertySchema(
-      id: 5,
+      id: 6,
       name: r'currencySymbol',
       type: IsarType.string,
     ),
     r'dateFormat': PropertySchema(
-      id: 6,
+      id: 7,
       name: r'dateFormat',
       type: IsarType.string,
     ),
     r'defaultExpenseCategories': PropertySchema(
-      id: 7,
+      id: 8,
       name: r'defaultExpenseCategories',
       type: IsarType.string,
     ),
     r'defaultMarkupPercentage': PropertySchema(
-      id: 8,
+      id: 9,
       name: r'defaultMarkupPercentage',
       type: IsarType.double,
     ),
     r'emiRounding': PropertySchema(
-      id: 9,
+      id: 10,
       name: r'emiRounding',
       type: IsarType.string,
     ),
     r'isDarkTheme': PropertySchema(
-      id: 10,
+      id: 11,
       name: r'isDarkTheme',
       type: IsarType.bool,
     ),
     r'lastBackupDate': PropertySchema(
-      id: 11,
+      id: 12,
       name: r'lastBackupDate',
       type: IsarType.dateTime,
     ),
     r'lateFeePercentage': PropertySchema(
-      id: 12,
+      id: 13,
       name: r'lateFeePercentage',
       type: IsarType.double,
     ),
+    r'mainBranchUid': PropertySchema(
+      id: 14,
+      name: r'mainBranchUid',
+      type: IsarType.string,
+    ),
     r'ownerName': PropertySchema(
-      id: 13,
+      id: 15,
       name: r'ownerName',
       type: IsarType.string,
     ),
     r'ownerProfilePicPath': PropertySchema(
-      id: 14,
+      id: 16,
       name: r'ownerProfilePicPath',
       type: IsarType.string,
     ),
     r'pdfDownloadLocation': PropertySchema(
-      id: 15,
+      id: 17,
       name: r'pdfDownloadLocation',
       type: IsarType.string,
     ),
     r'showroomAddress': PropertySchema(
-      id: 16,
+      id: 18,
       name: r'showroomAddress',
       type: IsarType.string,
     ),
     r'showroomLogoPath': PropertySchema(
-      id: 17,
+      id: 19,
       name: r'showroomLogoPath',
       type: IsarType.string,
     ),
     r'showroomName': PropertySchema(
-      id: 18,
+      id: 20,
       name: r'showroomName',
       type: IsarType.string,
     ),
     r'showroomPhone': PropertySchema(
-      id: 19,
+      id: 21,
       name: r'showroomPhone',
+      type: IsarType.string,
+    ),
+    r'syncKeysVersion': PropertySchema(
+      id: 22,
+      name: r'syncKeysVersion',
+      type: IsarType.long,
+    ),
+    r'uid': PropertySchema(
+      id: 23,
+      name: r'uid',
       type: IsarType.string,
     )
   },
@@ -123,13 +143,27 @@ const AppSettingsSchema = CollectionSchema(
   deserialize: _appSettingsDeserialize,
   deserializeProp: _appSettingsDeserializeProp,
   idName: r'id',
-  indexes: {},
+  indexes: {
+    r'uid': IndexSchema(
+      id: 8193695471701937315,
+      name: r'uid',
+      unique: false,
+      replace: false,
+      properties: [
+        IndexPropertySchema(
+          name: r'uid',
+          type: IndexType.hash,
+          caseSensitive: true,
+        )
+      ],
+    )
+  },
   links: {},
   embeddedSchemas: {},
   getId: _appSettingsGetId,
   getLinks: _appSettingsGetLinks,
   attach: _appSettingsAttach,
-  version: '3.1.0+1',
+  version: '3.4.1',
 );
 
 int _appSettingsEstimateSize(
@@ -141,10 +175,12 @@ int _appSettingsEstimateSize(
   bytesCount += 3 + object.bikeBrands.length * 3;
   bytesCount += 3 + object.bikeModels.length * 3;
   bytesCount += 3 + object.bikeYears.length * 3;
+  bytesCount += 3 + object.branchId.length * 3;
   bytesCount += 3 + object.currencySymbol.length * 3;
   bytesCount += 3 + object.dateFormat.length * 3;
   bytesCount += 3 + object.defaultExpenseCategories.length * 3;
   bytesCount += 3 + object.emiRounding.length * 3;
+  bytesCount += 3 + object.mainBranchUid.length * 3;
   {
     final value = object.ownerName;
     if (value != null) {
@@ -182,6 +218,7 @@ int _appSettingsEstimateSize(
       bytesCount += 3 + value.length * 3;
     }
   }
+  bytesCount += 3 + object.uid.length * 3;
   return bytesCount;
 }
 
@@ -195,22 +232,26 @@ void _appSettingsSerialize(
   writer.writeString(offsets[1], object.bikeBrands);
   writer.writeString(offsets[2], object.bikeModels);
   writer.writeString(offsets[3], object.bikeYears);
-  writer.writeBool(offsets[4], object.cloudSyncEnabled);
-  writer.writeString(offsets[5], object.currencySymbol);
-  writer.writeString(offsets[6], object.dateFormat);
-  writer.writeString(offsets[7], object.defaultExpenseCategories);
-  writer.writeDouble(offsets[8], object.defaultMarkupPercentage);
-  writer.writeString(offsets[9], object.emiRounding);
-  writer.writeBool(offsets[10], object.isDarkTheme);
-  writer.writeDateTime(offsets[11], object.lastBackupDate);
-  writer.writeDouble(offsets[12], object.lateFeePercentage);
-  writer.writeString(offsets[13], object.ownerName);
-  writer.writeString(offsets[14], object.ownerProfilePicPath);
-  writer.writeString(offsets[15], object.pdfDownloadLocation);
-  writer.writeString(offsets[16], object.showroomAddress);
-  writer.writeString(offsets[17], object.showroomLogoPath);
-  writer.writeString(offsets[18], object.showroomName);
-  writer.writeString(offsets[19], object.showroomPhone);
+  writer.writeString(offsets[4], object.branchId);
+  writer.writeBool(offsets[5], object.cloudSyncEnabled);
+  writer.writeString(offsets[6], object.currencySymbol);
+  writer.writeString(offsets[7], object.dateFormat);
+  writer.writeString(offsets[8], object.defaultExpenseCategories);
+  writer.writeDouble(offsets[9], object.defaultMarkupPercentage);
+  writer.writeString(offsets[10], object.emiRounding);
+  writer.writeBool(offsets[11], object.isDarkTheme);
+  writer.writeDateTime(offsets[12], object.lastBackupDate);
+  writer.writeDouble(offsets[13], object.lateFeePercentage);
+  writer.writeString(offsets[14], object.mainBranchUid);
+  writer.writeString(offsets[15], object.ownerName);
+  writer.writeString(offsets[16], object.ownerProfilePicPath);
+  writer.writeString(offsets[17], object.pdfDownloadLocation);
+  writer.writeString(offsets[18], object.showroomAddress);
+  writer.writeString(offsets[19], object.showroomLogoPath);
+  writer.writeString(offsets[20], object.showroomName);
+  writer.writeString(offsets[21], object.showroomPhone);
+  writer.writeLong(offsets[22], object.syncKeysVersion);
+  writer.writeString(offsets[23], object.uid);
 }
 
 AppSettings _appSettingsDeserialize(
@@ -224,23 +265,27 @@ AppSettings _appSettingsDeserialize(
   object.bikeBrands = reader.readString(offsets[1]);
   object.bikeModels = reader.readString(offsets[2]);
   object.bikeYears = reader.readString(offsets[3]);
-  object.cloudSyncEnabled = reader.readBool(offsets[4]);
-  object.currencySymbol = reader.readString(offsets[5]);
-  object.dateFormat = reader.readString(offsets[6]);
-  object.defaultExpenseCategories = reader.readString(offsets[7]);
-  object.defaultMarkupPercentage = reader.readDouble(offsets[8]);
-  object.emiRounding = reader.readString(offsets[9]);
+  object.branchId = reader.readString(offsets[4]);
+  object.cloudSyncEnabled = reader.readBool(offsets[5]);
+  object.currencySymbol = reader.readString(offsets[6]);
+  object.dateFormat = reader.readString(offsets[7]);
+  object.defaultExpenseCategories = reader.readString(offsets[8]);
+  object.defaultMarkupPercentage = reader.readDouble(offsets[9]);
+  object.emiRounding = reader.readString(offsets[10]);
   object.id = id;
-  object.isDarkTheme = reader.readBool(offsets[10]);
-  object.lastBackupDate = reader.readDateTimeOrNull(offsets[11]);
-  object.lateFeePercentage = reader.readDouble(offsets[12]);
-  object.ownerName = reader.readStringOrNull(offsets[13]);
-  object.ownerProfilePicPath = reader.readStringOrNull(offsets[14]);
-  object.pdfDownloadLocation = reader.readStringOrNull(offsets[15]);
-  object.showroomAddress = reader.readStringOrNull(offsets[16]);
-  object.showroomLogoPath = reader.readStringOrNull(offsets[17]);
-  object.showroomName = reader.readString(offsets[18]);
-  object.showroomPhone = reader.readStringOrNull(offsets[19]);
+  object.isDarkTheme = reader.readBool(offsets[11]);
+  object.lastBackupDate = reader.readDateTimeOrNull(offsets[12]);
+  object.lateFeePercentage = reader.readDouble(offsets[13]);
+  object.mainBranchUid = reader.readString(offsets[14]);
+  object.ownerName = reader.readStringOrNull(offsets[15]);
+  object.ownerProfilePicPath = reader.readStringOrNull(offsets[16]);
+  object.pdfDownloadLocation = reader.readStringOrNull(offsets[17]);
+  object.showroomAddress = reader.readStringOrNull(offsets[18]);
+  object.showroomLogoPath = reader.readStringOrNull(offsets[19]);
+  object.showroomName = reader.readString(offsets[20]);
+  object.showroomPhone = reader.readStringOrNull(offsets[21]);
+  object.syncKeysVersion = reader.readLong(offsets[22]);
+  object.uid = reader.readString(offsets[23]);
   return object;
 }
 
@@ -260,27 +305,27 @@ P _appSettingsDeserializeProp<P>(
     case 3:
       return (reader.readString(offset)) as P;
     case 4:
-      return (reader.readBool(offset)) as P;
-    case 5:
       return (reader.readString(offset)) as P;
+    case 5:
+      return (reader.readBool(offset)) as P;
     case 6:
       return (reader.readString(offset)) as P;
     case 7:
       return (reader.readString(offset)) as P;
     case 8:
-      return (reader.readDouble(offset)) as P;
-    case 9:
       return (reader.readString(offset)) as P;
-    case 10:
-      return (reader.readBool(offset)) as P;
-    case 11:
-      return (reader.readDateTimeOrNull(offset)) as P;
-    case 12:
+    case 9:
       return (reader.readDouble(offset)) as P;
+    case 10:
+      return (reader.readString(offset)) as P;
+    case 11:
+      return (reader.readBool(offset)) as P;
+    case 12:
+      return (reader.readDateTimeOrNull(offset)) as P;
     case 13:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readDouble(offset)) as P;
     case 14:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 15:
       return (reader.readStringOrNull(offset)) as P;
     case 16:
@@ -288,9 +333,17 @@ P _appSettingsDeserializeProp<P>(
     case 17:
       return (reader.readStringOrNull(offset)) as P;
     case 18:
-      return (reader.readString(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 19:
       return (reader.readStringOrNull(offset)) as P;
+    case 20:
+      return (reader.readString(offset)) as P;
+    case 21:
+      return (reader.readStringOrNull(offset)) as P;
+    case 22:
+      return (reader.readLong(offset)) as P;
+    case 23:
+      return (reader.readString(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
   }
@@ -383,6 +436,51 @@ extension AppSettingsQueryWhere
         upper: upperId,
         includeUpper: includeUpper,
       ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterWhereClause> uidEqualTo(
+      String uid) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(IndexWhereClause.equalTo(
+        indexName: r'uid',
+        value: [uid],
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterWhereClause> uidNotEqualTo(
+      String uid) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [],
+              upper: [uid],
+              includeUpper: false,
+            ))
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [uid],
+              includeLower: false,
+              upper: [],
+            ));
+      } else {
+        return query
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [uid],
+              includeLower: false,
+              upper: [],
+            ))
+            .addWhereClause(IndexWhereClause.between(
+              indexName: r'uid',
+              lower: [],
+              upper: [uid],
+              includeUpper: false,
+            ));
+      }
     });
   }
 }
@@ -802,6 +900,141 @@ extension AppSettingsQueryFilter
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(FilterCondition.greaterThan(
         property: r'bikeYears',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition> branchIdEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      branchIdGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      branchIdLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition> branchIdBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'branchId',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      branchIdStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      branchIdEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      branchIdContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'branchId',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition> branchIdMatches(
+      String pattern,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'branchId',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      branchIdIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'branchId',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      branchIdIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'branchId',
         value: '',
       ));
     });
@@ -1628,6 +1861,142 @@ extension AppSettingsQueryFilter
         upper: upper,
         includeUpper: includeUpper,
         epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      mainBranchUidEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'mainBranchUid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      mainBranchUidGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'mainBranchUid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      mainBranchUidLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'mainBranchUid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      mainBranchUidBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'mainBranchUid',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      mainBranchUidStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'mainBranchUid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      mainBranchUidEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'mainBranchUid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      mainBranchUidContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'mainBranchUid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      mainBranchUidMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'mainBranchUid',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      mainBranchUidIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'mainBranchUid',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      mainBranchUidIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'mainBranchUid',
+        value: '',
       ));
     });
   }
@@ -2691,6 +3060,193 @@ extension AppSettingsQueryFilter
       ));
     });
   }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      syncKeysVersionEqualTo(int value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'syncKeysVersion',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      syncKeysVersionGreaterThan(
+    int value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'syncKeysVersion',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      syncKeysVersionLessThan(
+    int value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'syncKeysVersion',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      syncKeysVersionBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'syncKeysVersion',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition> uidEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition> uidGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition> uidLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition> uidBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'uid',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition> uidStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition> uidEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition> uidContains(
+      String value,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'uid',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition> uidMatches(
+      String pattern,
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'uid',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition> uidIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'uid',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+      uidIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'uid',
+        value: '',
+      ));
+    });
+  }
 }
 
 extension AppSettingsQueryObject
@@ -2748,6 +3304,18 @@ extension AppSettingsQuerySortBy
   QueryBuilder<AppSettings, AppSettings, QAfterSortBy> sortByBikeYearsDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'bikeYears', Sort.desc);
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy> sortByBranchId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy> sortByBranchIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.desc);
     });
   }
 
@@ -2869,6 +3437,19 @@ extension AppSettingsQuerySortBy
     });
   }
 
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy> sortByMainBranchUid() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'mainBranchUid', Sort.asc);
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy>
+      sortByMainBranchUidDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'mainBranchUid', Sort.desc);
+    });
+  }
+
   QueryBuilder<AppSettings, AppSettings, QAfterSortBy> sortByOwnerName() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'ownerName', Sort.asc);
@@ -2961,6 +3542,31 @@ extension AppSettingsQuerySortBy
       return query.addSortBy(r'showroomPhone', Sort.desc);
     });
   }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy> sortBySyncKeysVersion() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'syncKeysVersion', Sort.asc);
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy>
+      sortBySyncKeysVersionDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'syncKeysVersion', Sort.desc);
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy> sortByUid() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.asc);
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy> sortByUidDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.desc);
+    });
+  }
 }
 
 extension AppSettingsQuerySortThenBy
@@ -3012,6 +3618,18 @@ extension AppSettingsQuerySortThenBy
   QueryBuilder<AppSettings, AppSettings, QAfterSortBy> thenByBikeYearsDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'bikeYears', Sort.desc);
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy> thenByBranchId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy> thenByBranchIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'branchId', Sort.desc);
     });
   }
 
@@ -3145,6 +3763,19 @@ extension AppSettingsQuerySortThenBy
     });
   }
 
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy> thenByMainBranchUid() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'mainBranchUid', Sort.asc);
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy>
+      thenByMainBranchUidDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'mainBranchUid', Sort.desc);
+    });
+  }
+
   QueryBuilder<AppSettings, AppSettings, QAfterSortBy> thenByOwnerName() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'ownerName', Sort.asc);
@@ -3237,6 +3868,31 @@ extension AppSettingsQuerySortThenBy
       return query.addSortBy(r'showroomPhone', Sort.desc);
     });
   }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy> thenBySyncKeysVersion() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'syncKeysVersion', Sort.asc);
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy>
+      thenBySyncKeysVersionDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'syncKeysVersion', Sort.desc);
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy> thenByUid() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.asc);
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy> thenByUidDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'uid', Sort.desc);
+    });
+  }
 }
 
 extension AppSettingsQueryWhereDistinct
@@ -3266,6 +3922,13 @@ extension AppSettingsQueryWhereDistinct
       {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'bikeYears', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QDistinct> distinctByBranchId(
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'branchId', caseSensitive: caseSensitive);
     });
   }
 
@@ -3332,6 +3995,14 @@ extension AppSettingsQueryWhereDistinct
     });
   }
 
+  QueryBuilder<AppSettings, AppSettings, QDistinct> distinctByMainBranchUid(
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'mainBranchUid',
+          caseSensitive: caseSensitive);
+    });
+  }
+
   QueryBuilder<AppSettings, AppSettings, QDistinct> distinctByOwnerName(
       {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
@@ -3385,6 +4056,20 @@ extension AppSettingsQueryWhereDistinct
           caseSensitive: caseSensitive);
     });
   }
+
+  QueryBuilder<AppSettings, AppSettings, QDistinct>
+      distinctBySyncKeysVersion() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'syncKeysVersion');
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QDistinct> distinctByUid(
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'uid', caseSensitive: caseSensitive);
+    });
+  }
 }
 
 extension AppSettingsQueryProperty
@@ -3417,6 +4102,12 @@ extension AppSettingsQueryProperty
   QueryBuilder<AppSettings, String, QQueryOperations> bikeYearsProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'bikeYears');
+    });
+  }
+
+  QueryBuilder<AppSettings, String, QQueryOperations> branchIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'branchId');
     });
   }
 
@@ -3478,6 +4169,12 @@ extension AppSettingsQueryProperty
     });
   }
 
+  QueryBuilder<AppSettings, String, QQueryOperations> mainBranchUidProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'mainBranchUid');
+    });
+  }
+
   QueryBuilder<AppSettings, String?, QQueryOperations> ownerNameProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'ownerName');
@@ -3521,6 +4218,18 @@ extension AppSettingsQueryProperty
   QueryBuilder<AppSettings, String?, QQueryOperations> showroomPhoneProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'showroomPhone');
+    });
+  }
+
+  QueryBuilder<AppSettings, int, QQueryOperations> syncKeysVersionProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'syncKeysVersion');
+    });
+  }
+
+  QueryBuilder<AppSettings, String, QQueryOperations> uidProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'uid');
     });
   }
 }

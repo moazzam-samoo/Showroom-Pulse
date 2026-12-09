@@ -1,5 +1,8 @@
+import 'package:tahir_showroom/app/data/models/sales_tax.dart';
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
-import 'package:isar/isar.dart';
+import 'package:tahir_showroom/app/features/sales/domain/sale_reversal.dart';
+import 'package:isar_community/isar.dart';
 import 'package:tahir_showroom/app/core/services/isar_service.dart';
 import 'package:tahir_showroom/app/core/services/file_service.dart';
 import 'package:tahir_showroom/app/data/models/bike.dart';
@@ -8,8 +11,7 @@ import 'package:tahir_showroom/app/data/models/installment_contract.dart';
 import 'package:tahir_showroom/app/data/models/sale.dart';
 import 'package:tahir_showroom/app/data/models/witness.dart';
 import 'package:tahir_showroom/app/features/sales/presentation/widgets/sale_card.dart';
-import 'package:tahir_showroom/app/data/models/investment.dart';
-import 'package:tahir_showroom/app/data/models/payment.dart';
+import 'package:tahir_showroom/app/core/license/signed_license.dart';
 
 /// Sales Service - Handles sales-related database operations
 class SalesService {
@@ -158,6 +160,7 @@ class SalesService {
     )).toList();
 
     return SaleCardData(
+      taxReceipt: await isar.saleTaxRecords.filter().saleIdEqualTo(sale.id).cancelledAtIsNull().findFirst(),
       id: sale.id,
       bikeModel: '${bike.model} ${bike.brand}',
       bikeBrand: bike.brand,
@@ -167,7 +170,7 @@ class SalesService {
       bikeChassisNumber: bike.chassisNumber,
       bikeEngineNumber: bike.engineNumber,
       bikeYear: bike.modelYear.toString(),
-      bikeMaker: bike.brand,
+      bikeMaker: bike.model, // Bike.model holds the maker (naming inversion)
       bikeRegistrationNumber: bike.condition == BikeConditionEnum.usedBike ? bike.registrationNumber : null,
       customerName: customer.fullName,
       customerCnic: customer.cnicNumber,
@@ -211,9 +214,10 @@ class SalesService {
   }
 
   /// Calculate dashboard statistics
-  Future<Map<String, dynamic>> calculateDashboardStats() async {
+  /// [now] is for tests (the parity fixture); the app passes nothing.
+  Future<Map<String, dynamic>> calculateDashboardStats({DateTime? now}) async {
     final isar = _isarService.isar;
-    final now = DateTime.now();
+    now ??= DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final yesterday = today.subtract(const Duration(days: 1));
     final firstDayOfMonth = DateTime(now.year, now.month, 1);
@@ -262,11 +266,12 @@ class SalesService {
     // Overdue installments count
     // An installment is overdue if the current date is past the due date
     // We need to calculate the current due date based on contract start and months passed
+    // Overdue = the NEXT unpaid installment's due date has passed (not the
+    // first one, which is in the past for almost every running contract).
     int overdueCount = 0;
     for (var contract in activeContracts) {
-      // Simple check: if first due date has passed and remaining balance > 0
-      if (now.isAfter(contract.firstDueDate) && contract.remainingBalance > 0) {
-        // More sophisticated logic could track individual installment payments
+      final due = contract.nextDueDate;
+      if (due != null && due.isBefore(today) && contract.remainingBalance > 0) {
         overdueCount++;
       }
     }
@@ -294,8 +299,15 @@ class SalesService {
     final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
     final daysPassed = now.day;
     final projectedRevenue = (monthlyRevenue / daysPassed) * daysInMonth;
-    const monthlyTarget = 8400000.0; // You can make this configurable
-    final isRevenueOnTrack = projectedRevenue >= monthlyTarget * 0.9; // 90% threshold
+    // Target = last month's revenue (was a hard-coded Rs 8,400,000)
+    final firstDayOfLastMonth = DateTime(now.year, now.month - 1, 1);
+    final lastMonthSales = await isar.sales
+        .filter()
+        .saleDateBetween(firstDayOfLastMonth, firstDayOfMonth, includeUpper: false)
+        .findAll();
+    final lastMonthRevenue =
+        lastMonthSales.fold<double>(0, (sum, sale) => sum + sale.receivedAmount);
+    final isRevenueOnTrack = projectedRevenue >= lastMonthRevenue * 0.9; // 90% threshold
 
     return {
       'totalDailySales': totalDailySales,
@@ -344,27 +356,23 @@ class SalesService {
         .count();
   }
 
-  /// Get stock allocation data (new vs pre-owned)
-  /// Note: Currently all bikes are treated as new models since isPreOwned property doesn't exist
+  /// Get stock allocation data (new vs pre-owned) for bikes in stock
   Future<Map<String, dynamic>> getStockAllocation() async {
     final isar = _isarService.isar;
-    final allBikes = await isar.bikes
+    final stock = await isar.bikes
         .filter()
         .statusEqualTo(BikeStatusEnum.available)
         .findAll();
-    
-    // For now, treat all bikes as new models
-    // TODO: Add isPreOwned field to Bike model or use another differentiation
-    int newModels = allBikes.length;
-    int preOwned = 0;
-    
-    final total = newModels + preOwned;
-    
+
+    final preOwned = stock.where((b) => b.condition == BikeConditionEnum.usedBike).length;
+    final newModels = stock.length - preOwned;
+    final total = stock.length;
+
     return {
       'newModelsCount': newModels,
       'preOwnedCount': preOwned,
-      'newModelsPercent': total > 0 ? 100.0 : 0.0, // All are new for now
-      'preOwnedPercent': 0.0,
+      'newModelsPercent': total > 0 ? newModels * 100 / total : 0.0,
+      'preOwnedPercent': total > 0 ? preOwned * 100 / total : 0.0,
     };
   }
 
@@ -406,56 +414,18 @@ class SalesService {
   }
 
   /// Delete a sale and all its associated records (cascade delete)
-  Future<bool> deleteSaleWithCascade(int saleId) async {
+  Future<bool> deleteSaleWithCascade(int saleId, {TaxCancellation? cancellation}) async {
+    SignedLicense.ensureWritable();
     final isar = _isarService.isar;
     try {
       return await isar.writeTxn(() async {
         final sale = await isar.sales.get(saleId);
         if (sale == null) return false;
-
-        final bikeId = sale.bikeId;
-        final installmentContractId = sale.installmentContractId;
-
-        // 1. Revert bike status to available
-        final bike = await isar.bikes.get(bikeId);
-        if (bike != null) {
-          bike.status = BikeStatusEnum.available;
-          await isar.bikes.put(bike);
-        }
-
-        // 2. Delete associated witnesses and payments
-        if (sale.saleType == SaleType.installment && installmentContractId != null) {
-          // Delete witnesses for this contract
-          await isar.witness.filter().contractIdEqualTo(installmentContractId).deleteAll();
-          
-          // Delete payments tied to this contract
-          await isar.payments.filter().contractIdEqualTo(installmentContractId).deleteAll();
-
-          // 3. Delete installment contract
-          await isar.installmentContracts.delete(installmentContractId);
-        } else {
-          // Delete witnesses for cash sales (contractId = -saleId)
-          await isar.witness.filter().contractIdEqualTo(-sale.id).deleteAll();
-        }
-
-        // 4. Delete investment records associated with this sale
-        // We look for investments that mention this sale ID or the bike's chassis number
-        final chassisNumber = bike?.chassisNumber ?? '___NON_EXISTENT___';
-        await isar.investments.filter()
-          .descriptionContains("Sale ID: ${sale.id}")
-          .or()
-          .descriptionContains(chassisNumber)
-          .and()
-          .typeEqualTo(InvestmentTypeEnum.bikeSale)
-          .deleteAll();
-
-        // 5. Delete the sale record itself
-        await isar.sales.delete(sale.id);
-        
+        await reverseSaleInTxn(isar, sale, cancellation: cancellation);
         return true;
       });
     } catch (e) {
-      print('Error during cascading sale deletion: $e');
+      debugPrint('Error during cascading sale deletion: $e');
       return false;
     }
   }
