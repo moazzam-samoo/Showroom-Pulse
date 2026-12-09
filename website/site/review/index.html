@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Temporary Google Play reviewer setup for the Showroom Pulse Android companion app.">
+  <title>Showroom Pulse — App Review Setup</title>
+  <link rel="icon" type="image/svg+xml" href="/shared/assets/app_logo.svg">
+  <link rel="stylesheet" href="/shared/tokens.css">
+  <link rel="stylesheet" href="/shared/motion.css">
+  <link rel="stylesheet" href="/shared/components.css">
+  <link rel="stylesheet" href="/css/site.css">
+  <script src="./review.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div id="site-header"></div>
+
+  <main id="main-content" class="sp-page-band sp-page-band--tight">
+    <div class="sp-container sp-prose-wrap sp-stack">
+      <div class="sp-stack" style="gap: 8px;">
+        <span class="sp-badge" style="align-self: flex-start;">Showroom Pulse · Reviewer Setup</span>
+        <h1 class="type-title">Pair Review Phone</h1>
+        <p class="type-body" style="color: var(--color-text-secondary);">Temporary helper for app store review. Issues a one-time pairing code for the review showroom and marks the request approved so the Android companion opens without the Windows desktop app.</p>
+      </div>
+
+      <section class="sp-card sp-stack">
+        <ol class="sp-step-list">
+          <li class="sp-step-item">
+            <span class="sp-step-num">1</span>
+            <div>
+              <p><strong>Issue Code</strong> below, then enter it on the phone.</p>
+            </div>
+          </li>
+          <li class="sp-step-item">
+            <span class="sp-step-num">2</span>
+            <div>
+              <p>After the phone says it is waiting for approval, select <strong>Approve Review Phone</strong>.</p>
+            </div>
+          </li>
+        </ol>
+
+        <div class="sp-row">
+          <button class="sp-btn sp-btn--cta sp-interactive" id="get-code" type="button" disabled>Issue Code</button>
+          <button class="sp-btn sp-interactive" id="approve" type="button" disabled>Approve Review Phone</button>
+        </div>
+
+        <p class="type-meta" id="status" aria-live="polite">Open the private reviewer link provided in your Play Console notes to begin.</p>
+
+        <div class="sp-card sp-card--muted sp-stack" id="result" hidden style="gap: 10px;">
+          <p class="type-meta">Pairing code</p>
+          <p class="type-section tabular-nums" id="code" style="letter-spacing: 0.08em; margin: 0;">------</p>
+          <div>
+            <button class="sp-btn sp-interactive" id="copy" type="button">Copy code</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+  <script type="module" src="/js/features.js"></script>
+</body>
+</html>

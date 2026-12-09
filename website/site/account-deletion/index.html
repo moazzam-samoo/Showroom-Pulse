@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Request deletion of your Showroom Pulse Cloud account and online showroom copy.">
+  <meta property="og:title" content="Account Deletion | Showroom Pulse">
+  <meta property="og:image" content="/assets/share-image.jpeg">
+  <title>Account Deletion | Showroom Pulse</title>
+  <link rel="icon" type="image/svg+xml" href="/shared/assets/app_logo.svg">
+  <link rel="stylesheet" href="/shared/tokens.css">
+  <link rel="stylesheet" href="/shared/motion.css">
+  <link rel="stylesheet" href="/shared/components.css">
+  <link rel="stylesheet" href="/css/site.css">
+  <script src="/js/policy-contact.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div id="site-header"></div>
+
+  <main id="main-content" class="sp-page-band sp-page-band--tight">
+    <div class="sp-container sp-prose-wrap">
+      <nav class="sp-breadcrumb" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span class="ms-icon" aria-hidden="true">chevron_right</span>
+        <span aria-current="page">Account Deletion</span>
+      </nav>
+
+      <div class="sp-stack" style="margin-top: 8px;">
+        <span class="sp-badge" style="align-self: flex-start;">Showroom Pulse · Account &amp; Data Deletion</span>
+        <h1 class="type-title">Request Account Deletion</h1>
+        <p class="type-body" style="color: var(--color-text-secondary);">Showroom owners can request permanent deletion of their Showroom Pulse Cloud account and online showroom data copy here.</p>
+      </div>
+
+      <div class="sp-prose" style="margin-top: 16px;">
+        <section aria-labelledby="request">
+          <h2 id="request">Send Your Deletion Request</h2>
+          <ol>
+            <li>Enter your showroom name and the email address registered with your Showroom Pulse Cloud account (optional, to pre-fill your email).</li>
+            <li>Click <strong>Start Deletion Request</strong> to open an email from your registered Cloud email address, or click <strong>Copy Request Text</strong> to paste into webmail.</li>
+            <li>Reply to our team's ownership confirmation message from your registered Cloud email.</li>
+          </ol>
+
+          <div class="sp-alert" style="margin-block: 16px;">
+            <span class="ms-icon" aria-hidden="true">warning</span>
+            <span><strong>Security reminder:</strong> Never send passwords, App Lock PINs, pairing codes, customer CNIC photos, or private documents.</span>
+          </div>
+
+          <form class="sp-card sp-stack" data-deletion-form onsubmit="return false;">
+            <div class="sp-field">
+              <label class="sp-label" for="showroomName">Showroom name</label>
+              <input id="showroomName" class="sp-input" name="showroomName" type="text" placeholder="e.g., E-Motors">
+            </div>
+            <div class="sp-field">
+              <label class="sp-label" for="cloudEmail">Registered Cloud email</label>
+              <input id="cloudEmail" class="sp-input" name="cloudEmail" type="email" placeholder="owner@example.com">
+            </div>
+            <div class="sp-field">
+              <label class="sp-label" for="extraNotes">Additional notes (optional)</label>
+              <textarea id="extraNotes" class="sp-input sp-textarea" name="extraNotes" placeholder="Optional details for our support team"></textarea>
+            </div>
+
+            <div class="sp-row">
+              <a class="sp-btn sp-btn--cta sp-interactive" data-policy-contact="deletion" hidden>Start Deletion Request</a>
+              <button class="sp-btn sp-interactive" type="button" data-copy-deletion hidden>Copy Request Text</button>
+              <button class="sp-btn sp-interactive" type="button" data-copy-email hidden>Copy Email Address</button>
+            </div>
+            <p class="type-meta" data-contact-status>Support email: moazzamsamoo819@gmail.com</p>
+            <p class="type-meta" data-copy-feedback hidden></p>
+          </form>
+        </section>
+
+        <section aria-labelledby="effects">
+          <h2 id="effects">What Happens After Verification</h2>
+          <p>Verified deletion requests are completed within <strong>30 days</strong>, and a confirmation email is sent to your registered Cloud address.</p>
+          <dl>
+            <dt>Deleted online</dt>
+            <dd>Your Firebase Cloud login, online showroom records, connected phone entries, pending pairing requests and stored payment proof are removed. Paired phones lose Cloud access. A phone clears its saved showroom data once it reconnects and the app detects the access change.</dd>
+            <dt>Minimal service records</dt>
+            <dd>Billing history, trial-eligibility records and minimal audit information may be kept for accounting, trial eligibility, security or legal obligations.</dd>
+            <dt>Kept safely on your devices</dt>
+            <dd>Your local Windows showroom database, local checkpoints/backups, and any PDF files you already exported or shared remain untouched on your devices.</dd>
+          </dl>
+        </section>
+
+        <section aria-labelledby="phone">
+          <h2 id="phone">Unlink Only an Android Phone</h2>
+          <p>On Android, <strong>More → Account &amp; Privacy → Remove this phone</strong> clears that phone's saved showroom data. You can also select <strong>Revoke</strong> in Windows <strong>Settings → Cloud</strong>. The revoked phone clears its cache when it reconnects and detects the change. Reconnecting that phone to the showroom requires fresh pairing.</p>
+          <p>To remove a contact or license request, message us on WhatsApp <span class="tabular-nums">0323-2224008</span> with your WhatsApp number or PC ID.</p>
+          <div class="sp-row" style="margin-top: 12px;">
+            <a class="sp-btn sp-interactive" href="/privacy/">Read Privacy Policy</a>
+          </div>
+          <p class="type-meta" style="margin-top: 12px;">Updated December 2026</p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+  <script type="module" src="/js/features.js"></script>
+</body>
+</html>

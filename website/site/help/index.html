@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Help Center — Showroom Pulse</title>
+  <meta name="description" content="Search Showroom Pulse guides covering Download & install, Updates, Licensing, Cloud, Backups, and Phone app.">
+  <meta property="og:title" content="Help Center — Showroom Pulse">
+  <meta property="og:image" content="/assets/share-image.jpeg">
+  <link rel="icon" type="image/svg+xml" href="/shared/assets/app_logo.svg">
+  <link rel="stylesheet" href="/shared/tokens.css">
+  <link rel="stylesheet" href="/shared/motion.css">
+  <link rel="stylesheet" href="/shared/components.css">
+  <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div id="site-header"></div>
+
+  <main id="main-content">
+    <section class="sp-page-band sp-page-band--tight">
+      <div class="sp-container sp-stack">
+        <nav class="sp-breadcrumb" aria-label="Breadcrumb">
+          <a href="/">Home</a>
+          <span class="ms-icon" aria-hidden="true">chevron_right</span>
+          <span aria-current="page">Help</span>
+        </nav>
+
+        <div class="sp-stack" style="gap: 8px; max-width: 700px;">
+          <h1 class="type-title">Help center</h1>
+          <p class="type-body" style="color: var(--color-text-secondary);">Find setup guides, troubleshooting articles, and licensing answers.</p>
+        </div>
+
+        <div class="sp-card sp-stack">
+          <div class="sp-field">
+            <label class="sp-label" for="help-search-input">Search articles</label>
+            <input
+              id="help-search-input"
+              class="sp-input"
+              type="search"
+              placeholder="Search e.g. installer, PC ID, Cloud, update, backup..."
+              autocomplete="off"
+            >
+          </div>
+
+          <div id="help-category-chips" class="sp-chip-row" role="group" aria-label="Filter by category">
+            <button type="button" class="sp-chip sp-interactive" data-category="All" aria-pressed="true">All</button>
+          </div>
+        </div>
+
+        <div id="help-results-region" aria-live="polite"></div>
+
+        <div class="sp-alert">
+          <span class="ms-icon" aria-hidden="true">menu_book</span>
+          <div class="sp-between" style="flex: 1;">
+            <span>Looking for full onboarding instructions?</span>
+            <a class="sp-btn sp-btn--secondary sp-interactive" href="/help/install-update/">Open Install &amp; update guide →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="site-footer"></div>
+  <script type="module" src="/js/help.js"></script>
+</body>
+</html>
