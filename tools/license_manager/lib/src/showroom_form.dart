@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:license_admin/showroom_repository.dart';
 import 'package:showroom_license/showroom_license.dart';
 
+import 'close_route.dart';
 import 'manager_controller.dart';
 import 'period_picker.dart';
 
@@ -90,7 +91,7 @@ class _ShowroomFormState extends State<ShowroomForm> {
               amount: int.tryParse(amount.text.replaceAll(',', '').trim()) ?? 0,
               note: note.text.trim())
           : await c.update(widget.existing!.id, _input());
-      if (mounted) Navigator.of(context).pop(result);
+      if (mounted) closeOwnRoute(context, result);
     } catch (e) {
       if (mounted) setState(() => error = e is ArgumentError ? '${e.message}' : '$e');
     } finally {

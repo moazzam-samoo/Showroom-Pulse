@@ -6,6 +6,7 @@ import 'package:license_admin/showroom_repository.dart' show formatDisplayDate;
 import 'package:license_admin/subscription_repository.dart';
 import 'package:license_admin/trial_request_repository.dart';
 
+import 'close_route.dart';
 import 'format.dart';
 import 'manager_controller.dart';
 
@@ -846,7 +847,7 @@ class _TrialDialogState extends State<_TrialDialog> {
         lifetime: lifetime,
         startedOn: startedOn,
       );
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) closeOwnRoute(context);
     } catch (e) {
       if (mounted) setState(() => error = _err(e));
     } finally {
@@ -1016,7 +1017,7 @@ class _PaidDialogState extends State<_PaidDialog> {
         amountPkr: int.tryParse(amount.text.replaceAll(',', '').trim()),
         paymentId: paymentId,
       );
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) closeOwnRoute(context);
     } catch (e) {
       if (mounted) setState(() => error = _err(e));
     } finally {

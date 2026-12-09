@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:license_admin/plan_repository.dart';
 
+import 'close_route.dart';
 import 'format.dart';
 import 'manager_controller.dart';
 
@@ -380,7 +381,7 @@ class _PlanDialogState extends State<_PlanDialog> {
     try {
       final c = widget.controller;
       final r = widget.plan == null ? await c.addPlan(input) : await c.updatePlan(widget.plan!.id, input);
-      if (mounted) Navigator.of(context).pop(r);
+      if (mounted) closeOwnRoute(context, r);
     } catch (e) {
       if (mounted) setState(() => error = _err(e));
     } finally {

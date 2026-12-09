@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,7 +11,7 @@ import 'package:showroom_license/showroom_license.dart';
 
 void main() {
   final keys = LicenseKeys.generate();
-  late MemoryDocStore store;
+  late _SlowStore store;
   late ShowroomRepository repo;
   late ManagerController controller;
 
@@ -41,7 +43,7 @@ void main() {
   }
 
   setUp(() async {
-    store = MemoryDocStore();
+    store = _SlowStore();
     repo = ShowroomRepository(store,
         privateKey: keys.privateKey, clock: () => DateTime(2026, 12, 4));
     controller = ManagerController(repository: repo, publicKey: keys.publicKey);
@@ -244,6 +246,33 @@ void main() {
     expect(store.docs.containsKey('licenses/OLD-PC-7'), isTrue);
   });
 
+  testWidgets('a menu opened while saving does not break the save; the form closes', (tester) async {
+    await tester.runAsync(() => repo.create(input('Far Motors', 'PC-A'), period: '+12m'));
+    await pumpApp(tester);
+    await tester.tap(find.text('Far Motors').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('edit')));
+    await tester.pumpAndSettle();
+
+    final gate = Completer<void>();
+    store.gate = gate;
+    await tester.tap(find.byKey(const Key('f-save')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('f-plan')), warnIfMissed: false);
+    await tester.pump(const Duration(milliseconds: 500)); // the menu opens; the save spinner keeps running
+    expect(find.text('Online (sync, branches)'), findsWidgets, reason: 'the menu is open');
+
+    await tester.runAsync(() async {
+      gate.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('f-save')), findsNothing);
+    expect(find.text('Online (sync, branches)'), findsNothing, reason: 'the menu closed too');
+  });
+
   testWidgets('edit adds a PC and keeps the end date', (tester) async {
     await tester.runAsync(() => repo.create(input('Far Motors', 'PC-A'), period: '+12m'));
     await pumpApp(tester);
@@ -278,3 +307,18 @@ void main() {
   });
 }
 // Authored by: Moazzam Samoo
+
+/// A store whose writes can be held, as a slow network would.
+class _SlowStore extends MemoryDocStore {
+  Completer<void>? gate;
+
+  @override
+  Future<void> set(String path, Map<String, Object?> data) async {
+    final g = gate;
+    if (g != null) {
+      gate = null;
+      await g.future;
+    }
+    return super.set(path, data);
+  }
+}

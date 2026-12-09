@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:license_admin/showroom_repository.dart';
 
+import 'close_route.dart';
 import 'manager_controller.dart';
 import 'period_picker.dart';
 
@@ -45,7 +46,7 @@ class _RenewDialogState extends State<RenewDialog> {
           period: period,
           amount: int.tryParse(amount.text.replaceAll(',', '').trim()) ?? 0,
           note: note.text.trim());
-      if (mounted) Navigator.of(context).pop(r);
+      if (mounted) closeOwnRoute(context, r);
     } catch (e) {
       if (mounted) setState(() => error = e is ArgumentError ? '${e.message}' : '$e');
     } finally {
