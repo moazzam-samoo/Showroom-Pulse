@@ -157,23 +157,33 @@ class _SettingsViewState extends State<SettingsView> {
                             ),
                           ),
                           const SizedBox(height: AppSpacing.sm),
-                          _buildCategoryItem(controller, 'Financials',
-                              LucideIcons.percent, isDark),
-                          _buildCategoryItem(controller, 'Inventory',
-                              LucideIcons.package, isDark),
-                          _buildCategoryItem(controller, 'Database',
-                              LucideIcons.database, isDark),
-                          _buildCategoryItem(
-                              controller, 'Profile', LucideIcons.user, isDark),
-                          _buildCategoryItem(controller, 'General',
-                              LucideIcons.settings, isDark),
-                          _buildCategoryItem(controller, 'License',
-                              LucideIcons.keyRound, isDark),
-                          _buildCategoryItem(controller, 'Cloud',
-                              LucideIcons.cloud, isDark),
-                          _buildCategoryItem(controller, 'Updates',
-                              LucideIcons.download, isDark),
-                          const Spacer(),
+                          // The list scrolls on a short window, so the
+                          // credits below always have room.
+                          Expanded(
+                            child: SingleChildScrollView(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _buildCategoryItem(controller, 'Financials',
+                                      LucideIcons.percent, isDark),
+                                  _buildCategoryItem(controller, 'Inventory',
+                                      LucideIcons.package, isDark),
+                                  _buildCategoryItem(controller, 'Database',
+                                      LucideIcons.database, isDark),
+                                  _buildCategoryItem(
+                                      controller, 'Profile', LucideIcons.user, isDark),
+                                  _buildCategoryItem(controller, 'General',
+                                      LucideIcons.settings, isDark),
+                                  _buildCategoryItem(controller, 'License',
+                                      LucideIcons.keyRound, isDark),
+                                  _buildCategoryItem(controller, 'Cloud',
+                                      LucideIcons.cloud, isDark),
+                                  _buildCategoryItem(controller, 'Updates',
+                                      LucideIcons.download, isDark),
+                                ],
+                              ),
+                            ),
+                          ),
                           // ─── Footer / Credits ───
                           const Padding(
                             padding: EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),

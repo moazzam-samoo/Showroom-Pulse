@@ -9,12 +9,13 @@ void main() {
     testWidgets('credits fit the sidebar (${dark ? 'dark' : 'light'})', (tester) async {
       await tester.pumpWidget(MaterialApp(
         theme: dark ? ThemeData.dark() : ThemeData.light(),
-        home: const Scaffold(body: Align(alignment: Alignment.bottomLeft, child: SizedBox(width: 268, child: DeveloperCredits()))),
+        home: const Scaffold(body: Align(alignment: Alignment.bottomLeft, child: SizedBox(width: 188, child: DeveloperCredits()))),
       ));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('Built by IMCS'), findsOneWidget);
-      for (final n in ['Moazam Samoo', 'Shumaila Mustafa', 'Tameer Khyber', 'Lead']) {
+      expect(find.text('Built by IMCS\nFinal Year Students'), findsOneWidget);
+      expect(find.text('University of Sindh, Jamshoro'), findsOneWidget);
+      for (final n in ['Moazam Samoo', 'Shumaila Mustafa', 'Tameer Khyber']) {
         expect(find.text(n), findsOneWidget);
       }
       final assets = tester.widgetList<Image>(find.byType(Image)).map((i) => (i.image as AssetImage).assetName);
