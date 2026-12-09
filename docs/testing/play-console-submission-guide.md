@@ -26,31 +26,35 @@ Copy-paste-ready answers for every section in Google Play Console for **Showroom
 
 ---
 
+## Pre-submission name and privacy check
+
+- **App name.** Public Google Play searches on 2026-12-09 for Showroom Pulse, ShowroomPulse and Show Room Pulse in Pakistan and the US found no exact-name public app listing. Other Pulse results appeared. The package's public detail URL returned HTTP 404 in both regions. These are public search results. Verify package ownership in your Play Console and check trademark records for your release markets if you need name clearance. [Google Play search](https://play.google.com/store/search?q=Showroom%20Pulse&c=apps&hl=en&gl=PK) · [WIPO Global Brand Database](https://www.wipo.int/en/web/global-brand-database)
+- **Student credits.** Use Showroom Pulse and the verified developer identity in the listing. Confirm permission for use of the UOS/IMCS marks in the public build and store screenshots. Present the institution in the student project credits. [Google Play impersonation policy](https://support.google.com/googleplay/android-developer/answer/9888374)
+- **Privacy and deletion.** The corrected pages were deployed to Firebase Hosting on 2026-12-09. Both public URLs returned HTTP 200 and matched the updated source. The pages describe Firebase and QR scanner diagnostics, temporary PDF copies, billing and trial record retention, and when the cache clears after an offline phone reconnects. Verify receipt of the support email and complete a deletion on a disposable workspace before submission. [Privacy Policy](https://showroompulse.web.app/privacy/) · [Account Deletion](https://showroompulse.web.app/account-deletion/)
+- **Reviewer access.** Section 1.2 describes the private link for the live sample showroom. Confirm the flow on the Play-installed build before submitting.
+- **Store screenshots.** Use Demo or test showroom data. Say that Android lets owners view synced records, save reports and get reminders. Record sales and payments on Windows. Any PDF screenshot should distinguish a Demo preview from live export in its copy.
+- **Payments.** Android displays the plan and directs owners to Windows with informational text. Keep the Android listing and app aligned with this companion flow. Review any future purchase link before adding it. [Google Play Payments guidance for consumption-only apps](https://support.google.com/googleplay/android-developer/answer/10281818)
+
 ## 1. App Content (`Policy and programs → App content`)
 
 ### 1.1 Privacy policy
 - **Privacy policy URL:** `https://showroompulse.web.app/privacy/`
 
-### 1.2 App access
-- **Selection:** `All or some functionality in my app is restricted`
-  *(Because live showroom data requires pairing with an owner's Windows desktop PC, reviewers should use the built-in offline Demo Mode.)*
-- **Add instructions (e.g., Instruction name: `Built-in Demo Mode (No account required)`):**
-  - **Username / Phone / Email:** `Not required (Demo mode)`
-  - **Password / PIN:** `Not required`
-  - **Any other information (copy-paste):**
-    ```text
-    Showroom Pulse on Android is a read-only companion app for motorcycle dealership owners who manage inventory, sales, and customer records on the Windows desktop application.
+### 1.2 Sign-in details
 
-    To explore sample reports, alerts, and PDF previews without a paired Windows PC or login credentials:
-    1. Open the app and wait ~1 second on the splash screen to reach the Welcome screen.
-    2. Tap "View Demo" (below "Enter Pairing Code").
-    3. Tap "Start Demo" on the confirmation sheet.
-    4. Explore Home, Stock, Installments, Customers, Capital Pools, Reports, Alerts, Settings, and the sample PDF workflow. Demo simulates PDF Save and Share. A paired showroom is required for live sync and native PDF exports.
-    5. To return to the Welcome screen anytime, open the "More" tab and tap "Exit Demo".
+The private review link gives access to **Showroom Pulse Review Motors** (`ws-dp39d1e581`) using the existing Android pairing screen. The page generates a new code for each fresh install and approves that phone through Firebase. The sample trial ends on 2027-12-24. Keep the review workspace available for later reviews. [Google Play reviewer access requirements](https://support.google.com/googleplay/android-developer/answer/15748846)
 
-    Note: The "Enter Pairing Code" / "Scan QR" flow pairs an authorized phone to an active Showroom Pulse Windows desktop instance on the owner's computer.
-    ```
-- Provide Play reviewers with usable access to any restricted functionality needed for review. Demo covers samples. A six-digit code from Windows expires and needs owner approval, so check the reviewer access arrangement before submission. Use a test showroom and keep any reviewer credentials in the private Play Console instructions. [Play reviewer access requirements](https://support.google.com/googleplay/android-developer/answer/15748846)
+On 2026-12-09, Chrome authenticated through the live private page and two independent anonymous phone sessions completed the production pairing protocol and read all 11 sample records. The installed Play build still needs the on-device walkthrough below.
+
+1. In Play Console, open **Sign-in details**, choose **Yes**, then select **Add details**.
+2. Set the name to `Showroom Pulse Review Motors`. Leave username and password blank because the reviewer opens the invitation in the browser.
+3. Paste the text below into **Any other information**. Replace `[PRIVATE LINK]` with the entire URL from `%USERPROFILE%\.showroom_pulse\reviewer-invite.txt`, including the fragment after `#`.
+
+   ```text
+   Open [PRIVATE LINK]. Tap Get pairing code. In Showroom Pulse, tap Enter Pairing Code and enter the code. Return to the same browser tab and tap Approve test phone. Back in the app, tap Check status if needed, then Continue to App Lock > Skip. Open Reports to test PDF Save/Share. For a fresh install, use the same link to get a new code. No payment or Windows PC is required. If the link cannot be reached, tap View Demo > Start Demo on the Welcome screen to explore built-in sample data.
+   ```
+
+4. Test from the Play-distributed Android build on a fresh install with the PC off. Use the same link on a second fresh install, wait at least 30 seconds between code requests, and verify live sync and PDF Save/Share. Complete the full-access checkbox once the on-device checks pass.
 
 ### 1.3 Ads
 - **Does your app contain ads?**
@@ -99,17 +103,24 @@ Google Play defines collection as data transmitted off the device. Review the fi
 | Play Console Category | Data Type | Purpose | Notes matching our code |
 | --- | --- | --- | --- |
 | **Personal info** | **Name** | `App functionality` | Pairing sends the phone label, which the owner may edit. Showroom, owner and customer names in the records are received from Windows through Firebase. |
-| **Personal info** | **Phone number** | `App functionality` | The phone displays customer numbers downloaded from Cloud and hands a selected number to the system dialer when the owner taps **Call**. |
 | **Personal info** | **User IDs** | `App functionality`, `Account management`, `Security / fraud prevention` | Anonymous Firebase Auth UID assigned to the paired phone to authorize read-only access under `workspaces/<ws>/members/<uid>`. |
-| **Personal info** | **Other info** | `App functionality` | Full CNICs can arrive in authorized downloads. The phone caches only the masked representation and search prefix/suffix. |
 | **Device or other IDs** | **Device or other IDs** | `App functionality`, `Account management`, `Security / fraud prevention` | Hashed Android device identifier (`PhoneId` via `android_id` / SHA-256) and device model name so Windows pairing prevents duplicate slots after app reinstall and supports owner revocation. |
+| **App activity** | **App interactions** | `Analytics` | ML Kit reports scanner usage events. |
+| **App info and performance** | **Diagnostics** | `Analytics` | ML Kit reports scanner performance, timing, and errors. |
+
+For Android build 1, select the five data types above in Step 3. Customer phone numbers, addresses, CNICs and financial records are downloaded from Windows-origin cloud records. The Android app does not send these records back to the cloud. Dialing a customer and exporting or sharing a PDF are user-initiated. Keep these business records covered in the privacy policy. Recheck **Email address** if a future Android build adds email/password sign-in. [Google Play collection and sharing definitions](https://support.google.com/googleplay/android-developer/answer/10787469)
+
+### SDK disclosures to include in the final answers
+
+- **Firebase Authentication.** Account for automatically collected IP address, Firebase Android App ID, user agent strings and the anonymous Firebase UID. Check the actual purposes and categories against the form. [Firebase Android disclosure guide](https://firebase.google.com/docs/android/play-data-disclosure#authentication)
+- **Google ML Kit QR scanning.** The Android build includes ML Kit barcode scanning through `mobile_scanner`. Review **App info and performance → Diagnostics**, **App activity → App interactions** where applicable to scan events, and **Device or other IDs** for the SDK's installation identifiers. Google documents technical data such as device/app information, installation identifiers, scanner events, timing and errors. Camera frames are processed on-device and the app sends the decoded code for pairing. [ML Kit Data safety disclosure](https://developers.google.com/ml-kit/android-data-disclosure)
 
 ### Data Types Explicitly NOT Collected
 - **Location:** `No`
 - **Photos and videos:** `No` *(Camera permission is used strictly in-memory by `mobile_scanner` to decode a 6-digit pairing QR code; no images or frames are saved or transmitted.)*
 - **Contacts / Call logs / SMS:** `No` *(Tapping **Call** only opens the system dialer intent with the selected number.)*
 - **Files and docs:** `No` *(PDFs are generated locally on demand and only exported to user-chosen Downloads or Share targets via Android SAF / `share_plus`.)*
-- **App activity / Crash logs / Web browsing / Diagnostics:** `No` *(No third-party analytics or crash reporting SDKs.)*
+- **Web browsing and crash reporting:** No browsing history or dedicated crash reporting SDK was found in the reviewed app code. Evaluate SDK scanner events and diagnostic data using the disclosure section above.
 
 ---
 

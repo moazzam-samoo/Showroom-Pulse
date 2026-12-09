@@ -99,6 +99,8 @@ if (validEmail) {
 
   const form = document.querySelector("[data-deletion-form]");
   if (form) {
+    // Request fields stay in this page until the owner opens or copies the draft.
+    form.addEventListener("submit", (event) => event.preventDefault());
     const showroomInput = form.querySelector("[name='showroomName']");
     const emailInput = form.querySelector("[name='cloudEmail']");
     const notesInput = form.querySelector("[name='extraNotes']");

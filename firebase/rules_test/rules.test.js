@@ -7,7 +7,7 @@ const {
   assertSucceeds,
   assertFails,
 } = require('@firebase/rules-unit-testing');
-const { doc, setDoc, updateDoc, serverTimestamp, Timestamp } = require('firebase/firestore');
+const { doc, getDoc, setDoc, updateDoc, writeBatch, serverTimestamp, Timestamp } = require('firebase/firestore');
 
 const DAY = 24 * 60 * 60 * 1000;
 let env;
@@ -236,5 +236,97 @@ describe('pairing with phoneId', () => {
     it('the PC can still add the member without a phoneId', async () => {
       await assertSucceeds(setDoc(doc(pc(), 'workspaces/ws-1/members/phone-new'), member()));
     });
+  });
+});
+
+describe('private review pairing', () => {
+  const review = 'ws-dp39d1e581';
+  const showroom = 'Showroom Pulse Review Motors';
+  const coordinator = () => env.authenticatedContext('review-coordinator', {
+    reviewCoordinator: true,
+  }).firestore();
+  const issueCode = (db, code, ws = review) => {
+    const batch = writeBatch(db);
+    batch.set(doc(db, `pairings/${code}`), {
+      ws, showroom, status: 'waiting', createdAt: serverTimestamp(), reviewPairing: true,
+    });
+    batch.set(doc(db, 'review_access/pairing'), { code, issuedAt: serverTimestamp() });
+    return batch.commit();
+  };
+  const requestPhone = (uid, code) => updateDoc(doc(phone(uid), `pairings/${code}`), {
+    status: 'requested', phoneUid: uid, phoneName: 'Test phone', requestedAt: serverTimestamp(),
+  });
+  const approvePhone = (db, code, uid, ws = review) => {
+    const batch = writeBatch(db);
+    batch.set(doc(db, `workspaces/${ws}/members/${uid}`), {
+      name: 'App reviewer', role: 'ownerPhone', status: 'active', code, pairedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, `pairings/${code}`), { status: 'paired' });
+    return batch.commit();
+  };
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, `subscriptions/${review}`), { syncUntil: Timestamp.fromMillis(Date.now() + DAY) });
+      await setDoc(doc(db, `workspaces/${review}`), { changeSeq: 1, publishedSeq: 1 });
+      await setDoc(doc(db, `workspaces/${review}/records/settings_test`), { seq: 1, type: 'settings' });
+    });
+  });
+
+  it('approves two separate anonymous phones using fresh codes; each can read only the review showroom', async () => {
+    const db = coordinator();
+    for (const [uid, code] of [['review-phone-a', '918342'], ['review-phone-b', '918343']]) {
+      await assertSucceeds(issueCode(db, code));
+      await assertFails(getDoc(doc(phone(uid), `workspaces/${review}/records/settings_test`)));
+      await assertSucceeds(requestPhone(uid, code));
+      await assertSucceeds(getDoc(doc(db, `pairings/${code}`)));
+      await assertSucceeds(approvePhone(db, code, uid));
+      await assertSucceeds(getDoc(doc(phone(uid), `pairings/${code}`)));
+      await assertSucceeds(getDoc(doc(phone(uid), `workspaces/${review}/records/settings_test`)));
+      await assertFails(setDoc(doc(phone(uid), `workspaces/${review}/records/settings_test`), { seq: 2 }));
+      await assertFails(getDoc(doc(phone(uid), 'workspaces/ws-1')));
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        await updateDoc(doc(ctx.firestore(), 'review_access/pairing'), {
+          issuedAt: Timestamp.fromMillis(Date.now() - 31_000),
+        });
+      });
+    }
+  });
+
+  it('blocks ordinary clients, unrequested phones, rapid issuance and access to owner records', async () => {
+    const db = coordinator();
+    await assertFails(issueCode(phone('stranger'), '918340'));
+    await assertFails(issueCode(db, '918340', 'ws-1'));
+    await assertSucceeds(issueCode(db, '918340'));
+    await assertFails(issueCode(db, '918341'));
+    await assertFails(approvePhone(db, '918340', 'unrequested'));
+    await assertSucceeds(requestPhone('expected-phone', '918340'));
+    await assertFails(approvePhone(db, '918340', 'unrequested'));
+    await assertFails(approvePhone(db, '918340', 'expected-phone', 'ws-1'));
+    await assertFails(getDoc(doc(db, `workspaces/${review}/records/settings_test`)));
+    await assertFails(getDoc(doc(db, 'workspaces/ws-1')));
+    await assertFails(setDoc(doc(db, `workspaces/${review}/records/settings_test`), { seq: 2 }));
+  });
+
+  it('refuses expired codes and ends issuance with the review subscription', async () => {
+    const db = coordinator();
+    await assertSucceeds(issueCode(db, '918346'));
+    await assertSucceeds(requestPhone('waiting-phone', '918346'));
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'pairings/918346'), {
+        createdAt: Timestamp.fromMillis(Date.now() - 11 * 60_000),
+      });
+    });
+    await assertFails(approvePhone(db, '918346', 'waiting-phone'));
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'review_access/pairing'), {
+        issuedAt: Timestamp.fromMillis(Date.now() - 31_000),
+      });
+      await updateDoc(doc(ctx.firestore(), `subscriptions/${review}`), {
+        syncUntil: Timestamp.fromMillis(Date.now() - 60_000),
+      });
+    });
+    await assertFails(issueCode(db, '918347'));
   });
 });

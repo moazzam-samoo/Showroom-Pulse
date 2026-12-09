@@ -29,6 +29,30 @@
         return get(/databases/$(database)/documents/subscriptions/$(wid)).data.syncUntil > request.time;
       }
 
+      // The private review page has a dedicated login with no workspace role.
+      // Its only extra permissions issue and approve codes for synthetic data.
+      function reviewWorkspace() { return 'ws-dp39d1e581'; }
+      function reviewCoordinator() {
+        return signedIn() && request.auth.token.get('reviewCoordinator', false) == true;
+      }
+      function reviewCode(data) {
+        return data.ws == reviewWorkspace() && data.get('reviewPairing', false) == true;
+      }
+      function reviewIssuePath() {
+        return /databases/$(database)/documents/review_access/pairing;
+      }
+      match /review_access/pairing {
+        allow get: if reviewCoordinator();
+        allow create, update: if reviewCoordinator() && canSync(reviewWorkspace())
+          && request.resource.data.keys().hasOnly(['code', 'issuedAt'])
+          && request.resource.data.code.matches('^[0-9]{6}$')
+          && request.resource.data.issuedAt == request.time
+          && (resource == null || request.time >= resource.data.issuedAt + duration.value(30, 's'))
+          && reviewCode(getAfter(/databases/$(database)/documents/pairings/$(request.resource.data.code)).data)
+          && getAfter(/databases/$(database)/documents/pairings/$(request.resource.data.code)).data.createdAt
+            == request.time;
+      }
+
       // ---- Plans and trial (plan §4.6) ----
       // Prices are public: the Upgrade card shows them before Go Online.
       match /plans/{id}          { allow read: if true; allow write: if false; }
@@ -85,6 +109,15 @@
           && request.resource.data.keys().hasOnly(['ws', 'showroom', 'status', 'createdAt'])
           && request.resource.data.status == 'waiting'
           && request.resource.data.createdAt == request.time;
+        allow get: if reviewCoordinator() && reviewCode(resource.data);
+        allow create: if reviewCoordinator() && code.matches('^[0-9]{6}$')
+          && reviewCode(request.resource.data) && canSync(reviewWorkspace())
+          && request.resource.data.keys().hasOnly(['ws', 'showroom', 'status', 'createdAt', 'reviewPairing'])
+          && request.resource.data.showroom == 'Showroom Pulse Review Motors'
+          && request.resource.data.status == 'waiting'
+          && request.resource.data.createdAt == request.time
+          && getAfter(reviewIssuePath()).data.code == code
+          && getAfter(reviewIssuePath()).data.issuedAt == request.time;
         // the phone asks, once, while the code is fresh
         allow update: if signedIn()
           && resource.data.status == 'waiting'
@@ -104,6 +137,14 @@
           && resource.data.status == 'requested'
           && request.resource.data.status in ['paired', 'denied']
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+        allow update: if reviewCoordinator() && reviewCode(resource.data)
+          && canSync(reviewWorkspace())
+          && resource.data.status == 'requested'
+          && request.time < resource.data.createdAt + duration.value(10, 'm')
+          && request.resource.data.status == 'paired'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && getAfter(/databases/$(database)/documents/workspaces/$(reviewWorkspace())/members/$(resource.data.phoneUid))
+            .data.pairedAt == request.time;
         allow delete: if authority(resource.data.ws);
       }
 
@@ -159,6 +200,14 @@
         // Phones the owner allowed. Added only for the phone that asked on
         // this showroom's code; the owner revokes it.
         match /members/{uid} {
+          function reviewMember() {
+            let code = request.resource.data.code;
+            let pairing = /databases/$(database)/documents/pairings/$(code);
+            let before = get(pairing).data;
+            return reviewCode(before) && before.status == 'requested'
+              && before.phoneUid == uid
+              && getAfter(pairing).data.status == 'paired';
+          }
           allow read: if inWs(wid) || (signedIn() && request.auth.uid == uid);
           allow create: if authority(wid)
             && request.resource.data.keys().hasOnly(['name', 'role', 'status', 'code', 'pairedAt', 'phoneId'])
@@ -170,6 +219,13 @@
             && get(/databases/$(database)/documents/pairings/$(request.resource.data.code)).data.ws == wid
             && get(/databases/$(database)/documents/pairings/$(request.resource.data.code)).data.status == 'requested'
             && get(/databases/$(database)/documents/pairings/$(request.resource.data.code)).data.phoneUid == uid;
+          allow create: if reviewCoordinator() && wid == reviewWorkspace() && canSync(wid)
+            && request.resource.data.keys().hasOnly(['name', 'role', 'status', 'code', 'pairedAt'])
+            && request.resource.data.name == 'App reviewer'
+            && request.resource.data.role == 'ownerPhone'
+            && request.resource.data.status == 'active'
+            && request.resource.data.pairedAt == request.time
+            && reviewMember();
           allow update: if authority(wid)
             && resource.data.status == 'active'
             && request.resource.data.status == 'revoked'
