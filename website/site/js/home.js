@@ -59,8 +59,8 @@ tabButtons.forEach((btn) => {
 loadLatestRelease()
   .then((latest) => {
     if (!latest) return;
-    const mobileVerLine = document.getElementById('home-version-line-mobile');
-    if (mobileVerLine) mobileVerLine.textContent = `v${latest.version} · Windows x64`;
+    const verLine = document.getElementById('home-version-line');
+    if (verLine) verLine.textContent = `v${latest.version} · Windows x64`;
     const mockupVer = document.getElementById('home-mockup-version');
     if (mockupVer) mockupVer.textContent = `v${latest.version}`;
     const bottomFile = document.getElementById('home-bottom-file');
@@ -78,10 +78,17 @@ function playBadge(playUrl) {
 loadAndroid().then(({ status: androidStatus, playUrl }) => {
   const androidStatusBox = document.getElementById('home-android-status');
   const androidLine = document.getElementById('home-android-line');
-  if (androidStatus === 'available' && androidStatusBox) {
-    androidStatusBox.innerHTML = playBadge(playUrl);
+  const playRow = document.getElementById('home-play-row');
+  const trialBtn = document.getElementById('home-trial-btn');
+  if (androidStatus === 'available' && playRow && trialBtn) {
+    // Download gets its own row; Google Play first, then the free trial, in the next row.
+    playRow.innerHTML = playBadge(playUrl);
+    playRow.append(trialBtn);
+    playRow.hidden = false;
+    if (androidStatusBox) androidStatusBox.hidden = true;
   } else if (androidLine) {
-    androidLine.textContent = getAndroidLineText(androidStatus);
+    androidLine.textContent = androidStatus === 'unavailable' ? 'Android app unavailable' : 'Android app coming soon';
+    androidLine.title = getAndroidLineText(androidStatus);
   }
 
   const androidBadgeMount = document.getElementById('home-android-badge');

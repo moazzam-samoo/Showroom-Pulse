@@ -35,28 +35,29 @@
             Manage motorcycle Stock, cash and installment Sales, Installments, and Available cash from your Windows PC.
           </p>
 
-          <div class="sp-hero-cta-row">
+          <!-- Row 1: Download + free trial side by side (Play badge takes the trial's place beside it when Android is live) -->
+          <div class="sp-hero-btn-row" id="home-btn-row">
             <a class="sp-btn sp-btn--cta sp-interactive" href="/download/">
               <span class="ms-icon" aria-hidden="true">download</span>
               <span data-cms="primaryCta">Download for Windows</span>
             </a>
-            <div class="sp-hero-link-meta">
-              <a class="sp-inline-link" href="/plans/">View plans</a>
-              <span class="type-meta tabular-nums" id="home-version-line-mobile">v1.0.6 · Windows x64</span>
-            </div>
-          </div>
-
-          <div class="sp-hero-sub-row">
-            <a class="sp-btn sp-btn--soft sp-interactive" href="/trial/">
+            <a class="sp-btn sp-btn--soft sp-interactive" href="/trial/" id="home-trial-btn">
               <span class="ms-icon" aria-hidden="true">verified</span>
               <span data-cms="secondaryCta">Start free trial</span>
             </a>
-            <span class="type-meta tabular-nums" id="home-version-line">v1.0.6 · Windows x64</span>
           </div>
+          <div class="sp-hero-btn-row" id="home-play-row" hidden></div>
 
-          <div id="home-android-status" class="sp-row" style="gap: 8px;">
-            <span class="ms-icon" aria-hidden="true">phone_android</span>
-            <span class="type-meta" id="home-android-line">Android owner companion app coming soon to Google Play.</span>
+          <!-- Row 2: plans link, version and the Android status in one line -->
+          <div class="sp-hero-meta-row">
+            <span class="sp-hero-meta-start">
+              <a class="sp-inline-link" href="/plans/">View plans</a>
+              <span class="type-meta tabular-nums sp-hero-version" id="home-version-line">v1.0.6 · Windows x64</span>
+            </span>
+            <span id="home-android-status" class="sp-hero-android">
+              <span class="ms-icon" aria-hidden="true">phone_android</span>
+              <span class="type-meta" id="home-android-line">Android app coming soon</span>
+            </span>
           </div>
         </div>
 

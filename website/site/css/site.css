@@ -132,32 +132,60 @@
   }
 }
 
-.sp-hero-cta-row {
-  display: flex;
-  flex-direction: column;
+/* Hero actions: two buttons per row on every screen, then one meta line. */
+.sp-hero-btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: var(--space-2);
 }
-
-.sp-hero-cta-row .sp-btn--cta {
-  width: 100%;
+.sp-hero-btn-row[hidden] {
+  display: none;
 }
-
-.sp-hero-sub-row {
+.sp-hero-btn-row > :only-child {
+  grid-column: 1 / -1;
+}
+.sp-hero-btn-row .sp-btn {
+  width: 100%;
+  padding: 10px 12px;
+  text-align: center;
+}
+.sp-hero-btn-row .sp-play-link {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-min);
 }
-
-.sp-hero-sub-row .sp-btn--soft {
-  width: 100%;
+.sp-hero-btn-row .sp-play-link img {
+  height: 48px;
+  width: auto;
+  max-width: 100%;
 }
-
-.sp-hero-link-meta {
+.sp-hero-meta-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
   flex-wrap: wrap;
+}
+.sp-hero-meta-start {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.sp-hero-android {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-secondary);
+}
+.sp-hero-android[hidden] {
+  display: none;
+}
+@media (max-width: 479px) {
+  /* phones: keep plans + Android on one line; the version is on the Download page */
+  .sp-hero-version {
+    display: none;
+  }
 }
 
 .sp-inline-link {
@@ -174,36 +202,10 @@
   color: var(--color-navy);
 }
 
-@media (max-width: 1023px) {
-  #home-version-line {
-    display: none;
-  }
-}
-
 @media (min-width: 1024px) {
-  .sp-hero-cta-row {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-3);
-  }
-  .sp-hero-cta-row .sp-btn--cta {
-    width: auto;
-  }
-  .sp-hero-sub-row {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-3);
-  }
-  .sp-hero-sub-row .sp-btn--soft {
-    width: auto;
-  }
-  .sp-hero-link-meta {
-    display: contents;
-  }
-  #home-version-line-mobile {
-    display: none;
+  .sp-hero-btn-row,
+  .sp-hero-meta-row {
+    max-width: 560px;
   }
 }
 
