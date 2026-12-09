@@ -13,7 +13,7 @@ void main() {
       ));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('Built by IMCS\nFinal Year Students'), findsOneWidget);
+      expect(find.text('Built and created by IMCS students'), findsOneWidget);
       expect(find.text('University of Sindh, Jamshoro'), findsOneWidget);
       for (final n in ['Moazam Samoo', 'Shumaila Mustafa', 'Tameer Khyber']) {
         expect(find.text(n), findsOneWidget);
