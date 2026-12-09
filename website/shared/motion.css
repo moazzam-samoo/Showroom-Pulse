@@ -1,0 +1,264 @@
+/* Showroom Pulse — Smooth GPU-composited motion & transitions
+   Tokens: press 100ms, update 140ms, reveal 160ms, confirm 180ms, sheet 220ms */
+
+.sp-interactive {
+  transition:
+    background-color var(--dur-update) var(--ease-standard),
+    border-color var(--dur-update) var(--ease-standard),
+    color var(--dur-update) var(--ease-standard),
+    transform var(--dur-press) var(--ease-standard);
+}
+
+.sp-interactive:active:not(:disabled):not([aria-disabled='true']) {
+  transform: scale(0.985);
+}
+
+/* Scroll reveal sections */
+.sp-reveal {
+  opacity: 0;
+  transform: translateY(10px);
+  transition:
+    opacity var(--dur-reveal) var(--ease-enter),
+    transform var(--dur-reveal) var(--ease-enter);
+}
+
+.sp-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.sp-reveal--delay-1 {
+  transition-delay: 40ms;
+}
+
+.sp-reveal--delay-2 {
+  transition-delay: 80ms;
+}
+
+/* Panel & tab crossfade */
+.sp-fade-in {
+  animation: spFadeIn var(--dur-update) var(--ease-enter) both;
+}
+
+@keyframes spFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Multi-slide contact flow crossfade */
+.sp-slide-forward {
+  animation: spSlideForward var(--dur-reveal) var(--ease-enter) both;
+}
+
+.sp-slide-back {
+  animation: spSlideBack var(--dur-reveal) var(--ease-enter) both;
+}
+
+@keyframes spSlideForward {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes spSlideBack {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Smooth accordion expand/collapse without height jumps */
+.sp-accordion-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--dur-reveal) var(--ease-enter),
+    opacity var(--dur-update) var(--ease-standard);
+}
+
+.sp-accordion-item[data-open='true'] .sp-accordion-panel {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.sp-accordion-inner {
+  overflow: hidden;
+}
+
+.sp-accordion-chevron {
+  transition: transform var(--dur-reveal) var(--ease-standard);
+}
+
+.sp-accordion-item[data-open='true'] .sp-accordion-chevron {
+  transform: rotate(180deg);
+}
+
+/* Backdrop & Sheet / Dialog transitions */
+.sp-overlay {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-sheet) var(--ease-standard),
+    visibility 0s linear var(--dur-sheet);
+}
+
+.sp-overlay[data-open='true'] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity var(--dur-sheet) var(--ease-enter),
+    visibility 0s linear 0s;
+}
+
+.sp-dialog-panel {
+  opacity: 0;
+  transform: translateY(10px) scale(0.985);
+  transition:
+    opacity var(--dur-sheet) var(--ease-enter),
+    transform var(--dur-sheet) var(--ease-enter);
+}
+
+.sp-overlay[data-open='true'] .sp-dialog-panel {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.sp-sheet-panel {
+  transform: translateY(100%);
+  transition: transform var(--dur-sheet) var(--ease-enter);
+}
+
+.sp-overlay[data-open='true'] .sp-sheet-panel {
+  transform: translateY(0);
+}
+
+.sp-drawer-panel {
+  transform: translateX(100%);
+  transition: transform var(--dur-sheet) var(--ease-enter);
+}
+
+.sp-overlay[data-open='true'] .sp-drawer-panel {
+  transform: translateX(0);
+}
+
+/* Toast */
+.sp-toast {
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+  transition:
+    opacity var(--dur-confirm) var(--ease-enter),
+    transform var(--dur-confirm) var(--ease-enter);
+}
+
+.sp-toast[data-visible='true'] {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+/* Indeterminate progress sweep & Skeleton */
+.sp-progress-bar-indeterminate {
+  animation: spIndeterminate 1.2s var(--ease-standard) infinite;
+}
+
+@keyframes spIndeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
+.sp-skeleton-block {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--color-card);
+  border-radius: var(--radius-control);
+  animation: spSkeletonPulse 1.3s ease-in-out infinite;
+}
+
+@keyframes spSkeletonPulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* Spinner */
+.sp-spin {
+  animation: spSpin 0.85s linear infinite;
+}
+
+@keyframes spSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Reduced motion compliance (<= 100ms fades, zero movement) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 90ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 90ms !important;
+    transition-delay: 0ms !important;
+  }
+
+  .sp-reveal,
+  .sp-fade-in,
+  .sp-slide-forward,
+  .sp-slide-back,
+  .sp-dialog-panel,
+  .sp-sheet-panel,
+  .sp-drawer-panel,
+  .sp-toast,
+  .sp-interactive:active {
+    transform: none !important;
+  }
+}
+
+/* Live reduced-motion preview toggle for gallery testing */
+html.sp-reduce-motion *,
+html.sp-reduce-motion *::before,
+html.sp-reduce-motion *::after {
+  animation-duration: 90ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 90ms !important;
+  transition-delay: 0ms !important;
+}
+
+html.sp-reduce-motion .sp-reveal,
+html.sp-reduce-motion .sp-fade-in,
+html.sp-reduce-motion .sp-slide-forward,
+html.sp-reduce-motion .sp-slide-back,
+html.sp-reduce-motion .sp-dialog-panel,
+html.sp-reduce-motion .sp-sheet-panel,
+html.sp-reduce-motion .sp-drawer-panel,
+html.sp-reduce-motion .sp-toast,
+html.sp-reduce-motion .sp-interactive:active {
+  transform: none !important;
+}

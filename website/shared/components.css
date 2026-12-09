@@ -1,0 +1,889 @@
+/* Showroom Pulse — Shared 23 Component Styles
+   Strict design tokens: white #FFFFFF, navy #0F172A, cyan #06B6D4, cyan-ink #0E7490,
+   cyan-soft #E6F8FB, card #F1F1F2, selected #ECECEE, border-subtle #E2E3E5, border-control #6F747F.
+   Zero gradients, zero colored alert banners, zero heavy shadows. */
+
+/* 1. Site Header & Mobile Full-Height Menu Sheet */
+.sp-header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+  background: var(--color-white);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.sp-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 68px;
+}
+
+.sp-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-navy);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 24px;
+  min-height: var(--touch-min);
+  padding-right: 4px;
+}
+
+.sp-brand img {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+
+.sp-nav-desktop {
+  display: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.sp-nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  color: var(--color-navy);
+  text-decoration: none;
+  font-weight: 500;
+  transition: background-color var(--dur-update) var(--ease-standard);
+}
+
+.sp-nav-link:hover {
+  background-color: var(--color-card);
+}
+
+.sp-nav-link[aria-current='page'] {
+  background-color: var(--color-selected);
+  font-weight: 600;
+}
+
+.sp-header-actions {
+  display: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.sp-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  padding: 0;
+  background: var(--color-white);
+  border: 1.5px solid var(--color-border-control);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+@media (min-width: 768px) {
+  .sp-nav-desktop,
+  .sp-header-actions {
+    display: flex;
+  }
+  .sp-menu-trigger {
+    display: none;
+  }
+}
+
+.sp-mobile-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-drawer);
+  background: rgba(15, 23, 42, 0.38);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.sp-mobile-menu-panel {
+  width: min(100vw, 360px);
+  height: 100%;
+  background: var(--color-white);
+  border-left: 1px solid var(--color-border-subtle);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-y: auto;
+}
+
+.sp-mobile-menu-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--color-border-subtle);
+  padding-bottom: var(--space-2);
+}
+
+.sp-mobile-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.sp-mobile-nav-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: var(--radius-control);
+  color: var(--color-navy);
+  text-decoration: none;
+  font-weight: 500;
+  border: 1px solid transparent;
+}
+
+.sp-mobile-nav-link[aria-current='page'] {
+  background: var(--color-selected);
+  border-color: var(--color-border-subtle);
+  font-weight: 600;
+}
+
+/* 2. Footer */
+.sp-footer {
+  background: var(--color-white);
+  border-top: 1px solid var(--color-border-subtle);
+  padding-block: var(--space-6);
+  margin-top: var(--space-7);
+}
+
+.sp-footer-inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.sp-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+.sp-footer-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  color: var(--color-cyan-ink);
+  text-decoration: none;
+  font-size: var(--text-meta-size);
+  font-weight: 500;
+}
+
+.sp-footer-links a:hover {
+  text-decoration: underline;
+}
+
+.sp-footer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-meta-size);
+}
+
+@media (min-width: 768px) {
+  .sp-footer-inner {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+/* 3. Breadcrumb */
+.sp-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-meta-size);
+  color: var(--color-text-secondary);
+}
+
+.sp-breadcrumb a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  padding-inline: 4px;
+  color: var(--color-cyan-ink);
+  text-decoration: none;
+}
+
+.sp-breadcrumb a:hover {
+  text-decoration: underline;
+}
+
+.sp-breadcrumb [aria-current='page'] {
+  color: var(--color-navy);
+  font-weight: 500;
+}
+
+/* 4. Buttons */
+.sp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--touch-min);
+  padding: 10px 18px;
+  border-radius: var(--radius-control);
+  font-weight: 600;
+  font-size: var(--text-body-size);
+  line-height: 20px;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1.5px solid var(--color-navy);
+  background: var(--color-white);
+  color: var(--color-navy);
+  white-space: nowrap;
+}
+
+.sp-btn:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--color-card);
+  color: var(--color-navy);
+}
+
+.sp-btn--cta {
+  background: var(--color-cyan-soft);
+  color: var(--color-navy);
+}
+
+.sp-btn--cta:hover:not(:disabled):not([aria-disabled='true']) {
+  background: #d7f2f8;
+}
+
+.sp-btn--secondary {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-cyan-ink);
+  padding-inline: 12px;
+}
+
+.sp-btn--secondary:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--color-card);
+  color: var(--color-navy);
+  text-decoration: underline;
+}
+
+.sp-btn--icon {
+  min-width: var(--touch-min);
+  padding: 0;
+  border-color: var(--color-border-control);
+}
+
+.sp-btn--full {
+  width: 100%;
+}
+
+.sp-btn:disabled,
+.sp-btn[aria-disabled='true'] {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.sp-btn[data-busy='true'] {
+  cursor: progress;
+  opacity: 0.85;
+}
+
+/* 5. Segmented Control (Period Switch) */
+.sp-segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  background: var(--color-card);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
+}
+
+.sp-segmented-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  min-width: 44px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-weight: 500;
+  font-size: var(--text-meta-size);
+  cursor: pointer;
+}
+
+.sp-segmented-btn[aria-pressed='true'],
+.sp-segmented-btn[aria-selected='true'] {
+  background: var(--color-cyan-soft);
+  border-color: var(--color-navy);
+  color: var(--color-navy);
+  font-weight: 600;
+}
+
+/* 6. Chips */
+.sp-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.sp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch-min);
+  padding: 8px 14px;
+  border-radius: var(--radius-control);
+  border: 1.5px solid var(--color-border-control);
+  background: var(--color-white);
+  color: var(--color-navy);
+  font-size: var(--text-meta-size);
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.sp-chip:hover {
+  background: var(--color-card);
+  color: var(--color-navy);
+}
+
+.sp-chip[aria-pressed='true'],
+.sp-chip.is-selected {
+  background: var(--color-cyan-soft);
+  border-color: var(--color-navy);
+  font-weight: 600;
+}
+
+.sp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  min-height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-card);
+  color: var(--color-navy);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.sp-badge--highlight {
+  background: var(--color-cyan-soft);
+  border-color: var(--color-cyan);
+}
+
+/* 7. Cards (Plain, Action, Interactive) */
+.sp-card {
+  background: var(--color-white);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+}
+
+.sp-card--muted {
+  background: var(--color-card);
+}
+
+.sp-card--action {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.sp-card--interactive {
+  display: block;
+  text-decoration: none;
+  color: var(--color-navy);
+  cursor: pointer;
+}
+
+.sp-card--interactive:hover {
+  border-color: var(--color-navy);
+  background: var(--color-card);
+}
+
+.sp-card--selected {
+  background: var(--color-cyan-soft);
+  border: 1.5px solid var(--color-navy);
+}
+
+/* 8. Plan Card */
+.sp-plan-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-3);
+  background: var(--color-white);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+}
+
+.sp-plan-card--popular {
+  border: 2px solid var(--color-navy);
+  background: var(--color-white);
+}
+
+.sp-plan-price {
+  font-size: 32px;
+  line-height: 38px;
+  font-weight: 700;
+  color: var(--color-navy);
+}
+
+.sp-checklist {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sp-checklist li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--text-meta-size);
+  line-height: 20px;
+}
+
+/* 9. Release Card & 10. Platform Card */
+.sp-release-card,
+.sp-platform-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  background: var(--color-white);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+}
+
+.sp-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--text-meta-size);
+  color: var(--color-text-secondary);
+}
+
+/* 11. Step List */
+.sp-step-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.sp-step-item {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.sp-step-num {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--color-card);
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-navy);
+  font-weight: 700;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 12. Accordion */
+.sp-accordion {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--color-white);
+}
+
+.sp-accordion-item + .sp-accordion-item {
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.sp-accordion-trigger {
+  width: 100%;
+  min-height: 52px;
+  padding: 12px var(--space-3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  background: var(--color-white);
+  border: 0;
+  text-align: left;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sp-accordion-trigger:hover {
+  background: var(--color-card);
+}
+
+.sp-accordion-content {
+  padding: 0 var(--space-3) var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--text-meta-size);
+  line-height: 22px;
+}
+
+/* 13. Alerts (flat #F1F1F2 or #FFFFFF + #0F172A icon + plain text) */
+.sp-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-navy);
+}
+
+.sp-alert--error {
+  background: var(--color-white);
+  border: 1.5px solid var(--color-navy);
+}
+
+/* 14 & 15. Form Fields & Inline Validation */
+.sp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sp-label {
+  font-size: var(--text-meta-size);
+  font-weight: 600;
+  color: var(--color-navy);
+}
+
+.sp-input {
+  width: 100%;
+  min-height: var(--touch-min);
+  padding: 10px 14px;
+  background: var(--color-white);
+  border: 1.5px solid var(--color-border-control);
+  border-radius: var(--radius-control);
+  color: var(--color-navy);
+  font-size: var(--text-body-size);
+}
+
+.sp-input[aria-invalid='true'] {
+  border-color: var(--color-navy);
+  background: var(--color-card);
+}
+
+.sp-field-hint {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-text-secondary);
+}
+
+.sp-field-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--color-navy);
+}
+
+/* 16. Progress Bar */
+.sp-progress-track {
+  width: 100%;
+  height: 8px;
+  background: var(--color-card);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.sp-progress-fill {
+  height: 100%;
+  background: var(--color-cyan);
+  transition: width var(--dur-update) var(--ease-standard);
+}
+
+.sp-progress-fill--indeterminate {
+  width: 40%;
+}
+
+/* 17. Stepper */
+.sp-stepper {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+.sp-stepper-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  min-height: var(--touch-min);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-white);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.sp-stepper-step[data-status='current'] {
+  background: var(--color-cyan-soft);
+  border: 1.5px solid var(--color-navy);
+  color: var(--color-navy);
+  font-weight: 600;
+}
+
+.sp-stepper-step[data-status='done'] {
+  background: var(--color-selected);
+  color: var(--color-navy);
+}
+
+.sp-stepper-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--color-border-control);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+@media (max-width: 639px) {
+  .sp-stepper-label {
+    display: none;
+  }
+  .sp-stepper-step[data-status='current'] .sp-stepper-label {
+    display: inline;
+  }
+}
+
+/* 18. Skeletons, 19. Empty State, 20. Error Block (WEB14) */
+.sp-skeleton-line {
+  height: 16px;
+  width: 100%;
+}
+
+.sp-skeleton-title {
+  height: 28px;
+  width: 58%;
+}
+
+.sp-empty-state,
+.sp-error-block {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-white);
+  padding: var(--space-5) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+/* 21. Toast */
+.sp-toast-region {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  left: 16px;
+  z-index: var(--z-toast);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+@media (min-width: 768px) {
+  .sp-toast-region {
+    left: auto;
+    right: 24px;
+    bottom: 24px;
+    justify-content: flex-end;
+  }
+}
+
+.sp-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  background: var(--color-navy);
+  color: var(--color-white);
+  border-radius: var(--radius-control);
+  padding: 12px 16px;
+  font-size: var(--text-meta-size);
+  font-weight: 500;
+  max-width: 420px;
+}
+
+/* 22. Dialog & Bottom Sheet */
+.sp-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: rgba(15, 23, 42, 0.42);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-3);
+}
+
+.sp-modal-backdrop--sheet {
+  align-items: flex-end;
+  padding: 0;
+}
+
+@media (min-width: 768px) {
+  .sp-modal-backdrop--sheet {
+    align-items: center;
+    padding: var(--space-3);
+  }
+}
+
+.sp-dialog-panel {
+  width: min(100%, 480px);
+  background: var(--color-white);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-dialog);
+  padding: var(--space-4);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.sp-sheet-panel {
+  width: 100%;
+  max-width: 560px;
+  background: var(--color-white);
+  border-top: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+  padding: var(--space-4);
+  max-height: 85vh;
+  overflow-y: auto;
+}
+
+@media (min-width: 768px) {
+  .sp-sheet-panel {
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-dialog);
+  }
+}
+
+/* 23. Google Play Badge & Screenshots */
+.sp-play-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  border-radius: var(--radius-control);
+}
+
+.sp-play-link img {
+  height: 46px;
+  width: auto;
+}
+
+.sp-screenshot-frame {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+  overflow: hidden;
+}
+
+.sp-screenshot-frame img {
+  width: 100%;
+  height: auto;
+}
+
+.sp-phone-frame {
+  max-width: 280px;
+  border: 1.5px solid var(--color-border-subtle);
+  border-radius: var(--radius-dialog);
+  background: var(--color-white);
+  overflow: hidden;
+}
+
+.sp-phone-frame img {
+  width: 100%;
+  height: auto;
+}
+
+/* Responsive grids */
+.sp-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-3);
+}
+
+.sp-grid-3 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-3);
+}
+
+@media (min-width: 768px) {
+  .sp-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+  .sp-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+}
+
+@media (min-width: 1024px) {
+  .sp-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.sp-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.sp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.sp-between {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}

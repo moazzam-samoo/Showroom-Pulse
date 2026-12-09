@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Component Gallery — Showroom Pulse UI Foundation</title>
+  <meta name="description" content="Shared UI components and responsive states for Showroom Pulse.">
+  <link rel="icon" type="image/svg+xml" href="../assets/app_logo.svg">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../motion.css">
+  <link rel="stylesheet" href="../components.css">
+  <link rel="stylesheet" href="./gallery.css">
+</head>
+<body>
+  <a class="skip-link" href="#gallery-main">Skip to main content</a>
+
+  <!-- 1. Site Header (Desktop nav + Mobile full-height menu trigger) -->
+  <header class="sp-header">
+    <div class="sp-container sp-header-inner">
+      <a class="sp-brand" href="#sec-navigation">
+        <img src="../assets/app_logo.svg" alt="" width="32" height="32">
+        <span>Showroom Pulse</span>
+      </a>
+
+      <nav class="sp-nav-desktop" aria-label="Primary navigation">
+        <a class="sp-nav-link" href="#sec-navigation" aria-current="page">Features</a>
+        <a class="sp-nav-link" href="#sec-plans">Plans</a>
+        <a class="sp-nav-link" href="#sec-releases">Releases</a>
+        <a class="sp-nav-link" href="#sec-guidance">Help</a>
+      </nav>
+
+      <div class="sp-header-actions">
+        <a id="gallery-download-btn" class="sp-btn sp-btn--cta sp-interactive" href="#sec-releases">
+          <span class="ms-icon" aria-hidden="true">download</span>
+          <span>Download for Windows</span>
+        </a>
+      </div>
+
+      <button
+        type="button"
+        class="sp-menu-trigger sp-interactive"
+        aria-label="Open navigation menu"
+        aria-expanded="false"
+        data-open-modal="mobile-nav-sheet"
+      >
+        <span class="ms-icon ms-icon--24" aria-hidden="true">menu</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Mobile full-height navigation sheet -->
+  <div
+    class="sp-overlay sp-mobile-menu-backdrop"
+    data-modal-id="mobile-nav-sheet"
+    data-open="false"
+    aria-hidden="true"
+  >
+    <div class="sp-mobile-menu-panel sp-drawer-panel" role="dialog" aria-modal="true" aria-label="Mobile menu">
+      <div class="sp-mobile-menu-top">
+        <span class="type-subsection">Menu</span>
+        <button type="button" class="sp-btn sp-btn--icon sp-interactive" aria-label="Close navigation menu" data-close-modal>
+          <span class="ms-icon ms-icon--24" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <nav class="sp-mobile-nav-list" aria-label="Mobile navigation">
+        <a class="sp-mobile-nav-link" href="#sec-navigation" aria-current="page" data-close-modal>Features <span class="ms-icon" aria-hidden="true">chevron_right</span></a>
+        <a class="sp-mobile-nav-link" href="#sec-plans" data-close-modal>Plans <span class="ms-icon" aria-hidden="true">chevron_right</span></a>
+        <a class="sp-mobile-nav-link" href="#sec-releases" data-close-modal>Releases <span class="ms-icon" aria-hidden="true">chevron_right</span></a>
+        <a class="sp-mobile-nav-link" href="#sec-guidance" data-close-modal>Help <span class="ms-icon" aria-hidden="true">chevron_right</span></a>
+      </nav>
+      <div class="sp-stack" style="margin-top: auto;">
+        <a class="sp-btn sp-btn--cta sp-btn--full sp-interactive" href="#sec-releases" data-close-modal>
+          <span class="ms-icon" aria-hidden="true">download</span>
+          <span>Download for Windows</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <main id="gallery-main">
+    <section class="sp-gallery-hero">
+      <div class="sp-container">
+        <p class="sp-badge sp-badge--highlight" style="margin-bottom: 12px;">Part 0 · Shared UI Foundation</p>
+        <h1 class="type-title">Shared Component Gallery</h1>
+        <p class="type-body sp-reading" style="margin-top: 8px; color: var(--color-text-secondary);">
+          Every shared component and state used by the Showroom Pulse public website and Website Admin, styled strictly with local tokens, Roboto fonts, and Material Symbols.
+        </p>
+        <div id="gallery-download-note" class="sp-alert" hidden style="margin-top: 16px;">
+          <span class="ms-icon" aria-hidden="true">info</span>
+          <span>Download started (local gallery preview — no binary downloaded).</span>
+        </div>
+        <div class="sp-row" style="margin-top: 16px;">
+          <button
+            id="toggle-reduced-motion"
+            type="button"
+            class="sp-chip sp-interactive"
+            aria-pressed="false"
+          >
+            <span class="ms-icon" aria-hidden="true">tune</span>
+            <span data-motion-label>Simulate reduced motion</span>
+          </button>
+          <button id="gallery-toast-btn" type="button" class="sp-btn sp-interactive">
+            <span class="ms-icon" aria-hidden="true">check_circle</span>
+            <span>Preview toast</span>
+          </button>
+        </div>
+
+        <nav class="sp-gallery-nav" aria-label="Gallery sections">
+          <a href="#sec-navigation">01–06 Controls &amp; Chips</a>
+          <a href="#sec-plans">07–10 Cards, Plans &amp; Platforms</a>
+          <a href="#sec-guidance">11–13 Steps, Accordion &amp; Alerts</a>
+          <a href="#sec-forms">14–17 Fields, Progress &amp; Stepper</a>
+          <a href="#sec-states">18–22 Skeletons, Errors &amp; Overlays</a>
+          <a href="#sec-media">23 Motion &amp; Screenshots</a>
+        </nav>
+      </div>
+    </section>
+
+    <!-- Sections 01–06: Breadcrumb, Buttons, Segmented Control, Chips, Copy, WhatsApp -->
+    <section id="sec-navigation" class="sp-gallery-section sp-reveal">
+      <div class="sp-container sp-stack">
+        <div class="sp-gallery-section-head">
+          <h2 class="type-section">Navigation, Buttons, Controls &amp; Actions</h2>
+          <span class="sp-gallery-id">03 · 04 · 05 · 06 · 23</span>
+        </div>
+
+        <div class="sp-card">
+          <p class="sp-gallery-label">03 · Breadcrumb</p>
+          <nav class="sp-breadcrumb" aria-label="Breadcrumb">
+            <a href="#gallery-main">Home</a>
+            <span class="ms-icon" aria-hidden="true">chevron_right</span>
+            <a href="#sec-navigation">Help</a>
+            <span class="ms-icon" aria-hidden="true">chevron_right</span>
+            <span aria-current="page">Install &amp; update guide</span>
+          </nav>
+        </div>
+
+        <div class="sp-card sp-stack">
+          <p class="sp-gallery-label">04 · Buttons &amp; 23 · Copy-to-clipboard / WhatsApp</p>
+          <div class="sp-row">
+            <button type="button" class="sp-btn sp-btn--cta sp-interactive">Primary CTA (cyan-soft)</button>
+            <button type="button" class="sp-btn sp-interactive">Primary outline</button>
+            <a class="sp-btn sp-btn--secondary sp-interactive" href="#sec-plans">Secondary link</a>
+            <button type="button" class="sp-btn sp-interactive">
+              <span class="ms-icon" aria-hidden="true">download</span>
+              <span>With icon</span>
+            </button>
+            <button type="button" class="sp-btn sp-btn--icon sp-interactive" aria-label="Refresh status">
+              <span class="ms-icon" aria-hidden="true">refresh</span>
+            </button>
+            <button type="button" class="sp-btn sp-interactive" data-busy="true" aria-busy="true">
+              <span class="ms-icon sp-spin" aria-hidden="true">refresh</span>
+              <span>Sending...</span>
+            </button>
+            <button type="button" class="sp-btn" disabled>Disabled</button>
+          </div>
+          <div class="sp-row">
+            <button
+              type="button"
+              class="sp-btn sp-interactive"
+              data-copy-text="https://showroompulse.web.app/download"
+              data-copy-toast="Download link copied"
+            >
+              <span class="ms-icon" aria-hidden="true">content_copy</span>
+              <span data-copy-label>Copy download link</span>
+            </button>
+            <a id="wa-sample-btn" class="sp-btn sp-interactive" href="https://wa.me/923232224008" target="_blank" rel="noopener noreferrer">
+              <span class="ms-icon" aria-hidden="true">chat</span>
+              <span class="tabular-nums">WhatsApp 0323-2224008</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="sp-grid-2">
+          <div class="sp-card sp-stack">
+            <p class="sp-gallery-label">05 · Segmented control (period switch)</p>
+            <div class="sp-segmented" data-segmented data-target="demo-period" role="group" aria-label="Billing period">
+              <button type="button" class="sp-segmented-btn sp-interactive" data-value="monthly" aria-pressed="true">Monthly</button>
+              <button type="button" class="sp-segmented-btn sp-interactive" data-value="6months" aria-pressed="false">6 Months</button>
+              <button type="button" class="sp-segmented-btn sp-interactive" data-value="yearly" aria-pressed="false">Yearly</button>
+            </div>
+            <div id="period-panel-monthly" data-tab-group="demo-period" data-tab-panel="monthly" class="type-meta tabular-nums">
+              Selected: Monthly billing — Cloud Pro starts at Rs 3,000/month.
+            </div>
+            <div id="period-panel-6months" data-tab-group="demo-period" data-tab-panel="6months" class="type-meta tabular-nums" hidden>
+              Selected: 6 Months billing — Cloud Pro is Rs 15,000 for 6 months.
+            </div>
+            <div id="period-panel-yearly" data-tab-group="demo-period" data-tab-panel="yearly" class="type-meta tabular-nums" hidden>
+              Selected: Yearly billing — Cloud Pro is Rs 28,000/year.
+            </div>
+          </div>
+
+          <div class="sp-card sp-stack">
+            <p class="sp-gallery-label">06 · Chips</p>
+            <div class="sp-chip-row">
+              <button type="button" class="sp-chip sp-interactive" aria-pressed="true">Free 15-day trial</button>
+              <button type="button" class="sp-chip sp-interactive" aria-pressed="false">Buy Lifetime (Rs 15,000)</button>
+              <button type="button" class="sp-chip sp-interactive" aria-pressed="false">Extend my license</button>
+              <span class="sp-badge sp-badge--highlight">Popular</span>
+              <span class="sp-badge tabular-nums">v1.0.6 · Latest</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sections 07–10: Cards, Plan Card, Release Card, Platform Card -->
+    <section id="sec-plans" class="sp-gallery-section sp-reveal">
+      <div class="sp-container sp-stack">
+        <div class="sp-gallery-section-head">
+          <h2 class="type-section">Cards, Plan Cards, Release &amp; Platform Cards</h2>
+          <span class="sp-gallery-id">07 · 08 · 09 · 10</span>
+        </div>
+
+        <div class="sp-grid-3">
+          <div class="sp-card">
+            <p class="sp-gallery-label">07 · Plain card</p>
+            <h3 class="type-subsection">Works completely offline</h3>
+            <p class="type-meta" style="margin-top: 8px;">Your stock, sales, and installment records stay safely on your showroom PC even without internet.</p>
+          </div>
+          <div class="sp-card sp-card--action">
+            <div>
+              <p class="sp-gallery-label">07 · Action card</p>
+              <h3 class="type-subsection">License extension</h3>
+              <p class="type-meta" style="margin-top: 8px;">1 month, 6 months, or 1 year extension. Ask for the price on WhatsApp.</p>
+            </div>
+            <a id="wa-extend-btn" class="sp-btn sp-interactive" href="https://wa.me/923232224008" target="_blank" rel="noopener noreferrer">
+              <span class="ms-icon" aria-hidden="true">chat</span>
+              <span>Ask for the price</span>
+            </a>
+          </div>
+          <a class="sp-card sp-card--interactive sp-interactive" href="#sec-guidance">
+            <p class="sp-gallery-label">07 · Interactive card</p>
+            <h3 class="type-subsection">Setup without a license key →</h3>
+            <p class="type-meta" style="margin-top: 8px;">Open the Windows app to view your PC ID, send it, and activation finishes automatically.</p>
+          </a>
+        </div>
+
+        <div class="sp-grid-3">
+          <article class="sp-plan-card">
+            <div class="sp-stack" style="gap: 8px;">
+              <div class="sp-between">
+                <h3 class="type-subsection">Basic</h3>
+                <span class="sp-badge">15-day trial</span>
+              </div>
+              <p class="sp-plan-price tabular-nums">Rs 1,500</p>
+              <p class="type-meta tabular-nums">Per month · 20% off with Lifetime</p>
+            </div>
+            <ul class="sp-checklist">
+              <li><span class="ms-icon" aria-hidden="true">check</span><span class="tabular-nums">1 owner phone</span></li>
+              <li><span class="ms-icon" aria-hidden="true">check</span><span class="tabular-nums">1 branch, 2 staff</span></li>
+              <li><span class="ms-icon" aria-hidden="true">check</span><span>Standard support</span></li>
+            </ul>
+            <a class="sp-btn sp-btn--full sp-interactive" href="#sec-forms">Set up Cloud on Windows</a>
+          </article>
+
+          <article class="sp-plan-card sp-plan-card--popular">
+            <div class="sp-stack" style="gap: 8px;">
+              <div class="sp-between">
+                <h3 class="type-subsection">Pro</h3>
+                <span class="sp-badge sp-badge--highlight">Popular</span>
+              </div>
+              <p class="sp-plan-price tabular-nums">Rs 3,000</p>
+              <p class="type-meta tabular-nums">Per month · Rs 28,000 yearly</p>
+            </div>
+            <ul class="sp-checklist">
+              <li><span class="ms-icon" aria-hidden="true">check</span><span class="tabular-nums">3 owner phones</span></li>
+              <li><span class="ms-icon" aria-hidden="true">check</span><span class="tabular-nums">2 branches, 5 staff</span></li>
+              <li><span class="ms-icon" aria-hidden="true">check</span><span>Standard support</span></li>
+            </ul>
+            <a class="sp-btn sp-btn--cta sp-btn--full sp-interactive" href="#sec-forms">Start free trial</a>
+          </article>
+
+          <article class="sp-plan-card">
+            <div class="sp-stack" style="gap: 8px;">
+              <div class="sp-between">
+                <h3 class="type-subsection">Windows Lifetime</h3>
+                <span class="sp-badge">Offline</span>
+              </div>
+              <p class="sp-plan-price tabular-nums">Rs 15,000</p>
+              <p class="type-meta">One-time · All desktop modules</p>
+            </div>
+            <ul class="sp-checklist">
+              <li><span class="ms-icon" aria-hidden="true">check</span><span>Stock, Sales, Installments, Reports</span></li>
+              <li><span class="ms-icon" aria-hidden="true">check</span><span>Witness &amp; customer profiles</span></li>
+              <li><span class="ms-icon" aria-hidden="true">check</span><span>Available cash ledger</span></li>
+            </ul>
+            <a class="sp-btn sp-btn--full sp-interactive" href="#sec-forms">Get Lifetime</a>
+          </article>
+        </div>
+
+        <div id="sec-releases" class="sp-grid-2">
+          <article class="sp-release-card">
+            <p class="sp-gallery-label">09 · Release card</p>
+            <div class="sp-between">
+              <h3 class="type-subsection tabular-nums">Showroom Pulse v1.0.6</h3>
+              <span class="sp-badge sp-badge--highlight">Latest</span>
+            </div>
+            <div class="sp-meta-row tabular-nums">
+              <span>Build 6</span>
+              <span>9 Dec 2026</span>
+              <span>Windows 10/11 x64</span>
+              <span>43 MB</span>
+            </div>
+            <p class="type-meta">Filename: <code class="tabular-nums">ShowroomPulse_Setup_v1.0.6.exe</code></p>
+            <div class="sp-row">
+              <a class="sp-btn sp-btn--cta sp-interactive" href="#sec-releases">Download setup</a>
+              <button
+                type="button"
+                class="sp-btn sp-interactive"
+                data-copy-text="https://showroompulse.web.app/download/?v=1.0.6"
+              >
+                <span class="ms-icon" aria-hidden="true">content_copy</span>
+                <span data-copy-label>Copy link</span>
+              </button>
+            </div>
+          </article>
+
+          <article class="sp-platform-card">
+            <div class="sp-between">
+              <p class="sp-gallery-label" style="margin: 0;">10 · Platform card (Android states)</p>
+              <div id="android-status-switch" class="sp-segmented" data-segmented role="group" aria-label="Android status preview">
+                <button type="button" class="sp-segmented-btn sp-interactive" data-android-state="comingSoon" aria-pressed="true">Coming soon</button>
+                <button type="button" class="sp-segmented-btn sp-interactive" data-android-state="available" aria-pressed="false">Available</button>
+                <button type="button" class="sp-segmented-btn sp-interactive" data-android-state="unavailable" aria-pressed="false">Unavailable</button>
+              </div>
+            </div>
+
+            <div id="android-state-coming-soon" class="sp-stack" style="gap: 8px;">
+              <h3 class="type-subsection">Android Owner Companion</h3>
+              <span class="sp-badge">Coming soon on Google Play</span>
+              <p class="type-meta">Read-only companion for Cloud owners. Google Play badge stays hidden until status is Available.</p>
+            </div>
+
+            <div id="android-state-available" class="sp-stack" style="gap: 8px;" hidden>
+              <h3 class="type-subsection">Android Owner Companion</h3>
+              <p class="type-meta">Pair your phone by QR from the Windows app.</p>
+              <a
+                class="sp-play-link sp-interactive"
+                href="https://play.google.com/store/apps/details?id=com.showroompulse.mobile"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <img src="../assets/google-play-badge.svg" alt="Get it on Google Play" width="168" height="50">
+              </a>
+            </div>
+
+            <div id="android-state-unavailable" class="sp-stack" style="gap: 8px;" hidden>
+              <h3 class="type-subsection">Android Owner Companion</h3>
+              <div class="sp-alert">
+                <span class="ms-icon" aria-hidden="true">info</span>
+                <span>Temporarily unavailable while maintenance completes.</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sections 11–13: Step List, Accordion, Alerts -->
+    <section id="sec-guidance" class="sp-gallery-section sp-reveal">
+      <div class="sp-container sp-stack">
+        <div class="sp-gallery-section-head">
+          <h2 class="type-section">Steps, Accordions &amp; Alerts</h2>
+          <span class="sp-gallery-id">11 · 12 · 13</span>
+        </div>
+
+        <div class="sp-grid-2">
+          <div class="sp-card sp-stack">
+            <p class="sp-gallery-label">11 · Step list</p>
+            <ol class="sp-step-list">
+              <li class="sp-step-item">
+                <span class="sp-step-num">1</span>
+                <div>
+                  <p class="type-body"><strong>Install and open Showroom Pulse</strong></p>
+                  <p class="type-meta">The welcome screen displays your unique PC ID.</p>
+                </div>
+              </li>
+              <li class="sp-step-item">
+                <span class="sp-step-num">2</span>
+                <div>
+                  <p class="type-body"><strong>Request trial or send PC ID</strong></p>
+                  <p class="type-meta">Tap Request free trial or message your PC ID on WhatsApp.</p>
+                </div>
+              </li>
+              <li class="sp-step-item">
+                <span class="sp-step-num">3</span>
+                <div>
+                  <p class="type-body"><strong>App unlocks by itself</strong></p>
+                  <p class="type-meta">No manual license key needed once approved.</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+
+          <div class="sp-stack">
+            <p class="sp-gallery-label">12 · Accordion</p>
+            <div class="sp-accordion">
+              <div class="sp-accordion-item" data-open="false">
+                <button type="button" class="sp-accordion-trigger sp-interactive" aria-expanded="false">
+                  <span>File details (SHA-256)</span>
+                  <span class="ms-icon sp-accordion-chevron" aria-hidden="true">expand_more</span>
+                </button>
+                <div class="sp-accordion-panel">
+                  <div class="sp-accordion-inner">
+                    <div class="sp-accordion-content tabular-nums">
+                      SHA-256: 7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="sp-accordion-item" data-open="false">
+                <button type="button" class="sp-accordion-trigger sp-interactive" aria-expanded="false">
+                  <span>Will updating erase my showroom database?</span>
+                  <span class="ms-icon sp-accordion-chevron" aria-hidden="true">expand_more</span>
+                </button>
+                <div class="sp-accordion-panel">
+                  <div class="sp-accordion-inner">
+                    <div class="sp-accordion-content">
+                      No. An automatic checkpoint is taken before updates, and your Isar database in Documents\ShowroomPulse stays untouched.
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sp-grid-3">
+          <div class="sp-alert" role="status">
+            <span class="ms-icon" aria-hidden="true">info</span>
+            <span><strong>Info:</strong> Backups keep witness records and payment history together.</span>
+          </div>
+          <div class="sp-alert" role="status">
+            <span class="ms-icon" aria-hidden="true">warning</span>
+            <span><strong>Warning:</strong> This is an older version. A newer release is ready.</span>
+          </div>
+          <div class="sp-alert sp-alert--error" role="alert">
+            <span class="ms-icon" aria-hidden="true">error</span>
+            <span><strong>Error:</strong> Could not check updates right now. Try again shortly.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sections 14–17: Form Fields, Progress Bar, Stepper -->
+    <section id="sec-forms" class="sp-gallery-section sp-reveal">
+      <div class="sp-container sp-stack">
+        <div class="sp-gallery-section-head">
+          <h2 class="type-section">Form Fields, Progress Bars &amp; Stepper</h2>
+          <span class="sp-gallery-id">14 · 15 · 16 · 17</span>
+        </div>
+
+        <form id="gallery-form-demo" class="sp-card sp-stack" novalidate>
+          <div class="sp-grid-2">
+            <div class="sp-field">
+              <label class="sp-label" for="demo-name">14 · Your name (with inline validation)</label>
+              <input id="demo-name" class="sp-input" type="text" placeholder="e.g. Tahir Hussain" aria-describedby="demo-name-error">
+              <span id="demo-name-error" class="sp-field-error" hidden>
+                <span class="ms-icon" aria-hidden="true">error</span>
+                <span>Please enter your name.</span>
+              </span>
+            </div>
+
+            <div class="sp-field">
+              <label class="sp-label" for="demo-phone">15 · WhatsApp number</label>
+              <input
+                id="demo-phone"
+                class="sp-input tabular-nums"
+                type="tel"
+                inputmode="numeric"
+                placeholder="03XX-XXXXXXX"
+                data-phone-input
+                data-error-id="demo-phone-error"
+                aria-describedby="demo-phone-hint demo-phone-error"
+              >
+              <span id="demo-phone-hint" class="sp-field-hint">Auto-formats as 03XX-XXXXXXX while typing.</span>
+              <span id="demo-phone-error" class="sp-field-error" hidden>
+                <span class="ms-icon" aria-hidden="true">error</span>
+                <span data-error-text>Enter an 11-digit WhatsApp number starting with 03.</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="sp-row">
+            <button type="submit" class="sp-btn sp-btn--cta sp-interactive">Check validation</button>
+          </div>
+        </form>
+
+        <div class="sp-grid-2">
+          <div class="sp-card sp-stack">
+            <p class="sp-gallery-label">16 · Progress bar (determinate &amp; indeterminate)</p>
+            <div>
+              <p class="type-meta tabular-nums" style="margin-bottom: 6px;">Step 2 of 4 (50%)</p>
+              <div class="sp-progress-track" role="progressbar" aria-valuenow="50" aria-valuemin="0" aria-valuemax="100">
+                <div class="sp-progress-fill" style="width: 50%;"></div>
+              </div>
+            </div>
+            <div>
+              <p class="type-meta" style="margin-bottom: 6px;">Loading plans (indeterminate)</p>
+              <div class="sp-progress-track" role="progressbar" aria-label="Loading">
+                <div class="sp-progress-fill sp-progress-fill--indeterminate sp-progress-bar-indeterminate"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="sp-card sp-stack">
+            <p class="sp-gallery-label">17 · 4-step stepper</p>
+            <ol class="sp-stepper" style="list-style: none; padding: 0; margin: 0;">
+              <li class="sp-stepper-step" data-status="done">
+                <span class="sp-stepper-dot"><span class="ms-icon" aria-hidden="true">check</span></span>
+                <span class="sp-stepper-label">Details</span>
+              </li>
+              <li class="sp-stepper-step" data-status="current" aria-current="step">
+                <span class="sp-stepper-dot tabular-nums">2</span>
+                <span class="sp-stepper-label">Installer</span>
+              </li>
+              <li class="sp-stepper-step" data-status="upcoming">
+                <span class="sp-stepper-dot tabular-nums">3</span>
+                <span class="sp-stepper-label">Notes</span>
+              </li>
+              <li class="sp-stepper-step" data-status="upcoming">
+                <span class="sp-stepper-dot tabular-nums">4</span>
+                <span class="sp-stepper-label">Review</span>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sections 18–22: Skeletons, Empty State, WEB14 Service Error, Modals & Sheets -->
+    <section id="sec-states" class="sp-gallery-section sp-reveal">
+      <div class="sp-container sp-stack">
+        <div class="sp-gallery-section-head">
+          <h2 class="type-section">Skeletons, Empty, Error States &amp; Dialogs</h2>
+          <span class="sp-gallery-id">18 · 19 · 20 · 21 · 22</span>
+        </div>
+
+        <div class="sp-grid-2">
+          <div class="sp-stack">
+            <p class="sp-gallery-label">20 · WEB14 Service Error -&gt; 18 · Skeleton (600 ms) -&gt; Content</p>
+
+            <div id="gallery-error-box" class="sp-error-block">
+              <span class="ms-icon ms-icon--24" aria-hidden="true">cloud_off</span>
+              <h3 class="type-subsection">Information temporarily unavailable</h3>
+              <p class="type-meta">This simulated block failed to load. Click Try again for a 600 ms recovery transition.</p>
+              <div class="sp-row">
+                <button id="gallery-retry-btn" type="button" class="sp-btn sp-btn--cta sp-interactive">Try again</button>
+                <a class="sp-btn sp-btn--secondary sp-interactive" href="#sec-guidance">Help</a>
+                <a class="sp-btn sp-btn--secondary sp-interactive" href="#sec-forms">Contact</a>
+              </div>
+            </div>
+
+            <div id="gallery-loading-box" class="sp-card sp-stack" hidden aria-busy="true">
+              <div class="sp-skeleton-block sp-skeleton-title"></div>
+              <div class="sp-skeleton-block sp-skeleton-line"></div>
+              <div class="sp-skeleton-block sp-skeleton-line" style="width: 82%;"></div>
+            </div>
+
+            <div id="gallery-recovered-box" class="sp-card sp-stack" hidden>
+              <div class="sp-between">
+                <h3 class="type-subsection">Plans ready</h3>
+                <button id="gallery-reset-error-btn" type="button" class="sp-btn sp-btn--secondary sp-interactive">Replay error state</button>
+              </div>
+              <p class="type-meta tabular-nums">Cloud plans loaded cleanly (Basic Rs 1,500 · Pro Rs 3,000 · Max Rs 5,000).</p>
+            </div>
+          </div>
+
+          <div class="sp-stack">
+            <p class="sp-gallery-label">19 · Empty state &amp; 22 · Dialog / Sheet triggers</p>
+            <div class="sp-empty-state">
+              <span class="ms-icon ms-icon--24" aria-hidden="true">inventory_2</span>
+              <h3 class="type-subsection">No releases match this filter</h3>
+              <p class="type-meta">Create a new draft release or reset filters to see earlier builds.</p>
+              <div class="sp-row">
+                <button type="button" class="sp-btn sp-interactive" data-open-modal="demo-dialog">Open confirmation dialog</button>
+                <button type="button" class="sp-btn sp-interactive" data-open-modal="demo-sheet">Open bottom sheet</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 23: Motion & Real WebP Screenshots -->
+    <section id="sec-media" class="sp-gallery-section sp-reveal">
+      <div class="sp-container sp-stack">
+        <div class="sp-gallery-section-head">
+          <h2 class="type-section">Interactive Screenshot Tabs &amp; Companion Previews</h2>
+          <span class="sp-gallery-id">WebP · Tab Crossfade</span>
+        </div>
+
+        <div class="sp-preview-stage sp-stack">
+          <div class="sp-segmented" data-segmented data-target="app-screens" role="tablist" aria-label="Windows application preview">
+            <button type="button" role="tab" class="sp-segmented-btn sp-interactive" data-value="overview" aria-selected="true">Overview</button>
+            <button type="button" role="tab" class="sp-segmented-btn sp-interactive" data-value="stock" aria-selected="false">Stock</button>
+            <button type="button" role="tab" class="sp-segmented-btn sp-interactive" data-value="installments" aria-selected="false">Installments</button>
+            <button type="button" role="tab" class="sp-segmented-btn sp-interactive" data-value="reports" aria-selected="false">Reports</button>
+          </div>
+
+          <div data-tab-group="app-screens" data-tab-panel="overview" class="sp-screenshot-frame sp-fade-in">
+            <img src="../assets/screenshots/dashboard.webp" alt="Showroom Pulse Windows Dashboard screenshot" width="1280" height="720">
+          </div>
+          <div data-tab-group="app-screens" data-tab-panel="stock" class="sp-screenshot-frame" hidden>
+            <img src="../assets/screenshots/inventory.webp" alt="Showroom Pulse Windows Stock inventory screenshot" width="1280" height="716">
+          </div>
+          <div data-tab-group="app-screens" data-tab-panel="installments" class="sp-screenshot-frame" hidden>
+            <img src="../assets/screenshots/installments.webp" alt="Showroom Pulse Windows Installments schedule screenshot" width="1280" height="720">
+          </div>
+          <div data-tab-group="app-screens" data-tab-panel="reports" class="sp-screenshot-frame" hidden>
+            <img src="../assets/screenshots/reports.webp" alt="Showroom Pulse Windows Reports screenshot" width="1280" height="719">
+          </div>
+        </div>
+
+        <div class="sp-phone-strip">
+          <div class="sp-phone-frame">
+            <img src="../assets/screenshots/mobile-welcome.webp" alt="Mobile owner companion home" width="540" height="1170">
+          </div>
+          <div class="sp-phone-frame">
+            <img src="../assets/screenshots/mobile-customer.webp" alt="Mobile customer profile view" width="540" height="1170">
+          </div>
+          <div class="sp-phone-frame">
+            <img src="../assets/screenshots/mobile-investment.webp" alt="Mobile investment overview" width="540" height="1170">
+          </div>
+          <div class="sp-phone-frame">
+            <img src="../assets/screenshots/mobile-settings.webp" alt="Mobile settings view" width="540" height="1170">
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Dialog -->
+  <div class="sp-overlay sp-modal-backdrop" data-modal-id="demo-dialog" data-open="false" aria-hidden="true">
+    <div class="sp-dialog-panel sp-stack" role="dialog" aria-modal="true" aria-labelledby="demo-dialog-title">
+      <div class="sp-between">
+        <h3 id="demo-dialog-title" class="type-subsection">Publish release v1.0.7?</h3>
+        <button type="button" class="sp-btn sp-btn--icon sp-interactive" aria-label="Close dialog" data-close-modal>
+          <span class="ms-icon" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <p class="type-body" style="color: var(--color-text-secondary);">
+        This is a UI preview confirmation modal. Keyboard focus is trapped inside until closed or Escape is pressed.
+      </p>
+      <div class="sp-row" style="justify-content: flex-end;">
+        <button type="button" class="sp-btn sp-interactive" data-close-modal>Cancel</button>
+        <button type="button" class="sp-btn sp-btn--cta sp-interactive" data-close-modal>Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Sheet -->
+  <div class="sp-overlay sp-modal-backdrop sp-modal-backdrop--sheet" data-modal-id="demo-sheet" data-open="false" aria-hidden="true">
+    <div class="sp-sheet-panel sp-stack" role="dialog" aria-modal="true" aria-labelledby="demo-sheet-title">
+      <div class="sp-between">
+        <h3 id="demo-sheet-title" class="type-subsection">Release quick summary</h3>
+        <button type="button" class="sp-btn sp-btn--icon sp-interactive" aria-label="Close sheet" data-close-modal>
+          <span class="ms-icon" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <p class="type-meta tabular-nums">Installer: ShowroomPulse_Setup_v1.0.6.exe · 43 MB · Verified local sample.</p>
+      <button type="button" class="sp-btn sp-btn--cta sp-btn--full sp-interactive" data-close-modal>Close sheet</button>
+    </div>
+  </div>
+
+  <!-- 2. Footer -->
+  <footer class="sp-footer">
+    <div class="sp-container sp-footer-inner">
+      <nav class="sp-footer-links" aria-label="Footer links">
+        <a href="#sec-releases">Download</a>
+        <a href="#sec-guidance">Install &amp; update guide</a>
+        <a href="#sec-forms">Contact</a>
+        <a href="#gallery-main">Privacy</a>
+        <a href="#gallery-main">Terms</a>
+        <a href="#gallery-main">Account deletion</a>
+      </nav>
+      <div class="sp-footer-meta">
+        <span>© Coding District</span>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./gallery.js"></script>
+</body>
+</html>

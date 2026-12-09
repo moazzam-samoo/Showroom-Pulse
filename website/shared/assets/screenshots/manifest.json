@@ -1,0 +1,58 @@
+[
+  {
+    "filename": "dashboard.webp",
+    "kind": "desktop",
+    "width": 1280,
+    "height": 720,
+    "bytes": 37728
+  },
+  {
+    "filename": "inventory.webp",
+    "kind": "desktop",
+    "width": 1280,
+    "height": 716,
+    "bytes": 64146
+  },
+  {
+    "filename": "installments.webp",
+    "kind": "desktop",
+    "width": 1280,
+    "height": 720,
+    "bytes": 35786
+  },
+  {
+    "filename": "reports.webp",
+    "kind": "desktop",
+    "width": 1280,
+    "height": 719,
+    "bytes": 25562
+  },
+  {
+    "filename": "mobile-welcome.webp",
+    "kind": "mobile",
+    "width": 540,
+    "height": 1170,
+    "bytes": 13054
+  },
+  {
+    "filename": "mobile-customer.webp",
+    "kind": "mobile",
+    "width": 540,
+    "height": 1170,
+    "bytes": 27624
+  },
+  {
+    "filename": "mobile-investment.webp",
+    "kind": "mobile",
+    "width": 540,
+    "height": 1170,
+    "bytes": 28434
+  },
+  {
+    "filename": "mobile-settings.webp",
+    "kind": "mobile",
+    "width": 540,
+    "height": 1170,
+    "bytes": 26404
+  }
+]
