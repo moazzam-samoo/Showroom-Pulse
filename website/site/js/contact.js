@@ -96,7 +96,7 @@ function validateCurrentStep() {
       errs.message = 'Write one short sentence so we know what you need.';
     }
     if (topicObj && topicObj.needsPcId && !state.pcLocked && state.pcId.trim() && !isValidPcId(state.pcId)) {
-      errs.pcId = 'Copy the PC ID exactly as the app shows it (Settings -> License), or leave it empty.';
+      errs.pcId = 'This is not a PC ID. A PC ID has 5 groups of letters and numbers, like 4C4C4544-0042-3510-8050-B4C04F4E4B32. Copy it from the app (Settings -> License), or leave it empty.';
     }
   }
 
