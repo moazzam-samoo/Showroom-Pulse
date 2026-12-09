@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/developer_credits.dart';
 import 'updates_settings_view.dart';
 import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -174,72 +175,9 @@ class _SettingsViewState extends State<SettingsView> {
                               LucideIcons.download, isDark),
                           const Spacer(),
                           // ─── Footer / Credits ───
-                          Padding(
-                            padding: const EdgeInsets.all(AppSpacing.lg),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    ClipOval(
-                                      child: Image.asset(
-                                        'assets/imcs_logo.jpg',
-                                        width: 32,
-                                        height: 32,
-                                        fit: BoxFit.cover,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(
-                                        'Build by IMCS Final Year Students',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                          color: isDark
-                                              ? AppColors.darkPrimary
-                                              : AppColors.lightPrimary,
-                                          height: 1.3,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: AppSpacing.sm),
-                                Container(
-                                  height: 1,
-                                  width: 40,
-                                  color: (isDark
-                                          ? AppColors.darkBorder
-                                          : AppColors.lightBorder)
-                                      .withValues(alpha: 0.5),
-                                ),
-                                const SizedBox(height: AppSpacing.sm),
-                                Text(
-                                  'Developers',
-                                  style: TextStyle(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w600,
-                                    color: isDark
-                                        ? AppColors.darkTextMuted
-                                        : AppColors.lightTextMuted,
-                                    letterSpacing: 1,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Moazam Samoo\nShumaila Mustafa\nTameer Khyber',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    height: 1.4,
-                                    fontWeight: FontWeight.w500,
-                                    color: isDark
-                                        ? AppColors.darkTextSecondary
-                                        : AppColors.lightTextSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
+                            child: DeveloperCredits(),
                           ),
                         ],
                       ),
