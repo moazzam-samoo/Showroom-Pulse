@@ -10,6 +10,7 @@ import 'package:isar_community/isar.dart';
 
 import 'isar_service.dart';
 import 'file_service.dart';
+import '../app_version.dart';
 import '../../data/models/bike.dart';
 import '../../data/models/customer.dart';
 import '../../data/models/installment_contract.dart';
@@ -1062,7 +1063,7 @@ class BackupService {
 
     return {
       'appName': 'Showroom Pulse',
-      'appVersion': '1.0.6',
+      'appVersion': AppVersionInfo.version,
       'formatVersion': 2,
       'backupDate': DateTime.now().toIso8601String(),
       'isarVersion': '3.1.0+1',

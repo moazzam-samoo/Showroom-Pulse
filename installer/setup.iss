@@ -37,7 +37,7 @@
 ; ============================================================
 
 #define AppName      "Showroom Pulse"
-#define AppVersion   "1.0.6"
+#define AppVersion   "1.0.7"
 #define AppPublisher "Coding District"
 #define AppExeName   "tahir_showroom.exe"
 #define AppURL       "https://showroompulse.web.app/"

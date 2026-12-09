@@ -5,10 +5,10 @@
 class AppVersionInfo {
   AppVersionInfo._();
 
-  static const version = '1.0.6';
-  static const build = 6;
+  static const version = '1.0.7';
+  static const build = 7;
 
-  /// `1.0.6 (build 6)`
+  /// `1.0.7 (build 7)`
   static String get label => '$version (build $build)';
 }
 
