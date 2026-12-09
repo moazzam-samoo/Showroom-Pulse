@@ -1,6 +1,6 @@
 ; ============================================================
 ;  Showroom Pulse Admin (License Manager) - Inno Setup Script
-;  Version: 1.0.0
+;  Version: 1.1.0
 ;  Developed by: Coding District
 ;  Developers: Moazam Samoo & Tameer Ahmed Khyber
 ;
@@ -18,7 +18,7 @@
 ; ============================================================
 
 #define AppName      "Showroom Pulse Admin"
-#define AppVersion   "1.0.0"
+#define AppVersion   "1.1.0"
 #define AppPublisher "Coding District"
 #define AppExeName   "showroom_pulse_admin.exe"
 #define AppURL       "https://showroompulse.web.app/"

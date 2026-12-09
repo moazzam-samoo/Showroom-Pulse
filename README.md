@@ -2,7 +2,7 @@
   <img src="assets/app_logo.jpeg" alt="Showroom Pulse Logo" width="200" style="border-radius:20px; box-shadow: 0 4px 8px rgba(0,0,0,0.1);"/>
   <br/>
   <h1>🏍️ Showroom Pulse ERP</h1>
-  <img src="https://img.shields.io/badge/Windows-v1.0.6-blue?style=for-the-badge&logo=windows" alt="Windows v1.0.6" />
+  <img src="https://img.shields.io/badge/Windows-v1.0.8-blue?style=for-the-badge&logo=windows" alt="Windows v1.0.8" />
   <img src="https://img.shields.io/badge/Android-v1.0.0-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android v1.0.0" />
   <img src="https://img.shields.io/badge/Cloud-Firebase-FFCA28?style=for-the-badge&logo=firebase&logoColor=black" alt="Firebase Cloud" />
   <p>Inventory, Sales & Installment Management for Motorcycle Showrooms, on the PC and on your phone</p>
@@ -38,10 +38,11 @@ With **Showroom Pulse Cloud**, the owner can switch the showroom online. The PC 
 
 | Platform | What it does | Version |
 |----------|--------------|---------|
-| 🖥️ **Windows App** | The main app. Runs the showroom fully offline: stock, sales, installments, customers, capital, reports, sales tax, backups. | `1.0.6` |
+| 🖥️ **Windows App** | The main app. Runs the showroom fully offline: stock, sales, installments, customers, capital, reports, sales tax, backups. Updates itself from inside the app. | `1.0.8` |
 | 📱 **Android App** | Owner's companion app. Pair it with the PC by QR code and see the showroom live: home KPIs, alerts, reports, stock, sales, installments, customers, capital. Read only. | `1.0.0` |
 | ☁️ **Showroom Pulse Cloud** | Optional. Firebase sync from the PC, with a free trial and Basic / Pro / Max plans (monthly, 6 months, yearly). | — |
-| 🌐 **Website** | Privacy policy, support and account deletion: [showroompulse.web.app](https://showroompulse.web.app/) | — |
+| 🌐 **Website** | Features, plans and prices, Windows download and release notes, free trial and license requests, help, privacy and account deletion: [showroompulse.web.app](https://showroompulse.web.app/). Run from its own Website Admin. | — |
+| 🛠️ **Showroom Pulse Admin** | Developer-only Windows app (License Manager): client licenses, trial and Lifetime requests, Cloud plans, payments ledger. Never given to showrooms. | `1.1.0` |
 
 ## ✨ Key Features
 
@@ -57,6 +58,15 @@ With **Showroom Pulse Cloud**, the owner can switch the showroom online. The PC 
 - 🔔 **Notifications**: Windows toasts for due and overdue installments and pending papers.
 - 💾 **Backup & Restore**: `.showroompulse` backups, weekly automatic checkpoints and one-click roll back.
 - 🌙 **Modern UI**: Light and Dark mode, colour skins, guided walkthrough for new users.
+- ⬆️ **In-app Updates**: The app checks for new versions, downloads a signed installer, checks its SHA-256, makes a backup of your data and installs the update with one click (Dashboard → *Update available*, or Settings → Updates).
+- 🔑 **Licenses**: A free 15-day trial and a Lifetime license, requested from the website with the PC ID filled in. An expired license opens the app read only; your data is never locked away.
+
+### 🌐 Website
+- 🏠 **Product pages**: Home, Features, Plans & Editions (live prices), About, Help Center and Terms.
+- ⬇️ **Download**: The latest Windows installer and the release notes of every version (Windows Releases).
+- 🎁 **Free Trial & License Requests**: Start a free 15-day trial, extend it or buy Lifetime; the request reaches the developer's License Manager.
+- 📞 **Contact**: A request form and a WhatsApp message button.
+- ✍️ **Website Admin** (`/admin/`): Edit page text, plans and prices, and publish Windows releases with their notes.
 
 ### ☁️ Cloud & 📱 Android App
 - 🔄 **Live Sync**: The PC publishes only what changed, a few seconds after each change; it keeps working when the internet is off.
@@ -90,8 +100,8 @@ With **Showroom Pulse Cloud**, the owner can switch the showroom online. The PC 
 | `packages/` | Shared Dart packages: business rules, licenses, sync, Firestore REST |
 | `tools/` | Developer tools: License Admin CLI and License Manager (never shipped) |
 | `firebase/` | Firestore security rules and their emulator tests |
-| `website/` | Public website (privacy, support, account deletion) |
-| `installer/` | Inno Setup script for the Windows installer |
+| `website/` | Public website, Website Admin and policy pages ([website/README.md](website/README.md)) |
+| `installer/` | Inno Setup scripts: `setup.iss` (Windows app) and `license_manager_setup.iss` (Showroom Pulse Admin) |
 | `docs/` | Architecture, plans, audits and testing guides ([index](docs/README.md)) |
 
 ---
@@ -193,20 +203,39 @@ flutter build appbundle --release
 The Windows build is in `build\windows\x64\runner\Release\`.
 
 #### Creating the Windows Installer
-Open `installer/setup.iss` in **Inno Setup Compiler** and compile it. It creates `ShowroomPulse_Setup_v1.0.6.exe` (with the Visual C++ runtime included).
+Open `installer/setup.iss` in **Inno Setup Compiler** and compile it. It creates `ShowroomPulse_Setup_v1.0.8.exe` (with the Visual C++ runtime included).
+
+#### Releasing an Update
+1. Raise the version in `pubspec.yaml`, `installer/setup.iss` and `lib/app/core/app_version.dart` (all three must match).
+2. Build the app (`flutter build windows --release`) and the installer (Inno Setup).
+3. Sign and upload it:
+   ```bash
+   cd tools/license_admin
+   dart run bin/license_admin.dart release --setup C:\InnoSetup\Output\ShowroomPulse_Setup_vX.Y.Z.exe --publish
+   ```
+4. In the Website Admin, open **Windows releases → New Windows release**, pick the verified installer, write the notes and **Publish**. Every installed app sees the update within 6 hours (or at once with *Check for updates*).
+
+#### Showroom Pulse Admin (developer only)
+```bash
+cd tools/license_manager
+flutter build windows --release
+```
+Then compile `installer/license_manager_setup.iss`. It creates `ShowroomPulseAdmin_Setup_v1.1.0.exe`. The keys are not in the installer: copy `%USERPROFILE%\.showroom_pulse\` to the PC by USB.
 
 ---
 
 ## 🧪 Testing
 
 ```bash
-flutter test                                  # Windows app (~690 tests)
+flutter test                                  # Windows app (~820 tests)
 cd mobile && flutter test                     # Android app
 cd packages/showroom_domain && dart test      # business rules
 cd packages/showroom_license && dart test     # license format and policy
 cd packages/showroom_sync && dart test        # sync client
 cd packages/showroom_firestore && dart test   # Firestore REST store
 cd tools/license_admin && dart test           # license admin tools
+cd tools/license_manager && flutter test      # License Manager (Showroom Pulse Admin)
+cd website && npm test                        # website and Website Admin (Playwright)
 cd firebase/rules_test && npm test            # Firestore rules (emulator)
 ```
 
@@ -221,6 +250,7 @@ This software handles sensitive financial and customer data.
 - **Strong Passwords**: Login passwords are stored as salted PBKDF2-SHA256 hashes, with lockout after repeated failed attempts.
 - **Locked-down Cloud**: Firestore security rules (tested on the emulator) let each owner reach only their own showroom; paired phones can only read, never write.
 - **Data Minimisation**: CNIC pictures, agreements, file paths and passwords never leave the PC. Phone numbers and CNICs are masked on the phone.
+- **Signed Updates**: Every update is described by an Ed25519-signed release manifest; the app refuses an installer whose size or SHA-256 does not match, and makes a backup before installing.
 - **Binary Obfuscation**: Release builds use Flutter's `--obfuscate`.
 - **Local Isolation**: All showroom data lives on the PC in `Documents/ShowroomPulse/`. Cloud sync is optional and can be turned off at any time.
 - **DO NOT commit `*.isar` databases, `.showroompulse` backups, service account keys or license signing keys to version control.**
@@ -244,6 +274,12 @@ For detailed plans, see [FUTURE_FEATURES.md](docs/features/FUTURE_FEATURES.md) a
 | | |
 |---|---|
 | 🌐 **Website** | [showroompulse.web.app](https://showroompulse.web.app/) |
+| ⬇️ **Download for Windows** | [showroompulse.web.app/download](https://showroompulse.web.app/download/) |
+| 📝 **Release Notes** | [showroompulse.web.app/releases](https://showroompulse.web.app/releases/) |
+| 💎 **Plans & Prices** | [showroompulse.web.app/plans](https://showroompulse.web.app/plans/) |
+| 🎁 **Free Trial** | [showroompulse.web.app/trial](https://showroompulse.web.app/trial/) |
+| 📞 **Contact** | [showroompulse.web.app/contact](https://showroompulse.web.app/contact/) |
+| ❓ **Help Center** | [showroompulse.web.app/help](https://showroompulse.web.app/help/) |
 | 🔒 **Privacy Policy** | [showroompulse.web.app/privacy](https://showroompulse.web.app/privacy/) |
 | 🗑️ **Account Deletion** | [showroompulse.web.app/account-deletion](https://showroompulse.web.app/account-deletion/) |
 | 📱 **Google Play** | Coming soon |
@@ -261,7 +297,8 @@ For licensing inquiries, please contact the developers.
 
 For technical support, bug reports, or system maintenance, please reach out to the **Coding District** development team:
 - **Developers**: Moazam Samoo & Tameer Ahmed Khyber
-- **Support**: [showroompulse.web.app](https://showroompulse.web.app/)
+- **Support**: [showroompulse.web.app/contact](https://showroompulse.web.app/contact/) (form and WhatsApp)
+- **Academic credits**: Built and created by IMCS students, University of Sindh, Jamshoro: Moazam Samoo, Shumaila Mustafa and Tameer Khyber
 
 ---
 
