@@ -80,6 +80,14 @@ async function main() {
     return;
   }
 
+  // Production pages read Firebase: the live source replaces the sample one.
+  const jsDir = path.join(DIST_DIR, 'js');
+  if (await exists(path.join(jsDir, 'data-live.js'))) {
+    await fs.copyFile(path.join(jsDir, 'data-live.js'), path.join(jsDir, 'data-source.js'));
+    await fs.rm(path.join(jsDir, 'data-live.js'));
+    await fs.rm(path.join(jsDir, 'fixtures.js'), { force: true });
+  }
+
   await stripPreviewOnly();
   const hits = await findFixtures();
   if (hits.length) {

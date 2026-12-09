@@ -1,4 +1,4 @@
-import { getAndroidStatus, LATEST_RELEASE, SITE_INFO } from './fixtures.js';
+import { loadAndroid, loadLatestRelease } from './data-source.js';
 import { getAndroidLineText, renderShell } from './shell.js';
 
 renderShell();
@@ -49,44 +49,45 @@ tabButtons.forEach((btn) => {
   });
 });
 
-const mobileVerLine = document.getElementById('home-version-line-mobile');
-if (mobileVerLine) {
-  mobileVerLine.textContent = `v${LATEST_RELEASE.version} · Windows x64`;
-}
+// Version lines follow the published release; they stay as written in the page if none loads.
+loadLatestRelease()
+  .then((latest) => {
+    if (!latest) return;
+    const mobileVerLine = document.getElementById('home-version-line-mobile');
+    if (mobileVerLine) mobileVerLine.textContent = `v${latest.version} · Windows x64`;
+    const mockupVer = document.getElementById('home-mockup-version');
+    if (mockupVer) mockupVer.textContent = `v${latest.version}`;
+    const bottomFile = document.getElementById('home-bottom-file');
+    if (bottomFile && latest.fileName) bottomFile.innerHTML = `Get ${latest.fileName} for Windows x64.`;
+  })
+  .catch(() => {});
 
-const mockupVer = document.getElementById('home-mockup-version');
-if (mockupVer) {
-  mockupVer.textContent = `v${LATEST_RELEASE.version}`;
-}
-
-const bottomFile = document.getElementById('home-bottom-file');
-if (bottomFile) {
-  bottomFile.textContent = `Get ${LATEST_RELEASE.fileName} for Windows x64.`;
-}
-
-const androidStatus = getAndroidStatus();
-const androidStatusBox = document.getElementById('home-android-status');
-const androidLine = document.getElementById('home-android-line');
-
-if (androidStatus === 'available' && androidStatusBox) {
-  androidStatusBox.innerHTML = `
-    <a class="sp-play-link sp-interactive" href="${SITE_INFO.playStoreUrl}" target="_blank" rel="noopener noreferrer">
+function playBadge(playUrl) {
+  return `
+    <a class="sp-play-link sp-interactive" href="${playUrl}" target="_blank" rel="noopener noreferrer">
       <img src="/shared/assets/google-play-badge.svg" alt="Get it on Google Play" width="168" height="50">
     </a>`;
-} else if (androidLine) {
-  androidLine.textContent = getAndroidLineText(androidStatus);
 }
 
-const androidBadgeMount = document.getElementById('home-android-badge');
-if (androidBadgeMount) {
-  if (androidStatus === 'available') {
-    androidBadgeMount.innerHTML = `
-      <a class="sp-play-link sp-interactive" href="${SITE_INFO.playStoreUrl}" target="_blank" rel="noopener noreferrer">
-        <img src="/shared/assets/google-play-badge.svg" alt="Get it on Google Play" width="168" height="50">
-      </a>`;
-  } else if (androidStatus === 'unavailable') {
-    androidBadgeMount.innerHTML = `<span class="sp-badge">Android temporarily unavailable</span>`;
-  } else {
-    androidBadgeMount.innerHTML = `<span class="sp-badge">Android coming soon</span>`;
+loadAndroid().then(({ status: androidStatus, playUrl }) => {
+  const androidStatusBox = document.getElementById('home-android-status');
+  const androidLine = document.getElementById('home-android-line');
+  if (androidStatus === 'available' && androidStatusBox) {
+    androidStatusBox.innerHTML = playBadge(playUrl);
+  } else if (androidLine) {
+    androidLine.textContent = getAndroidLineText(androidStatus);
   }
-}
+
+  const androidBadgeMount = document.getElementById('home-android-badge');
+  if (androidBadgeMount) {
+    if (androidStatus === 'available') {
+      androidBadgeMount.innerHTML = playBadge(playUrl);
+    } else if (androidStatus === 'unavailable') {
+      androidBadgeMount.innerHTML = `<span class="sp-badge">Android temporarily unavailable</span>`;
+    } else {
+      androidBadgeMount.innerHTML = `<span class="sp-badge">Android coming soon</span>`;
+    }
+  }
+});
+
+// Authored by: Moazzam Samoo

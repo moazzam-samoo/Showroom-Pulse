@@ -1,4 +1,4 @@
-import { HELP_ARTICLES, HELP_CATEGORIES } from './fixtures.js';
+import { HELP_ARTICLES, HELP_CATEGORIES } from './help-content.js';
 import { renderShell } from './shell.js';
 
 renderShell();

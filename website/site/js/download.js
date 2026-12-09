@@ -1,16 +1,20 @@
 import { initAccordions, initCopyButtons, showToast } from '/shared/ui.js';
-import { getAndroidStatus, getStateFlag, LATEST_RELEASE, mockAsync, SITE_INFO } from './fixtures.js';
+import { getStateFlag, IS_PREVIEW, loadAndroid, loadLatestRelease } from './data-source.js';
+import { SITE_INFO } from './site-config.js';
 import { getAndroidCardHtml, renderServiceError, renderShell, renderSkeletonGrid } from './shell.js';
 
 renderShell();
 
 const androidCard = document.getElementById('download-android-card');
 if (androidCard) {
-  androidCard.innerHTML = getAndroidCardHtml(getAndroidStatus());
+  loadAndroid().then(({ status, playUrl }) => {
+    androidCard.innerHTML = getAndroidCardHtml(status, playUrl);
+  });
 }
 
 const mainRegion = document.getElementById('download-main-region');
 let simulatedState = getStateFlag();
+let LATEST_RELEASE = null;
 
 function renderDownloadCard() {
   if (!mainRegion) return;
@@ -33,7 +37,8 @@ function renderDownloadCard() {
     return;
   }
 
-  if (simulatedState === 'empty') {
+  // Only a verified, published release is offered (plan §12.6); none → this state.
+  if (simulatedState === 'empty' || !LATEST_RELEASE || (!IS_PREVIEW && !LATEST_RELEASE.url)) {
     mainRegion.innerHTML = `
       <div class="sp-empty-state sp-fade-in">
         <span class="ms-icon ms-icon--24" aria-hidden="true">folder_open</span>
@@ -63,13 +68,13 @@ function renderDownloadCard() {
       <div class="sp-meta-row tabular-nums">
         <span><strong>File:</strong> ${r.fileName}</span>
         <span><strong>Platform:</strong> ${r.platform}</span>
-        <span><strong>Size:</strong> ${r.size}</span>
+        ${r.size ? `<span><strong>Size:</strong> ${r.size}</span>` : ''}
       </div>
 
       <p class="type-body" style="color: var(--color-text-secondary);">${r.summary}</p>
 
       <div class="sp-row">
-        <a id="download-setup-btn" class="sp-btn sp-btn--cta sp-interactive" href="#download-started">
+        <a id="download-setup-btn" class="sp-btn sp-btn--cta sp-interactive" href="${IS_PREVIEW ? '#download-started' : r.url}" ${IS_PREVIEW ? '' : 'download rel="noopener"'}>
           <span class="ms-icon" aria-hidden="true">download</span>
           <span>Download setup</span>
         </a>
@@ -88,7 +93,7 @@ function renderDownloadCard() {
       <div id="download-started" class="sp-alert" hidden role="status">
         <span class="ms-icon" aria-hidden="true">check_circle</span>
         <div>
-          <p class="type-body"><strong>Download started</strong> <span class="type-meta">(UI simulation — no executable downloaded)</span></p>
+          <p class="type-body"><strong>Download started</strong>${IS_PREVIEW ? ' <span class="type-meta">(UI simulation — no executable downloaded)</span>' : ''}</p>
           <p class="type-meta">When finished, double-click <span class="tabular-nums">${r.fileName}</span> on your Windows PC.</p>
         </div>
       </div>
@@ -111,7 +116,7 @@ function renderDownloadCard() {
       </div>
 
       <div class="sp-row">
-        <a class="sp-btn sp-btn--secondary sp-interactive" href="/releases/detail/?version=${r.version}">Release notes →</a>
+        <a class="sp-btn sp-btn--secondary sp-interactive" href="/releases/detail/?version=${encodeURIComponent(r.version)}">Release notes →</a>
         <a class="sp-btn sp-btn--secondary sp-interactive" href="/help/install-update/#install-windows">How to install →</a>
       </div>
     </article>`;
@@ -123,7 +128,7 @@ function renderDownloadCard() {
   const dlAlert = document.getElementById('download-started');
   if (dlBtn && dlAlert) {
     dlBtn.addEventListener('click', (e) => {
-      e.preventDefault();
+      if (IS_PREVIEW) e.preventDefault();
       dlAlert.hidden = false;
       dlAlert.classList.remove('sp-fade-in');
       void dlAlert.offsetWidth;
@@ -138,7 +143,11 @@ async function loadDownload() {
   renderSkeletonGrid(mainRegion, 1);
   if (simulatedState === 'loading') return;
 
-  await mockAsync(() => true, 600);
+  try {
+    LATEST_RELEASE = await loadLatestRelease();
+  } catch {
+    simulatedState = 'error';
+  }
   renderDownloadCard();
 }
 

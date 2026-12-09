@@ -4,26 +4,23 @@ import {
   isValidPakistaniMobile,
   showToast
 } from '/shared/ui.js';
-import {
-  formatPkr,
-  getQueryFlag,
-  getStateFlag,
-  isValidPcId,
-  mockAsync,
-  PAYMENT_ACCOUNTS,
-  PLANS
-} from './fixtures.js';
+import { IS_PREVIEW, loadPaymentAccounts, loadPlans, sendRequest } from './data-source.js';
+import { formatPkr, getQueryFlag, isValidPcId } from './util.js';
 import { renderShell } from './shell.js';
 
 renderShell();
 
 const TOPICS = [
   { id: 'trial', label: 'Free 15-day trial', needsPcId: true },
-  { id: 'lifetime', label: 'Buy Lifetime (Rs 15,000)', needsPcId: true },
+  { id: 'lifetime', label: 'Buy Lifetime', needsPcId: true },
   { id: 'extend', label: 'Extend my license', needsPcId: true },
   { id: 'help', label: 'Help with install or update', needsPcId: false },
   { id: 'other', label: 'Something else', needsPcId: false }
 ];
+
+// Prices and payment accounts come from billing/config (live) or the sample data (preview).
+let PLANS = null;
+let PAYMENT_ACCOUNTS = [];
 
 const mount = document.getElementById('contact-flow-mount');
 const defaultTopicAttr = mount?.dataset.defaultTopic || '';
@@ -98,6 +95,9 @@ function validateCurrentStep() {
     if (topicObj && !topicObj.needsPcId && !state.message.trim()) {
       errs.message = 'Write one short sentence so we know what you need.';
     }
+    if (topicObj && topicObj.needsPcId && !state.pcLocked && state.pcId.trim() && !isValidPcId(state.pcId)) {
+      errs.pcId = 'Copy the PC ID exactly as the app shows it (Settings -> License), or leave it empty.';
+    }
   }
 
   state.errors = errs;
@@ -116,18 +116,21 @@ async function submitFlow() {
   state.status = 'sending';
   render();
 
-  const urlFlag = getStateFlag();
-  await mockAsync(() => true, 600);
-
-  if (urlFlag === 'offline') {
-    state.status = 'offline';
-  } else if (urlFlag === 'duplicate') {
-    state.status = 'duplicate';
-  } else if (urlFlag === 'error') {
-    state.status = 'error';
-  } else {
-    state.status = 'done';
-    showToast('Request saved (simulated)');
+  try {
+    const result = await sendRequest({
+      topic: state.topic,
+      name: state.name,
+      showroom: state.showroom,
+      phone: state.phone,
+      pcId: isValidPcId(state.pcId) ? state.pcId.trim() : '',
+      pcFromApp: state.pcLocked,
+      message: state.message,
+      pricePkr: state.topic === 'lifetime' ? PLANS?.lifetime?.pricePkr || 0 : 0
+    });
+    state.status = result === 'duplicate' ? 'duplicate' : 'done';
+    if (state.status === 'done') showToast(IS_PREVIEW ? 'Request saved (simulated)' : 'Request sent');
+  } catch (err) {
+    state.status = err && err.code === 'offline' ? 'offline' : 'error';
   }
   render();
   focusHeading();
@@ -166,6 +169,21 @@ function goBack() {
   }
 }
 
+function priceBadge() {
+  if (state.topic === 'lifetime') {
+    const price = PLANS?.lifetime?.pricePkr || 0;
+    return price > 0 ? formatPkr(price) : 'Ask for the price';
+  }
+  return 'Ask for the price';
+}
+
+function extensionPrices() {
+  if (state.topic !== 'extend') return '';
+  const priced = (PLANS?.extensions || []).filter((e) => e.pricePkr > 0);
+  if (!priced.length) return '';
+  return `<p class="type-body tabular-nums">${priced.map((e) => `${e.duration}: ${formatPkr(e.pricePkr)}`).join(' · ')}</p>`;
+}
+
 function renderDoneOrVariant() {
   const waHref = buildWhatsAppUrl(buildPrefilledMessage());
   const topicObj = getTopicObj();
@@ -174,7 +192,7 @@ function renderDoneOrVariant() {
   if (state.status === 'offline') {
     return `
       <div class="sp-stack sp-fade-in">
-        <span class="sp-badge">Offline simulation</span>
+        ${IS_PREVIEW ? '<span class="sp-badge">Offline simulation</span>' : ''}
         <h1 class="type-section" data-slide-heading tabindex="-1">No internet connection right now</h1>
         <p class="type-body" style="color: var(--color-text-secondary);">Your answers are kept right here. You can send them straight on WhatsApp or try again once connected.</p>
         <div class="sp-row">
@@ -226,9 +244,10 @@ function renderDoneOrVariant() {
       <div class="sp-card sp-card--muted sp-stack" style="gap: 10px;">
         <div class="sp-between">
           <h2 class="type-subsection">${state.topic === 'lifetime' ? 'Windows Lifetime Price' : 'License Extension'}</h2>
-          <span class="sp-badge tabular-nums">${state.topic === 'lifetime' ? formatPkr(PLANS.lifetime.pricePkr) : 'Ask for the price'}</span>
+          <span class="sp-badge tabular-nums">${priceBadge()}</span>
         </div>
-        <p class="type-meta">Sample payment accounts for Showroom Pulse. After paying, send the receipt on WhatsApp along with your PC ID.</p>
+        ${extensionPrices()}
+        <p class="type-meta">${PAYMENT_ACCOUNTS.length ? 'Pay to one of these accounts, then send the receipt on WhatsApp along with your PC ID.' : 'We will send the payment details on WhatsApp.'}</p>
         <div class="sp-stack" style="gap: 8px;">
           ${PAYMENT_ACCOUNTS.map(
             (acc) => `
@@ -245,7 +264,7 @@ function renderDoneOrVariant() {
     <div class="sp-stack sp-fade-in">
       <div class="sp-row">
         <span class="ms-icon ms-icon--24" aria-hidden="true">check_circle</span>
-        <span class="sp-badge sp-badge--highlight">Request sent (UI mock)</span>
+        <span class="sp-badge sp-badge--highlight">${IS_PREVIEW ? 'Request sent (UI mock)' : 'Request sent'}</span>
       </div>
       <h1 class="type-section" data-slide-heading tabindex="-1">Request sent</h1>
       <p class="type-body" style="color: var(--color-text-secondary);">
@@ -375,7 +394,12 @@ function renderSlideBody() {
                 </div>
                 <div class="sp-field">
                   <label class="sp-label" for="cf-pcid">PC ID (optional if you have not installed yet)</label>
-                  <input id="cf-pcid" class="sp-input tabular-nums" type="text" value="${escapeHtml(state.pcId)}" placeholder="e.g. 4C4C4544-0042-3510-8050-B4C04F4E4B32">
+                  <input id="cf-pcid" class="sp-input tabular-nums" type="text" value="${escapeHtml(state.pcId)}" placeholder="e.g. 4C4C4544-0042-3510-8050-B4C04F4E4B32" ${state.errors.pcId ? 'aria-invalid="true"' : ''}>
+                  ${
+                    state.errors.pcId
+                      ? `<span class="sp-field-error"><span class="ms-icon" aria-hidden="true">error</span><span>${state.errors.pcId}</span></span>`
+                      : ''
+                  }
                 </div>`
           }
         </div>`;
@@ -505,3 +529,15 @@ function render() {
 }
 
 render();
+
+// Live Lifetime price on its chip ("Buy Lifetime (Rs 15,000)"); without a price the chip stays "Buy Lifetime".
+Promise.all([loadPlans().catch(() => null), loadPaymentAccounts().catch(() => [])]).then(([plans, accounts]) => {
+  PLANS = plans;
+  PAYMENT_ACCOUNTS = accounts || [];
+  const price = PLANS?.lifetime?.pricePkr || 0;
+  const chip = TOPICS.find((t) => t.id === 'lifetime');
+  if (chip && price > 0) chip.label = `Buy Lifetime (${formatPkr(price)})`;
+  const step = state.steps[state.stepIndex];
+  if (step === 'topic' || state.status === 'done') render();
+});
+

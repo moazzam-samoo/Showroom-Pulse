@@ -1,7 +1,8 @@
 /* Shared public website shell (header, mobile full-height drawer, footer, WEB14 error, skeletons) */
 
-import { initSharedUI } from '/shared/ui.js';
-import { getAndroidStatus, SITE_INFO } from './fixtures.js';
+import { initSharedUI, setWhatsAppNumber, WHATSAPP_DISPLAY } from '/shared/ui.js';
+import { loadSiteInfo } from './data-source.js';
+import { SITE_INFO } from './site-config.js';
 
 function getActiveNavSection(pathname) {
   if (pathname === '/' || pathname === '/index.html') return 'home';
@@ -123,6 +124,22 @@ export function renderShell() {
   if (footerMount) footerMount.innerHTML = getFooterHtml();
 
   initSharedUI();
+  applyLiveWhatsApp();
+}
+
+// billing/config.whatsapp may hold a newer number than the one written in the pages.
+async function applyLiveWhatsApp() {
+  const oldDisplay = WHATSAPP_DISPLAY;
+  const info = await loadSiteInfo().catch(() => null);
+  if (!info || !setWhatsAppNumber(info.whatsappE164) || WHATSAPP_DISPLAY === oldDisplay) return;
+  const oldE164 = `92${oldDisplay.replace(/\D/g, '').slice(1)}`;
+  document.querySelectorAll('a[href*="wa.me/"]').forEach((a) => {
+    a.href = a.href.replace(`wa.me/${oldE164}`, `wa.me/${info.whatsappE164}`);
+  });
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeValue.includes(oldDisplay)) node.nodeValue = node.nodeValue.split(oldDisplay).join(WHATSAPP_DISPLAY);
+  }
 }
 
 export function renderServiceError(container, options = {}) {
@@ -160,19 +177,19 @@ export function renderSkeletonGrid(container, count = 3) {
   container.innerHTML = `<div class="${count === 1 ? 'sp-stack' : 'sp-grid-3'}" aria-busy="true" aria-label="Loading content">${cards}</div>`;
 }
 
-export function getAndroidLineText(status = getAndroidStatus()) {
+export function getAndroidLineText(status = 'comingSoon') {
   if (status === 'available') return 'Android owner companion app available on Google Play.';
   if (status === 'unavailable') return 'Android companion app temporarily unavailable.';
   return 'Android owner companion app coming soon to Google Play.';
 }
 
-export function getAndroidCardHtml(status = getAndroidStatus()) {
+export function getAndroidCardHtml(status = 'comingSoon', playUrl = SITE_INFO.playStoreUrl) {
   if (status === 'available') {
     return `
       <div class="sp-stack" style="gap: 12px;">
         <h3 class="type-subsection">Android Owner Companion</h3>
         <p class="type-meta">Read-only owner dashboard paired with a QR scan from Windows Settings -&gt; Cloud.</p>
-        <a class="sp-play-link sp-interactive" href="${SITE_INFO.playStoreUrl}" target="_blank" rel="noopener noreferrer">
+        <a class="sp-play-link sp-interactive" href="${playUrl}" target="_blank" rel="noopener noreferrer">
           <img src="/shared/assets/google-play-badge.svg" alt="Get it on Google Play" width="168" height="50">
         </a>
       </div>`;

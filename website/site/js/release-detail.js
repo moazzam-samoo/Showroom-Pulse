@@ -1,4 +1,5 @@
-import { getQueryFlag, getStateFlag, LATEST_RELEASE, mockAsync, RELEASES } from './fixtures.js';
+import { getStateFlag, loadReleases } from './data-source.js';
+import { escapeHtml, getQueryFlag } from './util.js';
 import { renderServiceError, renderShell, renderSkeletonGrid } from './shell.js';
 
 renderShell();
@@ -6,6 +7,8 @@ renderShell();
 const region = document.getElementById('release-detail-region');
 const crumb = document.getElementById('detail-breadcrumb-version');
 let simulatedState = getStateFlag();
+let RELEASES = [];
+let LATEST_RELEASE = null;
 
 function renderList(title, items) {
   if (!items || !items.length) return '';
@@ -40,8 +43,11 @@ function renderDetail() {
     return;
   }
 
-  const versionParam = (getQueryFlag('version') || LATEST_RELEASE.version).trim();
+  const versionParam = (getQueryFlag('version') || LATEST_RELEASE?.version || '').trim();
   const rel = RELEASES.find((r) => r.version === versionParam);
+  const latestLink = LATEST_RELEASE
+    ? `<a class="sp-btn sp-btn--cta sp-interactive" href="/releases/detail/?version=${encodeURIComponent(LATEST_RELEASE.version)}">View latest (v${LATEST_RELEASE.version})</a>`
+    : '';
 
   if (!rel) {
     if (crumb) crumb.textContent = 'Not found';
@@ -50,9 +56,9 @@ function renderDetail() {
       <div class="sp-empty-state sp-fade-in">
         <span class="ms-icon ms-icon--24" aria-hidden="true">error</span>
         <h1 class="type-section">Release version not found</h1>
-        <p class="type-body" style="color: var(--color-text-secondary);">We could not find release notes for version "${versionParam}".</p>
+        <p class="type-body" style="color: var(--color-text-secondary);">We could not find release notes for version "${escapeHtml(versionParam)}".</p>
         <div class="sp-row">
-          <a class="sp-btn sp-btn--cta sp-interactive" href="/releases/detail/?version=${LATEST_RELEASE.version}">View latest (v${LATEST_RELEASE.version})</a>
+          ${latestLink}
           <a class="sp-btn sp-interactive" href="/releases/">All releases</a>
           <a class="sp-btn sp-btn--secondary sp-interactive" href="/download/">Download</a>
         </div>
@@ -63,7 +69,7 @@ function renderDetail() {
   document.title = `v${rel.version} Release Notes — Showroom Pulse`;
   if (crumb) crumb.textContent = `v${rel.version}`;
 
-  const olderBanner = rel.isLatest
+  const olderBanner = rel.isLatest || !LATEST_RELEASE
     ? ''
     : `
       <div class="sp-alert" role="status">
@@ -80,7 +86,7 @@ function renderDetail() {
       <div class="sp-between">
         <div class="sp-stack" style="gap: 4px;">
           <h1 class="type-title tabular-nums">Showroom Pulse v${rel.version}</h1>
-          <p class="type-meta tabular-nums">Build ${rel.build} · ${rel.date} · ${rel.platform} · ${rel.size}</p>
+          <p class="type-meta tabular-nums">${[`Build ${rel.build}`, rel.date, rel.platform, rel.size].filter(Boolean).join(' · ')}</p>
         </div>
         ${rel.isLatest ? '<span class="sp-badge sp-badge--highlight">Latest</span>' : '<span class="sp-badge">Archive</span>'}
       </div>
@@ -105,7 +111,12 @@ async function loadDetail() {
   renderSkeletonGrid(region, 1);
   if (simulatedState === 'loading') return;
 
-  await mockAsync(() => true, 600);
+  try {
+    RELEASES = await loadReleases();
+    LATEST_RELEASE = RELEASES.find((r) => r.isLatest) || null;
+  } catch {
+    simulatedState = 'error';
+  }
   renderDetail();
 }
 

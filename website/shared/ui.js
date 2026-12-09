@@ -1,7 +1,18 @@
 /* Showroom Pulse — Shared Interactive UI Behaviors (Zero external dependencies) */
 
-export const WHATSAPP_DISPLAY = '0323-2224008';
-export const WHATSAPP_E164 = '923232224008';
+// Defaults; the website replaces them with billing/config.whatsapp when it loads (setWhatsAppNumber).
+export let WHATSAPP_DISPLAY = '0323-2224008';
+export let WHATSAPP_E164 = '923232224008';
+
+/** Sets the WhatsApp number used by buildWhatsAppUrl, from a Pakistani mobile in any format. */
+export function setWhatsAppNumber(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  const local = digits.startsWith('92') ? `0${digits.slice(2)}` : digits;
+  if (!/^03[0-9]{9}$/.test(local)) return false;
+  WHATSAPP_DISPLAY = `${local.slice(0, 4)}-${local.slice(4)}`;
+  WHATSAPP_E164 = `92${local.slice(1)}`;
+  return true;
+}
 
 export function buildWhatsAppUrl(message) {
   return `https://wa.me/${WHATSAPP_E164}?text=${encodeURIComponent(message)}`;

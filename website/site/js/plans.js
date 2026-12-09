@@ -1,5 +1,6 @@
 import { buildWhatsAppUrl } from '/shared/ui.js';
-import { formatPkr, getStateFlag, mockAsync, PLANS } from './fixtures.js';
+import { getStateFlag, loadPlans } from './data-source.js';
+import { formatPkr } from './util.js';
 import { renderServiceError, renderShell, renderSkeletonGrid } from './shell.js';
 
 renderShell();
@@ -13,6 +14,7 @@ const cloudRegion = document.getElementById('plans-cloud-region');
 const periodSwitch = document.getElementById('plans-period-switch');
 let currentPeriod = 'monthly';
 let simulatedState = getStateFlag();
+let PLANS = null;
 
 function renderCloudPlans(period) {
   if (!cloudRegion) return;
@@ -25,7 +27,7 @@ function renderCloudPlans(period) {
   if (simulatedState === 'error') {
     renderServiceError(cloudRegion, {
       title: 'Information temporarily unavailable',
-      message: 'Cloud plan prices could not load right now. Windows Lifetime (Rs 15,000) above works offline.',
+      message: 'Cloud plan prices could not load right now. Windows Lifetime above works offline.',
       retryId: 'plans-retry-btn',
       onRetry: () => {
         simulatedState = '';
@@ -35,7 +37,7 @@ function renderCloudPlans(period) {
     return;
   }
 
-  if (simulatedState === 'empty') {
+  if (simulatedState === 'empty' || !PLANS.cloudTiers.length) {
     cloudRegion.innerHTML = `
       <div class="sp-empty-state sp-fade-in">
         <span class="ms-icon ms-icon--24" aria-hidden="true">cloud_off</span>
@@ -45,7 +47,7 @@ function renderCloudPlans(period) {
     return;
   }
 
-  if (simulatedState === 'no-prices') {
+  if (simulatedState === 'no-prices' || PLANS.cloudTiers.every((t) => !(t.prices[period] > 0))) {
     cloudRegion.innerHTML = `
       <div class="sp-empty-state sp-fade-in">
         <span class="ms-icon ms-icon--24" aria-hidden="true">payments</span>
@@ -57,6 +59,7 @@ function renderCloudPlans(period) {
 
   const periodMeta = PLANS.periods.find((p) => p.id === period) || PLANS.periods[0];
   const cardsHtml = PLANS.cloudTiers
+    .filter((tier) => tier.prices[period] > 0)
     .map((tier) => {
       const price = tier.prices[period];
       return `
@@ -88,8 +91,36 @@ async function loadCloudBlock() {
   renderSkeletonGrid(cloudRegion, 3);
   if (simulatedState === 'loading') return;
 
-  await mockAsync(() => true, 600);
+  try {
+    PLANS = await loadPlans();
+  } catch {
+    PLANS = null;
+  }
+  renderLifetimeAndExtensions();
+  if (!PLANS) {
+    simulatedState = 'error';
+  }
   renderCloudPlans(currentPeriod);
+}
+
+// Lifetime and extension prices come from billing/config; 0 or a failed read = "Ask for the price".
+function renderLifetimeAndExtensions() {
+  const lifetimeEl = document.getElementById('lifetime-price');
+  if (lifetimeEl) {
+    const price = PLANS?.lifetime?.pricePkr || 0;
+    lifetimeEl.textContent = price > 0 ? formatPkr(price) : 'Ask for the price';
+    lifetimeEl.removeAttribute('aria-busy');
+  }
+  const extendEl = document.getElementById('extend-price');
+  const priced = (PLANS?.extensions || []).filter((e) => e.pricePkr > 0);
+  if (extendEl && priced.length) {
+    extendEl.innerHTML = priced.map((e) => `${e.duration}: ${formatPkr(e.pricePkr)}`).join('<br>');
+  }
+  const note = document.getElementById('plans-cloud-note');
+  if (note && PLANS) {
+    const discount = PLANS.lifetimeDiscountPct > 0 ? ` and a ${PLANS.lifetimeDiscountPct}% discount for Windows Lifetime owners` : '';
+    note.textContent = `Includes a ${PLANS.trialDays}-day free Cloud trial${discount}.`;
+  }
 }
 
 if (periodSwitch) {
@@ -98,7 +129,7 @@ if (periodSwitch) {
     btn.addEventListener('click', () => {
       currentPeriod = btn.dataset.period || 'monthly';
       buttons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
-      if (simulatedState !== 'loading' && simulatedState !== 'error' && simulatedState !== 'empty') {
+      if (PLANS && simulatedState !== 'loading' && simulatedState !== 'error' && simulatedState !== 'empty') {
         renderCloudPlans(currentPeriod);
       }
     });

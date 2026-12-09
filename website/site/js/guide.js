@@ -1,11 +1,13 @@
-import { getAndroidStatus } from './fixtures.js';
+import { loadAndroid } from './data-source.js';
 import { getAndroidLineText, renderShell } from './shell.js';
 
 renderShell();
 
 const note = document.getElementById('guide-android-note');
 if (note) {
-  note.textContent = getAndroidLineText(getAndroidStatus());
+  loadAndroid().then(({ status }) => {
+    note.textContent = getAndroidLineText(status);
+  });
 }
 
 const tabs = Array.from(document.querySelectorAll('.sp-guide-tab'));
