@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, Badge, SkeletonCard } from '../components/AdminUI';
-import { mockPlansRepo } from '../data/mock';
+import { plansRepo } from '../data';
 import type { BillingPeriod, PlanConfig } from '../data/types';
 import { formatPkr } from '../lib/format';
 
@@ -10,7 +10,7 @@ export function WA14PlansPreview() {
   const [period, setPeriod] = useState<BillingPeriod>('monthly');
 
   useEffect(() => {
-    mockPlansRepo.getConfig().then((cfg) => {
+    plansRepo.getConfig().then((cfg) => {
       setPlans(cfg);
       setLoading(false);
     });

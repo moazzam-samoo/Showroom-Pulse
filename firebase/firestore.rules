@@ -375,8 +375,9 @@
           && request.resource.data.keys().hasOnly(['requestId', 'uid'])
           && request.resource.data.uid == request.auth.uid
           && getAfter(docPath('contact_requests', request.resource.data.requestId)).data.phone == phone;
-        allow delete: if webEditor();
-        allow read, update: if false;
+        // the admin reads it to free only the lock its own request took
+        allow read, delete: if webEditor();
+        allow update: if false;
       }
 
       // Trial, extension or Lifetime for one PC (§12.3). Decided only in the

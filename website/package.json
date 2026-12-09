@@ -11,7 +11,7 @@
     "build:preview": "node scripts/build.mjs --preview",
     "check:links": "node scripts/check-links.mjs",
     "test:admin": "npm --prefix admin test",
-    "test": "npx playwright test"
+    "test": "node scripts/build.mjs --preview && npx playwright test"
   },
   "devDependencies": {
     "@fontsource/roboto": "^5.3.1",

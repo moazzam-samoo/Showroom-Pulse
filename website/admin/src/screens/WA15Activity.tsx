@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Badge, SkeletonCard, SlideDrawer } from '../components/AdminUI';
-import { mockActivityRepo } from '../data/mock';
+import { activityRepo } from '../data';
 import type { ActivityItem } from '../data/types';
 
 const ACTIONS: Array<'All' | ActivityItem['action']> = ['All', 'Release', 'Android', 'Content', 'Media', 'Support', 'Session'];
@@ -13,7 +13,7 @@ export function WA15Activity() {
   const [selected, setSelected] = useState<ActivityItem | null>(null);
 
   useEffect(() => {
-    mockActivityRepo.list().then((list) => {
+    activityRepo.list().then((list) => {
       setItems(list);
       setLoading(false);
     });

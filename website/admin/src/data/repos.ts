@@ -13,6 +13,8 @@ import type {
 
 export interface SessionRepo {
   getSession(): AdminSession | null;
+  /** Waits for the saved login (Firebase restores it asynchronously); null = signed out. */
+  restore(): Promise<AdminSession | null>;
   signIn(email: string, password: string): Promise<AdminSession>;
   recoverPassword(email: string): Promise<void>;
   signOut(): Promise<void>;

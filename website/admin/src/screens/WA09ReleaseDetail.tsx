@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Alert, Badge, Button, Icon, ModalSheet, SkeletonCard, useToast } from '../components/AdminUI';
-import { mockReleaseRepo } from '../data/mock';
+import { releaseRepo } from '../data';
 import type { Release } from '../data/types';
 
 export function WA09ReleaseDetail() {
@@ -20,7 +20,7 @@ export function WA09ReleaseDetail() {
 
   async function load() {
     setLoading(true);
-    const [rel, list] = await Promise.all([mockReleaseRepo.getById(id), mockReleaseRepo.list()]);
+    const [rel, list] = await Promise.all([releaseRepo.getById(id), releaseRepo.list()]);
     setRelease(rel);
     setAllReleases(list);
     const candidate = list.find((r) => r.id !== id && r.status !== 'Withdrawn' && r.status !== 'Draft');
@@ -40,7 +40,7 @@ export function WA09ReleaseDetail() {
     }
     setBusy(true);
     try {
-      const updated = await mockReleaseRepo.withdraw(id, reason, fallbackVersion);
+      const updated = await releaseRepo.withdraw(id, reason, fallbackVersion);
       setRelease(updated);
       setWithdrawOpen(false);
       showToast(`Withdrew v${updated.version}`);

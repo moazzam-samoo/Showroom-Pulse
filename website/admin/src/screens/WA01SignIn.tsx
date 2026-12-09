@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Alert, Button, Icon } from '../components/AdminUI';
 import { AuthLayout } from '../components/AuthLayout';
-import { mockSessionRepo } from '../data/mock';
+import { sessionRepo } from '../data';
 import type { AdminSession } from '../data/types';
 import { getStateFlag } from '../lib/format';
 
@@ -28,7 +28,7 @@ export function WA01SignIn({ onSuccess }: { onSuccess: (session: AdminSession) =
     }
     setBusy(true);
     try {
-      const session = await mockSessionRepo.signIn(email, password);
+      const session = await sessionRepo.signIn(email, password);
       onSuccess(session);
       navigate('/', { replace: true });
     } catch (err) {

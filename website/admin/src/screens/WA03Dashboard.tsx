@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Badge, Button, Icon, ServiceError, SkeletonCard } from '../components/AdminUI';
-import { mockActivityRepo, mockAndroidRepo, mockContentRepo, mockReleaseRepo } from '../data/mock';
+import { activityRepo, androidRepo, contentRepo, releaseRepo } from '../data';
 import type { ActivityItem, AndroidConfig, ContentPage, Release } from '../data/types';
 import { getStateFlag } from '../lib/format';
 
@@ -24,10 +24,10 @@ export function WA03Dashboard() {
     }
     try {
       const [rels, andr, pgs, acts] = await Promise.all([
-        mockReleaseRepo.list(),
-        mockAndroidRepo.getConfig(),
-        mockContentRepo.listPages(),
-        mockActivityRepo.list()
+        releaseRepo.list(),
+        androidRepo.getConfig(),
+        contentRepo.listPages(),
+        activityRepo.list()
       ]);
       setReleases(rels);
       setAndroid(andr);

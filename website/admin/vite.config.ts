@@ -33,15 +33,24 @@ function serveSharedInDev() {
   };
 }
 
-export default defineConfig({
+// The production build talks to Firebase (src/data/live); dev, tests and
+// `vite build --mode preview` use the mock store (src/data/mock).
+export default defineConfig(({ mode }) => ({
   base: '/admin/',
   plugins: [react(), serveSharedInDev()],
+  resolve: {
+    alias: {
+      '@data-impl': path.resolve(__dirname, mode === 'production' ? 'src/data/live' : 'src/data/mock')
+    }
+  },
   build: {
     outDir: '../dist/admin',
     emptyOutDir: true
   },
   test: {
     environment: 'jsdom',
-    setupFiles: './src/test/setup.ts'
+    setupFiles: './src/test/setup.ts',
+    // needs the Firebase emulators: run from firebase/rules_test with npm run test:admin
+    exclude: ['**/node_modules/**', '**/*.emulator.test.ts']
   }
-});
+}));

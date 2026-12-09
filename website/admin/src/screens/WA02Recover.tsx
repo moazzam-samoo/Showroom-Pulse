@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Button, Icon } from '../components/AdminUI';
 import { AuthLayout } from '../components/AuthLayout';
-import { mockSessionRepo } from '../data/mock';
+import { sessionRepo } from '../data';
 
 export function WA02Recover() {
   const [email, setEmail] = useState('');
@@ -13,7 +13,7 @@ export function WA02Recover() {
     e.preventDefault();
     if (!email.trim()) return;
     setBusy(true);
-    await mockSessionRepo.recoverPassword(email);
+    await sessionRepo.recoverPassword(email);
     setBusy(false);
     setSent(true);
   }

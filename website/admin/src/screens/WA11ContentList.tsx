@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Icon, SkeletonCard } from '../components/AdminUI';
-import { mockContentRepo } from '../data/mock';
+import { contentRepo } from '../data';
 import type { ContentPage } from '../data/types';
 
 export function WA11ContentList() {
@@ -9,7 +9,7 @@ export function WA11ContentList() {
   const [pages, setPages] = useState<ContentPage[]>([]);
 
   useEffect(() => {
-    mockContentRepo.listPages().then((list) => {
+    contentRepo.listPages().then((list) => {
       setPages(list);
       setLoading(false);
     });

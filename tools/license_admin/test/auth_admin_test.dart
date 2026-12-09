@@ -89,5 +89,56 @@ void main() {
     await m.setClaims('u1', null);
     expect(m.claims['u1'], isEmpty);
   });
+
+  group('Website Admin role (websitePublisher / websiteEditor claims)', () {
+    AuthAdmin withUsers(List<Map<String, Object?>> users) {
+      log = [];
+      return AuthAdmin(
+          MockClient((r) async {
+            log.add(r);
+            if (r.url.path.endsWith(':lookup')) return http.Response(jsonEncode({'users': users}), 200);
+            return http.Response('{"localId":"u1"}', 200);
+          }),
+          projectId: 'p');
+    }
+
+    test('finds a user by email', () async {
+      final a = withUsers([
+        {'localId': 'u1', 'email': 'dev@example.com', 'emailVerified': true}
+      ]);
+      final u = await a.userByEmail('dev@example.com');
+      expect(u!.uid, 'u1');
+      expect(jsonDecode(log.single.body), {
+        'email': ['dev@example.com']
+      });
+    });
+
+    test('publisher role keeps other claims and replaces the old website role', () async {
+      final a = withUsers([
+        {'localId': 'u1', 'email': 'dev@example.com', 'customAttributes': '{"websiteEditor":true,"note":"x"}'}
+      ]);
+      await a.setWebsiteRole('u1', WebsiteRole.publisher);
+      final update = log.last;
+      expect(update.url.path, '/v1/projects/p/accounts:update');
+      expect(jsonDecode((jsonDecode(update.body) as Map)['customAttributes'] as String),
+          {'note': 'x', 'websitePublisher': true});
+    });
+
+    test('none removes the website role only', () async {
+      final a = withUsers([
+        {'localId': 'u1', 'customAttributes': '{"websitePublisher":true,"note":"x"}'}
+      ]);
+      await a.setWebsiteRole('u1', WebsiteRole.none);
+      expect(jsonDecode((jsonDecode(log.last.body) as Map)['customAttributes'] as String), {'note': 'x'});
+    });
+
+    test('a showroom owner login (workspace claims) is refused: website admin uses its own account', () async {
+      final a = withUsers([
+        {'localId': 'u1', 'customAttributes': '{"ws":"ws-1","role":"authority"}'}
+      ]);
+      await expectLater(a.setWebsiteRole('u1', WebsiteRole.publisher), throwsA(isA<StateError>()));
+      expect(log.where((r) => r.url.path.endsWith(':update')), isEmpty);
+    });
+  });
 }
 // Authored by: Moazzam Samoo

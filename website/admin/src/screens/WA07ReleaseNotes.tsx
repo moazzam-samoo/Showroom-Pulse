@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Alert, Badge, Button, SkeletonCard, Stepper } from '../components/AdminUI';
-import { mockReleaseRepo } from '../data/mock';
+import { releaseRepo } from '../data';
 import type { Release } from '../data/types';
 
 function linesToArray(raw: string): string[] {
@@ -25,7 +25,7 @@ export function WA07ReleaseNotes() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    mockReleaseRepo.getById(id).then((rel) => {
+    releaseRepo.getById(id).then((rel) => {
       if (rel) {
         setRelease(rel);
         setSummary(rel.summary || '');
@@ -52,7 +52,7 @@ export function WA07ReleaseNotes() {
     }
     setSaveState('Saving');
     try {
-      const updated = await mockReleaseRepo.saveDraft({
+      const updated = await releaseRepo.saveDraft({
         id,
         summary: summary.trim(),
         whatsNew: linesToArray(whatsNew),

@@ -1,7 +1,9 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:args/args.dart';
 import 'package:http/http.dart' as http;
+import 'package:license_admin/auth_admin.dart';
 import 'package:license_admin/license_admin.dart';
 import 'package:license_admin/payment_proof_repository.dart';
 import 'package:license_admin/plan_repository.dart';
@@ -48,6 +50,11 @@ Future<void> main(List<String> argv) async {
   parser.addCommand('cleanup', ArgParser()
     ..addOption('service-account')
     ..addFlag('names', defaultsTo: true, help: 'Print showroom names (off on GitHub)'));
+  parser.addCommand('website-admin', ArgParser()
+    ..addOption('email', help: 'The Website Admin login (not a showroom owner email)')
+    ..addOption('role', allowed: ['publisher', 'editor', 'none'], defaultsTo: 'publisher')
+    ..addFlag('create', help: 'Create the login if it does not exist (password set with "Forgot password")')
+    ..addOption('service-account'));
   parser.addCommand('doctor', ArgParser()
     ..addOption('service-account')
     ..addOption('api-key', help: 'Web API key from lib/firebase_options.dart')
@@ -63,7 +70,7 @@ Future<void> main(List<String> argv) async {
   }
   final command = args.command;
   if (args['help'] == true || command == null) {
-    stdout.writeln('Commands: keygen | public-key | issue | inspect | doctor | workspace-seed | workspace-count | cleanup\n${parser.usage}');
+    stdout.writeln('Commands: keygen | public-key | issue | inspect | doctor | workspace-seed | workspace-count | cleanup | website-admin\n${parser.usage}');
     stdout.writeln('issue options:\n${parser.commands['issue']!.usage}');
     return;
   }
@@ -86,6 +93,8 @@ Future<void> main(List<String> argv) async {
         await _doctor(command);
       case 'cleanup':
         await _cleanup(command);
+      case 'website-admin':
+        await _websiteAdmin(command);
       case 'workspace-seed' || 'workspace-count':
         await _workspace(command);
     }
@@ -176,6 +185,34 @@ Future<void> _cleanup(ArgResults a) async {
     await subs.removeOldPairings();
     final done = await subs.cleanup();
     stdout.writeln(SubscriptionRepository.report(done, names: a['names'] as bool));
+  } finally {
+    fs.client.close();
+  }
+}
+
+/// Gives a login the Website Admin role (claims read by firebase/firestore.rules).
+Future<void> _websiteAdmin(ArgResults a) async {
+  final email = (a['email'] as String?)?.trim() ?? '';
+  if (!email.contains('@')) throw ArgumentError('website-admin --email <login> [--role publisher|editor|none] [--create]');
+  final role = WebsiteRole.values.byName(a['role'] as String);
+  final saPath = (a['service-account'] as String?) ?? defaultServiceAccountPath;
+  final fs = await connectFirestore(File(saPath));
+  try {
+    final auth = AuthAdmin(fs.client, projectId: fs.projectId);
+    var user = await auth.userByEmail(email);
+    if (user == null) {
+      if (a['create'] != true) throw StateError('No login $email. Add --create to make it.');
+      // a random password nobody knows: the owner sets one with "Forgot password" on /admin/
+      final rnd = Random.secure();
+      final password = List.generate(32, (_) => rnd.nextInt(36).toRadixString(36)).join();
+      await auth.createUser(email, password);
+      user = await auth.userByEmail(email);
+      stdout.writeln('Created $email. Open /admin/, choose "Forgot password" and set the password from the email.');
+    }
+    await auth.setWebsiteRole(user!.uid, role);
+    stdout.writeln(role == WebsiteRole.none
+        ? '$email has no Website Admin role now.'
+        : '$email is a website ${role.name} now. Sign out and in again on /admin/ to use it.');
   } finally {
     fs.client.close();
   }

@@ -25,6 +25,10 @@ class SyncClaims {
   Map<String, String> toJson() => {'ws': ws, 'branch': branch, 'role': role.name, 'device': device};
 }
 
+/// The Website Admin role (claims `websitePublisher` / `websiteEditor`, read by
+/// firebase/firestore.rules). Publisher publishes and withdraws; editor only drafts.
+enum WebsiteRole { publisher, editor, none }
+
 class AuthAdminException implements Exception {
   const AuthAdminException(this.status, this.body);
   final int status;
@@ -114,6 +118,38 @@ class AuthAdmin implements AuthUsers {
     final u = users.first as Map<String, dynamic>;
     return AuthUser(
         uid: u['localId'] as String, email: u['email'] as String? ?? '', emailVerified: u['emailVerified'] == true);
+  }
+
+  /// The user with this email, or null.
+  Future<AuthUser?> userByEmail(String email) async {
+    final users = (await _post(':lookup', {
+      'email': [email.trim()]
+    }))['users'] as List?;
+    if (users == null || users.isEmpty) return null;
+    final u = users.first as Map<String, dynamic>;
+    return AuthUser(
+        uid: u['localId'] as String, email: u['email'] as String? ?? '', emailVerified: u['emailVerified'] == true);
+  }
+
+  /// Gives (or removes) the Website Admin role and keeps the user's other claims.
+  /// A showroom owner's login (workspace claims) is refused: [setClaims] replaces
+  /// all claims at the next approval, so the website role needs its own account.
+  Future<void> setWebsiteRole(String uid, WebsiteRole role) async {
+    final users = (await _post(':lookup', {
+      'localId': [uid]
+    }))['users'] as List?;
+    if (users == null || users.isEmpty) throw StateError('No Firebase user $uid.');
+    final raw = (users.first as Map<String, dynamic>)['customAttributes'] as String?;
+    final claims = raw == null || raw.isEmpty ? <String, dynamic>{} : jsonDecode(raw) as Map<String, dynamic>;
+    if (claims.containsKey('ws')) {
+      throw StateError('This is a showroom owner login. Use a separate email for the Website Admin.');
+    }
+    claims
+      ..remove('websitePublisher')
+      ..remove('websiteEditor');
+    if (role == WebsiteRole.publisher) claims['websitePublisher'] = true;
+    if (role == WebsiteRole.editor) claims['websiteEditor'] = true;
+    await _post(':update', {'localId': uid, 'customAttributes': jsonEncode(claims)});
   }
 
   /// Marks the email verified, as the link click would (live simulations).

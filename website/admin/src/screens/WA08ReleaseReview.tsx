@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Alert, Badge, Button, ModalSheet, SkeletonCard, Stepper, useToast } from '../components/AdminUI';
-import { mockReleaseRepo } from '../data/mock';
+import { releaseRepo } from '../data';
 import type { Release } from '../data/types';
 import { getStateFlag } from '../lib/format';
 
@@ -17,7 +17,7 @@ export function WA08ReleaseReview() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    mockReleaseRepo.getById(id).then((rel) => {
+    releaseRepo.getById(id).then((rel) => {
       setRelease(rel);
       setLoading(false);
     });
@@ -39,10 +39,11 @@ export function WA08ReleaseReview() {
 
     setPublishing(true);
     try {
-      await mockReleaseRepo.publish(id);
+      // the published release takes its installer's id, not the draft's
+      const published = await releaseRepo.publish(id);
       setConfirmOpen(false);
       showToast(`Published v${release?.version}`);
-      navigate(`/releases/${id}`);
+      navigate(`/releases/${published.id}`);
     } catch (err) {
       setError((err as Error).message || 'Could not publish release.');
     } finally {

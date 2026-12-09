@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Alert, Button, SkeletonCard, Stepper } from '../components/AdminUI';
-import { mockReleaseRepo } from '../data/mock';
+import { releaseRepo } from '../data';
 import { isValidSemver } from '../lib/format';
 
 const NEW_DRAFT_KEY = 'sp_admin_new_release_form';
@@ -39,7 +39,7 @@ export function WA05ReleaseDetails() {
     }
 
     setLoading(true);
-    mockReleaseRepo.getById(id).then((rel) => {
+    releaseRepo.getById(id).then((rel) => {
       if (rel) {
         setVersion(rel.version);
         setBuild(String(rel.build));
@@ -87,7 +87,7 @@ export function WA05ReleaseDetails() {
 
     setSaving(true);
     try {
-      const saved = await mockReleaseRepo.saveDraft({
+      const saved = await releaseRepo.saveDraft({
         id: isNew ? undefined : id,
         version: version.trim(),
         build: buildNum,

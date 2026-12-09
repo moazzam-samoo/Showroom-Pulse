@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Badge, Button, Icon, ServiceError, SkeletonCard } from '../components/AdminUI';
-import { mockReleaseRepo } from '../data/mock';
+import { releaseRepo } from '../data';
 import type { Release, ReleaseStatus } from '../data/types';
 import { getStateFlag } from '../lib/format';
 
@@ -24,7 +24,7 @@ export function WA04Releases() {
       return;
     }
     try {
-      const list = await mockReleaseRepo.list();
+      const list = await releaseRepo.list();
       setReleases(stateFlag === 'empty' ? [] : list);
     } catch {
       setError(true);

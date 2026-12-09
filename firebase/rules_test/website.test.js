@@ -270,6 +270,7 @@ describe('website rules', () => {
     it('admin reads, closes the request and frees the number', async () => {
       await send(anon('anon-1'), 'anon-1');
       await assertSucceeds(getDoc(doc(editor(), 'contact_requests/c-1')));
+      await assertSucceeds(getDoc(doc(editor(), 'contact_request_locks/923001234567')));
       const db = editor();
       const b = writeBatch(db);
       b.update(doc(db, 'contact_requests/c-1'), { status: 'closed', closedBy: 'ed-1', closedAt: serverTimestamp() });

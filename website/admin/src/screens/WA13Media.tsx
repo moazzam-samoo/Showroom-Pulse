@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, Badge, Button, SkeletonCard, useToast } from '../components/AdminUI';
-import { mockMediaRepo } from '../data/mock';
+import { mediaRepo } from '../data';
 import type { MediaItem } from '../data/types';
 
 export function WA13Media() {
@@ -11,7 +11,7 @@ export function WA13Media() {
 
   async function load() {
     setLoading(true);
-    const list = await mockMediaRepo.list();
+    const list = await mediaRepo.list();
     setMedia(list);
     setLoading(false);
   }
@@ -23,7 +23,7 @@ export function WA13Media() {
   async function handleRemove(item: MediaItem) {
     setError('');
     try {
-      await mockMediaRepo.remove(item.id);
+      await mediaRepo.remove(item.id);
       setMedia((prev) => prev.filter((m) => m.id !== item.id));
       showToast(`Removed ${item.filename}`);
     } catch (err) {
@@ -34,7 +34,7 @@ export function WA13Media() {
   async function handleReplace(item: MediaItem) {
     setError('');
     const nextAlt = `${item.alt.replace(' (updated)', '')} (updated)`;
-    const updated = await mockMediaRepo.replace(item.id, nextAlt);
+    const updated = await mediaRepo.replace(item.id, nextAlt);
     setMedia((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
     showToast(`Updated ${item.filename}`);
   }

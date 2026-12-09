@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Alert, Badge, Button, SkeletonCard, useToast } from '../components/AdminUI';
-import { mockContentRepo } from '../data/mock';
+import { contentRepo } from '../data';
 import type { ContentPage } from '../data/types';
 import { getStateFlag } from '../lib/format';
 
@@ -18,7 +18,7 @@ export function WA12ContentEditor() {
 
   useEffect(() => {
     setLoading(true);
-    mockContentRepo.getPage(slug).then((p) => {
+    contentRepo.getPage(slug).then((p) => {
       setPageData(p);
       setLoading(false);
     });
@@ -28,7 +28,7 @@ export function WA12ContentEditor() {
     if (!pageData) return;
     setError('');
     setBusy(true);
-    const updated = await mockContentRepo.saveDraft(pageData);
+    const updated = await contentRepo.saveDraft(pageData);
     setPageData(updated);
     setBusy(false);
     showToast('Draft saved');
@@ -42,8 +42,8 @@ export function WA12ContentEditor() {
       return;
     }
     setBusy(true);
-    await mockContentRepo.saveDraft(pageData);
-    const published = await mockContentRepo.publish(pageData.slug);
+    await contentRepo.saveDraft(pageData);
+    const published = await contentRepo.publish(pageData.slug);
     setPageData(published);
     setBusy(false);
     showToast(`${published.title} published`);
@@ -52,7 +52,7 @@ export function WA12ContentEditor() {
   async function handleDiscard() {
     if (!pageData) return;
     setBusy(true);
-    const restored = await mockContentRepo.discardDraft(pageData.slug);
+    const restored = await contentRepo.discardDraft(pageData.slug);
     setPageData(restored);
     setBusy(false);
     showToast('Draft discarded');

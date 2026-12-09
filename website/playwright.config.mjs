@@ -10,9 +10,10 @@ export default defineConfig({
     trace: 'on-first-retry'
   },
   webServer: {
-    command: 'node scripts/dev-site.mjs',
+    // the admin pages are served from dist/admin: build the preview (sample data) first
+    command: 'node scripts/build.mjs --preview && node scripts/dev-site.mjs',
     url: 'http://127.0.0.1:4173/shared/gallery/',
     reuseExistingServer: !process.env.CI,
-    timeout: 20_000
+    timeout: 120_000
   }
 });

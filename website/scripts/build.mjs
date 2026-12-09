@@ -69,7 +69,8 @@ async function main() {
 
   if (await exists(path.join(ADMIN_DIR, 'package.json'))) {
     console.log('Building admin/ -> dist/admin/...');
-    execSync('npm --prefix admin run build', {
+    // production → src/data/live (Firebase); preview → src/data/mock (sample data)
+    execSync(`npm --prefix admin run build${PREVIEW ? ' -- --mode preview' : ''}`, {
       cwd: WEBSITE_DIR,
       stdio: 'inherit'
     });

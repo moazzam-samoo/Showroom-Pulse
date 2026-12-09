@@ -115,6 +115,6 @@ export interface SupportTicket {
 
 export interface AdminSession {
   email: string;
-  role: 'Owner';
+  role: 'Owner' | 'Editor';
   signedInAt: string;
 }

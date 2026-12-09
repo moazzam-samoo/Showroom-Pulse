@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, Badge, Button, Icon, SkeletonCard, useToast } from '../components/AdminUI';
-import { mockAndroidRepo } from '../data/mock';
+import { androidRepo } from '../data';
 import type { AndroidStatus } from '../data/types';
 
 export function WA10Android() {
@@ -12,7 +12,7 @@ export function WA10Android() {
   const [updatedAt, setUpdatedAt] = useState('');
 
   useEffect(() => {
-    mockAndroidRepo.getConfig().then((cfg) => {
+    androidRepo.getConfig().then((cfg) => {
       setPlayUrl(cfg.playUrl);
       setStatus(cfg.status);
       setUpdatedAt(cfg.updatedAt);
@@ -22,7 +22,7 @@ export function WA10Android() {
 
   async function handlePublish() {
     setSaving(true);
-    const updated = await mockAndroidRepo.publish({ playUrl: playUrl.trim(), status });
+    const updated = await androidRepo.publish({ playUrl: playUrl.trim(), status });
     setUpdatedAt(updated.updatedAt);
     setSaving(false);
     showToast('Android availability published');

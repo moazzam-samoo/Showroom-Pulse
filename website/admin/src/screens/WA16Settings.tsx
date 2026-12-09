@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert, Badge, Button, ModalSheet, useToast } from '../components/AdminUI';
-import { resetMockStore } from '../data/mock/storage';
+import { IS_PREVIEW, resetSampleData } from '../data';
 import type { AdminSession } from '../data/types';
 
 export function WA16Settings({
@@ -40,16 +40,18 @@ export function WA16Settings({
           <Button type="button" variant="danger" onClick={() => setConfirmOpen(true)}>
             Sign out
           </Button>
-          <Button
-            type="button"
-            onClick={() => {
-              resetMockStore();
-              showToast('Sample preview data reset (sign in again if needed)');
-              onSignOut();
-            }}
-          >
-            Reset sample data
-          </Button>
+          {IS_PREVIEW ? (
+            <Button
+              type="button"
+              onClick={() => {
+                resetSampleData();
+                showToast('Sample preview data reset (sign in again if needed)');
+                onSignOut();
+              }}
+            >
+              Reset sample data
+            </Button>
+          ) : null}
         </div>
       </section>
 

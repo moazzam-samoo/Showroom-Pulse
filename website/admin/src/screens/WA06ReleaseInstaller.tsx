@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Alert, Badge, Button, Icon, SkeletonCard, Stepper } from '../components/AdminUI';
-import { mockReleaseRepo } from '../data/mock';
+import { releaseRepo } from '../data';
 import type { Release, VerifiedInstaller } from '../data/types';
 import { getQueryParam, getStateFlag } from '../lib/format';
 
@@ -21,7 +21,7 @@ export function WA06ReleaseInstaller() {
   const showUploadVariant = getQueryParam('upload') === '1';
 
   useEffect(() => {
-    Promise.all([mockReleaseRepo.getById(id), mockReleaseRepo.listVerifiedInstallers()]).then(([rel, list]) => {
+    Promise.all([releaseRepo.getById(id), releaseRepo.listVerifiedInstallers()]).then(([rel, list]) => {
       setRelease(rel);
       const effectiveList = emptyFlag ? [] : list;
       setInstallers(effectiveList);
@@ -45,7 +45,7 @@ export function WA06ReleaseInstaller() {
 
     setSaving(true);
     try {
-      await mockReleaseRepo.saveDraft({
+      await releaseRepo.saveDraft({
         id,
         installerId: chosen.id,
         fileName: chosen.fileName,

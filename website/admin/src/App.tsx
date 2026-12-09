@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AdminShell } from './app/AdminShell';
 import { ToastProvider } from './components/AdminUI';
-import { mockSessionRepo } from './data/mock';
+import { sessionRepo } from './data';
 import type { AdminSession } from './data/types';
 import { getStateFlag } from './lib/format';
 import { WA01SignIn } from './screens/WA01SignIn';
@@ -62,12 +62,42 @@ function ProtectedRoutes({
 
 export function App({ initialSession }: { initialSession?: AdminSession | null }) {
   const [session, setSession] = useState<AdminSession | null>(() =>
-    initialSession !== undefined ? initialSession : mockSessionRepo.getSession()
+    initialSession !== undefined ? initialSession : sessionRepo.getSession()
   );
+  // Firebase restores a saved login asynchronously; wait for it before routing.
+  const [restoring, setRestoring] = useState(initialSession === undefined);
+  const [restoreError, setRestoreError] = useState('');
+
+  useEffect(() => {
+    if (initialSession !== undefined) return;
+    let alive = true;
+    sessionRepo
+      .restore()
+      .then((s) => {
+        if (alive) setSession(s);
+      })
+      .catch((err: unknown) => {
+        if (alive) setRestoreError(err instanceof Error ? err.message : 'Could not start the admin.');
+      })
+      .finally(() => {
+        if (alive) setRestoring(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [initialSession]);
 
   async function handleSignOut() {
-    await mockSessionRepo.signOut();
+    await sessionRepo.signOut();
     setSession(null);
+  }
+
+  if (restoring || restoreError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6 text-meta text-secondary" role="status" aria-live="polite">
+        {restoreError || 'Loading Website Admin…'}
+      </div>
+    );
   }
 
   return (

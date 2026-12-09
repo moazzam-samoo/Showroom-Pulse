@@ -10,7 +10,7 @@ import type {
   SupportRepo
 } from '../repos';
 import type { AdminSession, Release, SupportStatus } from '../types';
-import { loadMockStore, saveMockStore } from './storage';
+import { loadMockStore, resetMockStore, saveMockStore } from './storage';
 
 const isTestEnv = typeof import.meta !== 'undefined' && Boolean((import.meta as { env?: { VITEST?: boolean } }).env?.VITEST);
 let customDelayMs = isTestEnv ? 0 : 600;
@@ -53,6 +53,9 @@ function appendActivity(
 
 export const mockSessionRepo: SessionRepo = {
   getSession() {
+    return loadMockStore().session;
+  },
+  async restore() {
     return loadMockStore().session;
   },
   signIn(email, password) {
@@ -333,3 +336,17 @@ export const mockSupportRepo: SupportRepo = {
     });
   }
 };
+
+// The names the app imports (src/data/index.ts); production builds use ../live instead.
+export const sessionRepo = mockSessionRepo;
+export const releaseRepo = mockReleaseRepo;
+export const androidRepo = mockAndroidRepo;
+export const contentRepo = mockContentRepo;
+export const mediaRepo = mockMediaRepo;
+export const plansRepo = mockPlansRepo;
+export const activityRepo = mockActivityRepo;
+export const supportRepo = mockSupportRepo;
+export const IS_PREVIEW = true;
+export function resetSampleData(): void {
+  resetMockStore();
+}

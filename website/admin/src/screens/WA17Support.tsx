@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Badge, Button, Icon, SkeletonCard, useToast } from '../components/AdminUI';
-import { mockSupportRepo } from '../data/mock';
+import { supportRepo } from '../data';
 import type { SupportStatus, SupportTicket } from '../data/types';
 import { buildWhatsAppUrl } from '../lib/format';
 
@@ -14,7 +14,7 @@ export function WA17Support() {
   const [selectedId, setSelectedId] = useState('');
 
   useEffect(() => {
-    mockSupportRepo.list().then((list) => {
+    supportRepo.list().then((list) => {
       setTickets(list);
       if (list[0]) setSelectedId(list[0].id);
       setLoading(false);
@@ -22,7 +22,7 @@ export function WA17Support() {
   }, []);
 
   async function setStatus(ticket: SupportTicket, status: SupportStatus) {
-    const updated = await mockSupportRepo.updateStatus(ticket.id, status);
+    const updated = await supportRepo.updateStatus(ticket.id, status);
     setTickets((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
     showToast(`Marked as ${status}`);
   }
