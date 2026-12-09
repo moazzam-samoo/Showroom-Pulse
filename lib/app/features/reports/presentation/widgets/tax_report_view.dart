@@ -160,76 +160,9 @@ class _TaxReportViewState extends State<TaxReportView> {
     if (!licenseAllowsWrite()) return;
     final existing = id == null ? null : await _remittances.byId(id);
     if (!mounted || (id != null && existing == null)) return;
-    var federal = existing?.federal ?? true;
-    final amount = TextEditingController(
-        text: existing == null ? '' : (existing.amountPaisa / 100).toStringAsFixed(2));
-    final reference = TextEditingController(text: existing?.reference ?? '');
-    String? error;
-    var date = DateUtils.dateOnly(existing?.date ?? DateTime.now());
     final value = await showDialog<TaxRemittance>(
         context: context,
-        builder: (context) => StatefulBuilder(
-            builder: (context, update) => AlertDialog(
-                  title: Text(existing == null
-                      ? 'Record tax remittance'
-                      : 'Edit tax remittance'),
-                  content: Column(mainAxisSize: MainAxisSize.min, children: [
-                    DropdownButtonFormField<bool>(
-                        initialValue: federal,
-                        items: const [
-                          DropdownMenuItem(
-                              value: true, child: Text('Federal sales tax')),
-                          DropdownMenuItem(
-                              value: false, child: Text('Other tax'))
-                        ],
-                        onChanged: (value) => federal = value!),
-                    TextButton(
-                        onPressed: () async {
-                          final selected = await showDatePicker(
-                              context: context,
-                              firstDate: DateTime(2000),
-                              lastDate: DateTime.now(),
-                              initialDate: date);
-                          if (selected != null && context.mounted)
-                            update(() => date = selected);
-                        },
-                        child: Text(DateFormat.yMMMd().format(date))),
-                    TextField(
-                        controller: amount,
-                        decoration: InputDecoration(
-                            labelText: 'Amount (Rs)', errorText: error)),
-                    TextField(
-                        controller: reference,
-                        decoration: const InputDecoration(
-                            labelText: 'Payment reference')),
-                  ]),
-                  actions: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('Cancel')),
-                    FilledButton(
-                        onPressed: () {
-                          final paisa = SalesTaxService.parsePaisa(amount.text);
-                          final ref = reference.text.trim();
-                          if (paisa == null || paisa <= 0 || ref.isEmpty) {
-                            update(() => error =
-                                'Enter an amount and payment reference.');
-                            return;
-                          }
-                          // An edit changes the loaded row, so its uid stays.
-                          Navigator.pop(
-                              context,
-                              (existing ?? TaxRemittance())
-                                ..date = date
-                                ..amountPaisa = paisa
-                                ..reference = ref
-                                ..federal = federal);
-                        },
-                        child: const Text('Continue'))
-                  ],
-                )));
-    amount.dispose();
-    reference.dispose();
+        builder: (context) => _RemittanceDialog(existing: existing));
     if (value == null ||
         !mounted ||
         await confirmTaxPassword(context) == null ||
@@ -439,6 +372,97 @@ class _TaxReportViewState extends State<TaxReportView> {
               ),
           ]);
         },
+      );
+}
+
+/// The remittance form. It owns its text controllers and disposes them only
+/// when the dialog has left the screen: the closing animation still builds
+/// the fields after the dialog's result has come back.
+class _RemittanceDialog extends StatefulWidget {
+  const _RemittanceDialog({this.existing});
+
+  final TaxRemittance? existing;
+
+  @override
+  State<_RemittanceDialog> createState() => _RemittanceDialogState();
+}
+
+class _RemittanceDialogState extends State<_RemittanceDialog> {
+  late bool _federal = widget.existing?.federal ?? true;
+  late final _amount = TextEditingController(
+      text: widget.existing == null
+          ? ''
+          : (widget.existing!.amountPaisa / 100).toStringAsFixed(2));
+  late final _reference =
+      TextEditingController(text: widget.existing?.reference ?? '');
+  late DateTime _date =
+      DateUtils.dateOnly(widget.existing?.date ?? DateTime.now());
+  String? _error;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _reference.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final paisa = SalesTaxService.parsePaisa(_amount.text);
+    final ref = _reference.text.trim();
+    if (paisa == null || paisa <= 0 || ref.isEmpty) {
+      setState(() => _error = 'Enter an amount and payment reference.');
+      return;
+    }
+    // An edit changes the loaded row, so its uid stays.
+    Navigator.pop(
+        context,
+        (widget.existing ?? TaxRemittance())
+          ..date = _date
+          ..amountPaisa = paisa
+          ..reference = ref
+          ..federal = _federal);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.existing == null
+            ? 'Record tax remittance'
+            : 'Edit tax remittance'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<bool>(
+              initialValue: _federal,
+              items: const [
+                DropdownMenuItem(value: true, child: Text('Federal sales tax')),
+                DropdownMenuItem(value: false, child: Text('Other tax'))
+              ],
+              onChanged: (value) => _federal = value!),
+          TextButton(
+              onPressed: () async {
+                final selected = await showDatePicker(
+                    context: context,
+                    firstDate: DateTime(2000),
+                    lastDate: DateTime.now(),
+                    initialDate: _date);
+                if (selected != null && mounted) {
+                  setState(() => _date = selected);
+                }
+              },
+              child: Text(DateFormat.yMMMd().format(_date))),
+          TextField(
+              controller: _amount,
+              decoration:
+                  InputDecoration(labelText: 'Amount (Rs)', errorText: _error)),
+          TextField(
+              controller: _reference,
+              decoration:
+                  const InputDecoration(labelText: 'Payment reference')),
+        ]),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          FilledButton(onPressed: _submit, child: const Text('Continue'))
+        ],
       );
 }
 
