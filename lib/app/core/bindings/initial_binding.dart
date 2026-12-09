@@ -26,6 +26,9 @@ import '../license/signed_license.dart';
 import '../widgets/app_toast.dart';
 import '../../features/sync/domain/publisher.dart';
 import '../services/checkpoint_service.dart';
+import '../services/update/update_service.dart';
+import '../utils/app_shutdown.dart';
+import '../../features/sales/presentation/controllers/new_sale_controller.dart';
 import '../services/customer_export_service.dart';
 import '../services/walkthrough_service.dart';
 import '../../features/settings/data/repositories/settings_repository.dart';
@@ -172,7 +175,31 @@ Future<bool> initializeAsyncServices() async {
       permanent: true);
   watcher.tick();
 
+  // Windows updater (plan §5, §12.8): checks at start and every 6 hours.
+  final updates = Get.put(
+      UpdateService(
+        backup: (version) => Get.find<CheckpointService>().beforeUpdate(version),
+        closeDatabase: AppShutdown.closeDatabaseChecked,
+        busyReason: updateBusyReason,
+      ),
+      permanent: true);
+  updates.start();
+
   return isFreshDb;
+}
+
+/// Why the app should not close for an update right now, or null.
+String? updateBusyReason() {
+  if (Get.isRegistered<NewSaleController>() && Get.find<NewSaleController>().isProcessingSale.value) {
+    return 'Finish the current sale first.';
+  }
+  if (Get.isRegistered<SettingsController>()) {
+    final s = Get.find<SettingsController>();
+    if (s.isExporting.value || s.isImporting.value || s.isCompressingMedia.value) {
+      return 'Wait for the backup or restore to finish first.';
+    }
+  }
+  return null;
 }
 
 /// Register Login page dependencies

@@ -47,6 +47,10 @@ void main() {
     expect((v.version, v.build), ('1.0.7', 7));
     expect(() => readAppVersion(pubspec: pubspec, setupIss: iss.replaceFirst('1.0.7', '1.0.6')), throwsA(isA<ReleaseException>()));
     expect(() => readAppVersion(pubspec: 'version: 1.0.7\n', setupIss: iss), throwsA(isA<ReleaseException>()));
+    const app = "  static const version = '1.0.7';\n  static const build = 7;\n";
+    expect(readAppVersion(pubspec: pubspec, setupIss: iss, appVersionDart: app).build, 7);
+    expect(() => readAppVersion(pubspec: pubspec, setupIss: iss, appVersionDart: app.replaceFirst('build = 7', 'build = 6')),
+        throwsA(isA<ReleaseException>().having((e) => e.message, 'message', contains('app_version.dart'))));
   });
 
   test('plan: asset name, URL, hash, size and a manifest that verifies with the update key', () {

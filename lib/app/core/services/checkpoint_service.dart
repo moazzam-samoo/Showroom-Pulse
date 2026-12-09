@@ -71,6 +71,34 @@ class CheckpointService extends GetxService {
     }
   }
 
+  /// Kept apart from the weekly ones: the last [_maxBeforeUpdate] stay.
+  static const int _maxBeforeUpdate = 2;
+
+  /// The snapshot made before an app update (plan §5 step 4). Returns its
+  /// path; throws when it could not be written or is empty, so the update
+  /// does not start without it. It shows in the restore list like the others.
+  Future<String> beforeUpdate(String version) async {
+    final dir = Directory(_checkpointDir);
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final safe = version.replaceAll(RegExp(r'[^0-9A-Za-z.]'), '_');
+    final stamp = DateFormat('yyyy-MM-dd_HHmmss').format(DateTime.now());
+    final path = p.join(_checkpointDir, 'before_update_${safe}_$stamp.isar');
+    await _isarService.isar.copyToFile(path);
+    final f = File(path);
+    if (!await f.exists() || await f.length() == 0) {
+      throw StateError('The backup file was not written.');
+    }
+    final old = (await getCheckpoints())
+        .where((c) => p.basename(c.filePath).startsWith('before_update_'))
+        .toList();
+    for (final c in old.skip(_maxBeforeUpdate)) {
+      try {
+        await File(c.filePath).delete();
+      } catch (_) {}
+    }
+    return path;
+  }
+
   /// Get list of all available checkpoints, sorted newest first
   Future<List<CheckpointInfo>> getCheckpoints() async {
     final dir = Directory(_checkpointDir);

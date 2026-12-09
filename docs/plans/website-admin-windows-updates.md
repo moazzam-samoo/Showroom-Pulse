@@ -277,6 +277,8 @@ WL01–WL05 in the Windows app (redesigned blocked screen and Settings → Licen
 
 WU01–WU08 on the real Settings shell (new **Updates** category), the **Dashboard update pill** (§12.8), update service (check, download, SHA-256 + manifest signature, checkpoint before update), installer changes (`AppMutex`, silent relaunch as the normal user, `update.log`), one version source. **Done when:** an older updater-enabled build installs a newer one published from the admin, and the app reopens on the new version with the same data.
 
+**Status (2026-12-10):** built and tested in code: `UpdateService` (check, download, SHA-256 + signature, pre-update checkpoint, guarded close), the PowerShell wrapper of §12.1 (tested for real with a fake setup: exit 0, exit 5, changed file, a path with a space and an apostrophe), the Dashboard pill and Settings → Updates, `AppMutex`, one version source (`lib/app/core/app_version.dart`, checked by a test and by `license_admin release`). Owner decisions: Lifetime gets all updates free; the launch version is the oldest supported build. **Left:** the real end-to-end run (install the launch build, publish a newer one, update from the pill) and the clean Windows 11 / SmartScreen test for §12.2.
+
 ### Phase 6 · Pilot and launch
 
 Two or three real showrooms on the pilot build; fresh install and upgrade on Windows 10 and 11 (Windows Sandbox); withdraw drill; then the public launch and the Play listing switch to **Available** in WA10.

@@ -92,6 +92,9 @@ ArchitecturesInstallIn64BitMode=x64compatible
 
 ; ---- Running app ----
 ; The app keeps running in the tray; close it so its files can be replaced.
+; The running app holds this mutex (windows_single_instance adds .win.mutex):
+; setup waits for / closes it, so files are never replaced while it runs.
+AppMutex=ShowroomPulseInstance.win.mutex
 CloseApplications=force
 RestartApplications=no
 

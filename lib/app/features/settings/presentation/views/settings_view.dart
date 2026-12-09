@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'updates_settings_view.dart';
 import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -169,6 +170,8 @@ class _SettingsViewState extends State<SettingsView> {
                               LucideIcons.keyRound, isDark),
                           _buildCategoryItem(controller, 'Cloud',
                               LucideIcons.cloud, isDark),
+                          _buildCategoryItem(controller, 'Updates',
+                              LucideIcons.download, isDark),
                           const Spacer(),
                           // ─── Footer / Credits ───
                           Padding(
@@ -292,6 +295,8 @@ class _SettingsViewState extends State<SettingsView> {
                               return const LicenseSettingsView();
                             case 'Cloud':
                               return const CloudSettingsView();
+                            case 'Updates':
+                              return const UpdatesSettingsView();
                             default:
                               return const Center(
                                 child: Text('Select a category'),

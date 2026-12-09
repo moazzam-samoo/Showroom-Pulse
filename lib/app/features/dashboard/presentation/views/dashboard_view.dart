@@ -1,4 +1,5 @@
 import 'package:tahir_showroom/app/features/cloud/presentation/widgets/cloud_banner.dart';
+import '../../../../core/widgets/update_pill.dart';
 import 'package:tahir_showroom/app/features/cloud/presentation/widgets/release_restore_dialog.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -319,6 +320,8 @@ class _DashboardViewState extends State<DashboardView> {
                 ),
               ),
               const SizedBox(width: 8),
+              // Update pill (plan §12.8): hidden unless an update has news
+              const UpdatePill(),
               // Cloud sync: state, last time, Sync now (only when online)
               const SyncStatusChip(),
               const SizedBox(width: 16),

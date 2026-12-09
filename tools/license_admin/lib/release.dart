@@ -33,13 +33,22 @@ class AppVersion {
 
 /// Reads `version: x.y.z+n` from pubspec.yaml and refuses a setup.iss whose
 /// `AppVersion` is different (the installer would say another version).
-AppVersion readAppVersion({required String pubspec, required String setupIss}) {
+AppVersion readAppVersion({required String pubspec, required String setupIss, String? appVersionDart}) {
   final p = RegExp(r'^version:\s*(\d+\.\d+\.\d+)\+(\d+)\s*$', multiLine: true).firstMatch(pubspec);
   if (p == null) throw const ReleaseException('pubspec.yaml needs "version: x.y.z+build".');
   final i = RegExp(r'^#define\s+AppVersion\s+"([^"]+)"', multiLine: true).firstMatch(setupIss);
   if (i == null) throw const ReleaseException('installer/setup.iss has no AppVersion.');
   if (i.group(1) != p.group(1)) {
     throw ReleaseException('pubspec.yaml says ${p.group(1)} but setup.iss says ${i.group(1)}. Make them the same and build again.');
+  }
+  if (appVersionDart != null) {
+    // lib/app/core/app_version.dart: what the app (and its updater) believes it is.
+    final v = RegExp(r"version = '([^']+)'").firstMatch(appVersionDart)?.group(1);
+    final b = RegExp(r'build = (\d+)').firstMatch(appVersionDart)?.group(1);
+    if (v != p.group(1) || b != p.group(2)) {
+      throw ReleaseException('pubspec.yaml says ${p.group(1)}+${p.group(2)} but lib/app/core/app_version.dart says '
+          '$v+$b. Make them the same and build again (the updater reads app_version.dart).');
+    }
   }
   return AppVersion(p.group(1)!, int.parse(p.group(2)!));
 }

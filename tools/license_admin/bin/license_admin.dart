@@ -225,6 +225,7 @@ Future<void> _release(ArgResults a) async {
   final version = readAppVersion(
     pubspec: File('${root.path}/pubspec.yaml').readAsStringSync(),
     setupIss: File('${root.path}/installer/setup.iss').readAsStringSync(),
+    appVersionDart: File('${root.path}/lib/app/core/app_version.dart').readAsStringSync(),
   );
   final setupFile = File(setupPath);
   final expectedName = 'ShowroomPulse_Setup_v${version.version}.exe';
