@@ -2,7 +2,7 @@
   <img src="assets/app_logo.jpeg" alt="Showroom Pulse Logo" width="200" style="border-radius:20px; box-shadow: 0 4px 8px rgba(0,0,0,0.1);"/>
   <br/>
   <h1>🏍️ Showroom Pulse ERP</h1>
-  <img src="https://img.shields.io/badge/Windows-v1.0.5-blue?style=for-the-badge&logo=windows" alt="Windows v1.0.5" />
+  <img src="https://img.shields.io/badge/Windows-v1.0.6-blue?style=for-the-badge&logo=windows" alt="Windows v1.0.6" />
   <img src="https://img.shields.io/badge/Android-v1.0.0-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android v1.0.0" />
   <img src="https://img.shields.io/badge/Cloud-Firebase-FFCA28?style=for-the-badge&logo=firebase&logoColor=black" alt="Firebase Cloud" />
   <p>Inventory, Sales & Installment Management for Motorcycle Showrooms, on the PC and on your phone</p>
@@ -38,7 +38,7 @@ With **Showroom Pulse Cloud**, the owner can switch the showroom online. The PC 
 
 | Platform | What it does | Version |
 |----------|--------------|---------|
-| 🖥️ **Windows App** | The main app. Runs the showroom fully offline: stock, sales, installments, customers, capital, reports, sales tax, backups. | `1.0.5` |
+| 🖥️ **Windows App** | The main app. Runs the showroom fully offline: stock, sales, installments, customers, capital, reports, sales tax, backups. | `1.0.6` |
 | 📱 **Android App** | Owner's companion app. Pair it with the PC by QR code and see the showroom live: home KPIs, alerts, reports, stock, sales, installments, customers, capital. Read only. | `1.0.0` |
 | ☁️ **Showroom Pulse Cloud** | Optional. Firebase sync from the PC, with a free trial and Basic / Pro / Max plans (monthly, 6 months, yearly). | — |
 | 🌐 **Website** | Privacy policy, support and account deletion: [showroompulse.web.app](https://showroompulse.web.app/) | — |
@@ -193,7 +193,7 @@ flutter build appbundle --release
 The Windows build is in `build\windows\x64\runner\Release\`.
 
 #### Creating the Windows Installer
-Open `installer/setup.iss` in **Inno Setup Compiler** and compile it. It creates `ShowroomPulse_Setup_v1.0.5.exe` (with the Visual C++ runtime included).
+Open `installer/setup.iss` in **Inno Setup Compiler** and compile it. It creates `ShowroomPulse_Setup_v1.0.6.exe` (with the Visual C++ runtime included).
 
 ---
 

@@ -93,7 +93,7 @@ BEGIN
             VALUE "FileDescription", "Showroom Pulse Admin" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "showroom_pulse_admin" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.showroompulse. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Coding District. All rights reserved." "\0"
             VALUE "OriginalFilename", "showroom_pulse_admin.exe" "\0"
             VALUE "ProductName", "Showroom Pulse Admin" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

@@ -1,9 +1,17 @@
 ; ============================================================
 ;  Showroom Pulse ERP - Inno Setup Script
-;  Version: 1.0.5
+;  Version: 1.0.6
 ;  Developed by: Coding District
 ;  Developers: Moazam Samoo & Tameer Ahmed Khyber
 ;
+;  v1.0.6 - Showroom Pulse Cloud: Go Online from Settings -> Cloud
+;           (free trial, Basic/Pro/Max plans, pay by JazzCash/
+;           EasyPaisa/bank), live sync to the Android app, pair a
+;           phone by QR code. Signed licenses (offline check, online
+;           renewal, read-only mode when expired, Lifetime). Optional
+;           sales tax with receipts, liability and remittances (edit
+;           and delete with password). Expense dialogs close after
+;           save. Publisher is now Coding District.
 ;  v1.0.5 - Bug-fix release (full audit, 240+ automated tests):
 ;           installment due dates follow the schedule (late/partial
 ;           payments no longer skip a month), EMI rounds up so the last
@@ -29,10 +37,10 @@
 ; ============================================================
 
 #define AppName      "Showroom Pulse"
-#define AppVersion   "1.0.5"
+#define AppVersion   "1.0.6"
 #define AppPublisher "Coding District"
 #define AppExeName   "tahir_showroom.exe"
-#define AppURL       "https://github.com/moazzam-samoo/Tahir-Showroom"
+#define AppURL       "https://showroompulse.web.app/"
 
 ; ============================================================
 [Setup]
