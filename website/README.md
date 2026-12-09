@@ -31,6 +31,16 @@ npm test                # Firestore rules, including the website rules
 npm run test:admin      # admin live data layer against the Firestore + Auth emulators
 ```
 
+## Test on real data from this PC (and a phone on the same Wi-Fi)
+
+```powershell
+cd website
+npm run build                                   # live Firebase data
+$env:SERVE='dist'; $env:HOST='0.0.0.0'; node scripts/dev-site.mjs
+```
+
+Open `http://<PC IP>:4173/` and `/admin/`. The server asks the live site for `/__/firebase/init.json`. Everything you do here changes the live data, just like the real site.
+
 ## Before going live (Phase 3.6, owner checks first)
 
 Nothing below has been run yet. Each step changes the live project, so run it only after your own check.

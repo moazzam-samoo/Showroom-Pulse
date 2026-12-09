@@ -6,6 +6,8 @@ const WEBSITE_DIR = path.resolve(import.meta.dirname, '..');
 const PORT = Number(process.env.PORT || 4173);
 // HOST=0.0.0.0 lets a phone on the same Wi-Fi open it (manual testing); default stays local only.
 const HOST = process.env.HOST || '127.0.0.1';
+// SERVE=dist serves the built site (npm run build = live Firebase data) instead of site/ (sample data).
+const SITE_ROOT = process.env.SERVE === 'dist' ? 'dist' : 'site';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -60,7 +62,7 @@ async function resolveTarget(urlPathname) {
     return null;
   }
 
-  const siteDir = path.join(WEBSITE_DIR, 'site');
+  const siteDir = path.join(WEBSITE_DIR, SITE_ROOT);
   const rel = cleanPath.replace(/^\/+/, '');
   const siteCandidate = path.resolve(siteDir, rel);
   if (siteCandidate.startsWith(siteDir)) {
@@ -76,15 +78,23 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://localhost:${PORT}`);
 
-    if (url.pathname === '/' && !(await exists(path.join(WEBSITE_DIR, 'site', 'index.html')))) {
+    if (url.pathname === '/' && !(await exists(path.join(WEBSITE_DIR, SITE_ROOT, 'index.html')))) {
       res.writeHead(302, { Location: '/shared/gallery/' });
       res.end();
       return;
     }
 
+    // Live build: Firebase config comes from Hosting's reserved URL; locally, ask the live site for it.
+    if (SITE_ROOT === 'dist' && url.pathname === '/__/firebase/init.json') {
+      const r = await fetch('https://showroompulse.web.app/__/firebase/init.json');
+      res.writeHead(r.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(await r.text());
+      return;
+    }
+
     const filePath = await resolveTarget(url.pathname);
     if (!filePath) {
-      const notFound = path.join(WEBSITE_DIR, 'site', '404.html');
+      const notFound = path.join(WEBSITE_DIR, SITE_ROOT, '404.html');
       if (await exists(notFound)) {
         const html = await fs.readFile(notFound);
         res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
