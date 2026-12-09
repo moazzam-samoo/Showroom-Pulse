@@ -49,6 +49,7 @@ class Showroom {
     required this.lastToken,
     required this.createdAt,
     required this.updatedAt,
+    this.trial = false,
   });
 
   final String id;
@@ -72,6 +73,9 @@ class Showroom {
   final DateTime createdAt;
   final DateTime updatedAt;
 
+  /// A free trial license: no grace after [validUntil]. A paid renewal ends it.
+  final bool trial;
+
   Map<String, Object?> toDoc() => {
         'name': name,
         'owner': owner,
@@ -88,6 +92,7 @@ class Showroom {
         'lastToken': lastToken,
         'createdAt': createdAt,
         'updatedAt': updatedAt,
+        'trial': trial,
       };
 
   static Showroom fromDoc(String id, Map<String, Object?> d) => Showroom(
@@ -107,6 +112,7 @@ class Showroom {
         lastToken: d['lastToken'] as String? ?? '',
         createdAt: d['createdAt'] as DateTime? ?? DateTime.utc(2000),
         updatedAt: d['updatedAt'] as DateTime? ?? DateTime.utc(2000),
+        trial: d['trial'] as bool? ?? false,
       );
 }
 
@@ -180,7 +186,7 @@ class ShowroomRepository {
 
   ShowroomStatus statusOf(Showroom s) {
     if (s.disabled) return ShowroomStatus.disabled;
-    return switch (LicensePolicy.stateOn(s.validUntil, _clock()).state) {
+    return switch (LicensePolicy.stateOn(s.validUntil, _clock(), trial: s.trial).state) {
       LicenseState.expiringSoon => ShowroomStatus.expiringSoon,
       LicenseState.grace => ShowroomStatus.grace,
       LicenseState.readOnly => ShowroomStatus.readOnly,
@@ -189,7 +195,7 @@ class ShowroomRepository {
   }
 
   /// Days until the last valid day (negative after it).
-  int daysLeft(Showroom s) => LicensePolicy.stateOn(s.validUntil, _clock()).daysLeft;
+  int daysLeft(Showroom s) => LicensePolicy.stateOn(s.validUntil, _clock(), trial: s.trial).daysLeft;
 
   Map<ShowroomStatus, int> counts(List<Showroom> all) => {
         for (final st in ShowroomStatus.values)
@@ -272,6 +278,7 @@ class ShowroomRepository {
     required String licenseId,
     required DateTime validUntil,
     bool suspended = false,
+    bool trial = false,
   }) async {
     final data = LicenseData(
       licenseId: licenseId,
@@ -283,6 +290,7 @@ class ShowroomRepository {
       issuedAt: _today,
       validUntil: validUntil,
       suspended: suspended,
+      trial: trial,
     );
     final token = LicenseToken.sign(data, privateKey);
     await publishLicense(_store, token: token, data: data);
@@ -329,7 +337,7 @@ class ShowroomRepository {
   /// Adds a client and publishes its first license. [period] is
   /// `+<n>d`, `+<n>m` or `YYYY-MM-DD`.
   Future<Showroom> create(ShowroomInput input,
-      {required String period, int amount = 0, String note = ''}) async {
+      {required String period, int amount = 0, String note = '', bool trial = false}) async {
     final devices = _cleanDevices(input.devices);
     await _validate(input, devices);
     final until = parseUntil(period, _today);
@@ -342,6 +350,7 @@ class ShowroomRepository {
       features: input.features,
       licenseId: licenseId,
       validUntil: until,
+      trial: trial,
     );
     final now = _clock().toUtc();
     final draft = Showroom(
@@ -361,6 +370,7 @@ class ShowroomRepository {
       lastToken: token,
       createdAt: now,
       updatedAt: now,
+      trial: trial,
     );
     final id = await _store.add('showrooms', draft.toDoc());
     final s = Showroom.fromDoc(id, draft.toDoc());
@@ -374,7 +384,7 @@ class ShowroomRepository {
   /// date is past the grace period. A disabled showroom keeps the days it has
   /// already paid for.
   DateTime renewalBase(Showroom s) =>
-      LicensePolicy.stateOn(s.validUntil, _today).state == LicenseState.readOnly
+      LicensePolicy.stateOn(s.validUntil, _today, trial: s.trial).state == LicenseState.readOnly
           ? _today
           : s.validUntil;
 
@@ -391,7 +401,7 @@ class ShowroomRepository {
       licenseId: s.licenseId,
       validUntil: until,
     );
-    final updated = _copy(s, validUntil: until, disabled: false, lastToken: token);
+    final updated = _copy(s, validUntil: until, disabled: false, lastToken: token, trial: false);
     await _store.set('showrooms/$id', updated.toDoc());
     await _log(id, 'renewed', updated, amount: amount, note: note);
     return updated;
@@ -415,6 +425,7 @@ class ShowroomRepository {
       licenseId: s.licenseId,
       validUntil: s.validUntil,
       suspended: s.disabled,
+      trial: s.trial,
     );
     final updated = Showroom(
       id: id,
@@ -433,6 +444,7 @@ class ShowroomRepository {
       lastToken: token,
       createdAt: s.createdAt,
       updatedAt: _clock().toUtc(),
+      trial: s.trial,
     );
     await _store.set('showrooms/$id', updated.toDoc());
     await _retireLegacy(id, devices);
@@ -454,6 +466,7 @@ class ShowroomRepository {
       licenseId: s.licenseId,
       validUntil: s.validUntil,
       suspended: true,
+      trial: s.trial,
     );
     final updated = _copy(s, validUntil: s.validUntil, disabled: true, lastToken: token);
     await _store.set('showrooms/$id', updated.toDoc());
@@ -480,7 +493,7 @@ class ShowroomRepository {
       await get(id) ?? (throw ArgumentError('Showroom $id not found.'));
 
   Showroom _copy(Showroom s,
-          {required DateTime validUntil, required bool disabled, required String lastToken}) =>
+          {required DateTime validUntil, required bool disabled, required String lastToken, bool? trial}) =>
       Showroom(
         id: s.id,
         name: s.name,
@@ -498,6 +511,7 @@ class ShowroomRepository {
         lastToken: lastToken,
         createdAt: s.createdAt,
         updatedAt: _clock().toUtc(),
+        trial: trial ?? s.trial,
       );
 }
 

@@ -13,6 +13,7 @@ import 'format.dart';
 import 'manager_controller.dart';
 import 'online_panel.dart';
 import 'plans_panel.dart';
+import 'requests_panel.dart';
 import 'renew_dialog.dart';
 import 'setup_screen.dart';
 import 'showroom_form.dart';
@@ -80,21 +81,29 @@ class MainScreen extends StatelessWidget {
             child: Align(
               alignment: Alignment.centerLeft,
               child: SegmentedButton<int>(
-                segments: const [
-                  ButtonSegment(
+                segments: [
+                  const ButtonSegment(
                     value: 0,
                     label: Text('Showrooms', key: Key('tab-showrooms')),
                     icon: Icon(Icons.store_outlined),
                   ),
-                  ButtonSegment(
+                  const ButtonSegment(
                     value: 1,
                     label: Text('Plans', key: Key('tab-plans')),
                     icon: Icon(Icons.sell_outlined),
                   ),
-                  ButtonSegment(
+                  const ButtonSegment(
                     value: 2,
                     label: Text('Online', key: Key('tab-online')),
                     icon: Icon(Icons.cloud_outlined),
+                  ),
+                  ButtonSegment(
+                    value: 3,
+                    label: Text(
+                      c.openLicenseRequests == 0 ? 'Requests' : 'Requests (${c.openLicenseRequests})',
+                      key: const Key('tab-requests'),
+                    ),
+                    icon: const Icon(Icons.inbox_outlined),
                   ),
                 ],
                 selected: {c.tab},
@@ -118,9 +127,11 @@ class MainScreen extends StatelessWidget {
                     ],
                   ),
                 Expanded(
-                  child: c.tab == 1
-                      ? PlansPanel(controller: c)
-                      : OnlinePanel(controller: c),
+                  child: switch (c.tab) {
+                    1 => PlansPanel(controller: c),
+                    3 => RequestsPanel(controller: c),
+                    _ => OnlinePanel(controller: c),
+                  },
                 ),
               ],
             )

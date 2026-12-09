@@ -13,6 +13,7 @@ class LicenseData {
     required this.issuedAt,
     required this.validUntil,
     this.suspended = false,
+    this.trial = false,
   });
 
   static const formatVersion = 1;
@@ -49,6 +50,10 @@ class LicenseData {
   /// once, while [validUntil] keeps the date the client paid for.
   final bool suspended;
 
+  /// A free trial: read-only the day after [validUntil], with no grace days
+  /// (owner decision 2026-12-09). Paid licenses keep [LicensePolicy.graceDays].
+  final bool trial;
+
   static String normalizeDevice(String id) =>
       id.replaceAll(RegExp(r'\s'), '').toUpperCase();
 
@@ -81,6 +86,7 @@ class LicenseData {
         'until': _date(validUntil),
         // Only written when set, so normal licenses keep the same format.
         if (suspended) 'suspended': true,
+        if (trial) 'trial': true,
       };
 
   static LicenseData fromJson(Map<String, Object?> json) {
@@ -125,6 +131,7 @@ class LicenseData {
       issuedAt: _parseDate(json['issued'], 'issued'),
       validUntil: _parseDate(json['until'], 'until'),
       suspended: json['suspended'] == true,
+      trial: json['trial'] == true,
     );
   }
 }

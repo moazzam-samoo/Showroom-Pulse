@@ -36,6 +36,44 @@ void main() {
     repo = ShowroomRepository(store, privateKey: keys.privateKey, clock: () => today);
   });
 
+  // Owner decision 2026-12-09: a free trial has no grace days.
+  group('trial', () {
+    test('a trial license is signed as a trial and read-only the day after it ends', () async {
+      final s = await repo.create(input(), period: '+15d', trial: true);
+      expect(s.trial, isTrue);
+      expect(published('PC-1').trial, isTrue);
+      expect(published('PC-1').validUntil, DateTime.utc(2026, 12, 19));
+      today = DateTime(2026, 12, 20);
+      final again = (await repo.get(s.id))!;
+      expect(again.trial, isTrue, reason: 'kept in the showroom record');
+      expect(repo.statusOf(again), ShowroomStatus.readOnly, reason: 'no grace after a trial');
+    });
+
+    test('paying after a trial makes a paid license from today, not from the trial end', () async {
+      final s = await repo.create(input(), period: '+15d', trial: true);
+      today = DateTime(2026, 12, 25);
+      final paid = await repo.renew(s.id, period: '+1m', amount: 1500);
+      expect(paid.trial, isFalse);
+      expect(published('PC-1').trial, isFalse);
+      expect(paid.validUntil, DateTime.utc(2027, 1, 25));
+    });
+
+    test('paying during a trial counts from the trial end date', () async {
+      final s = await repo.create(input(), period: '+15d', trial: true);
+      today = DateTime(2026, 12, 10);
+      final paid = await repo.renew(s.id, period: '+1m', amount: 1500);
+      expect(paid.validUntil, DateTime.utc(2027, 1, 19));
+    });
+
+    test('editing or disabling a trial keeps it a trial', () async {
+      final s = await repo.create(input(), period: '+15d', trial: true);
+      expect((await repo.update(s.id, input(name: 'Tahir Autos'))).trial, isTrue);
+      expect(published('PC-1').trial, isTrue);
+      expect((await repo.disable(s.id)).trial, isTrue);
+      expect(published('PC-1').trial, isTrue);
+    });
+  });
+
   group('create', () {
     test('saves the showroom, publishes a license for each PC, logs history',
         () async {

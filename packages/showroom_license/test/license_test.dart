@@ -12,6 +12,7 @@ LicenseData sample({
   int branches = 1,
   List<String> features = const [],
   bool suspended = false,
+  bool trial = false,
 }) =>
     LicenseData(
       licenseId: 'LIC-0001',
@@ -23,6 +24,7 @@ LicenseData sample({
       issuedAt: DateTime.utc(2026, 12, 4),
       validUntil: until ?? DateTime.utc(2027, 12, 31),
       suspended: suspended,
+      trial: trial,
     );
 
 void main() {
@@ -205,6 +207,44 @@ void main() {
     test('a normal license has no suspended field, so its format is unchanged', () {
       expect(sample().toJson().containsKey('suspended'), isFalse);
       expect(sample().suspended, isFalse);
+    });
+  });
+
+  // Owner decision 2026-12-09: a free trial gets no grace; paid licenses keep 15 days.
+  group('trial', () {
+    LicenseCheck evaluate(LicenseData data, DateTime now) => LicensePolicy.evaluate(
+          token: LicenseToken.sign(data, keys.privateKey),
+          publicKey: keys.publicKey,
+          deviceId: device,
+          now: now,
+        );
+    final until = DateTime.utc(2026, 12, 24);
+
+    test('a trial is writable up to its last day and read-only the day after', () {
+      expect(evaluate(sample(until: until, trial: true), DateTime(2026, 12, 24)).allowsWrites, isTrue);
+      final after = evaluate(sample(until: until, trial: true), DateTime(2026, 12, 25));
+      expect(after.state, LicenseState.readOnly);
+      expect(after.allowsUse, isTrue, reason: 'data stays viewable');
+      expect(after.allowsWrites, isFalse);
+      expect(after.graceEndsOn, until, reason: 'no grace days after a trial');
+    });
+
+    test('a paid license with the same date still gets its grace', () {
+      final c = evaluate(sample(until: until), DateTime(2026, 12, 25));
+      expect(c.state, LicenseState.grace);
+      expect(c.graceEndsOn, DateTime.utc(2027, 1, 8));
+    });
+
+    test('the flag is signed, round-trips, and is left out of a paid license', () {
+      final token = LicenseToken.sign(sample(until: until, trial: true), keys.privateKey);
+      expect(LicenseToken.verify(token, keys.publicKey).trial, isTrue);
+      expect(sample().toJson().containsKey('trial'), isFalse);
+      expect(sample(until: until, trial: true).toJson()['trial'], true);
+    });
+
+    test('stateOn knows a trial from the date alone', () {
+      expect(LicensePolicy.stateOn(until, DateTime(2026, 12, 25), trial: true).state, LicenseState.readOnly);
+      expect(LicensePolicy.stateOn(until, DateTime(2026, 12, 25)).state, LicenseState.grace);
     });
   });
 

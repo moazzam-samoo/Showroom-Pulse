@@ -29,9 +29,9 @@ String daysText(ShowroomRepository repo, Showroom s) {
   final d = repo.daysLeft(s);
   return switch (st) {
     ShowroomStatus.disabled => 'Disabled',
-    ShowroomStatus.readOnly => 'Read-only since ${formatDisplayDate(s.validUntil.add(const Duration(days: LicensePolicy.graceDays + 1)))}',
+    ShowroomStatus.readOnly => 'Read-only since ${formatDisplayDate(s.validUntil.add(Duration(days: (s.trial ? 0 : LicensePolicy.graceDays) + 1)))}',
     ShowroomStatus.grace => 'Grace: ${LicensePolicy.graceDays + 1 + d} day${LicensePolicy.graceDays + 1 + d == 1 ? '' : 's'} left',
-    _ => d == 0 ? 'Last day today' : '$d day${d == 1 ? '' : 's'} left',
+    _ => '${s.trial ? 'Trial: ' : ''}${d == 0 ? 'Last day today' : '$d day${d == 1 ? '' : 's'} left'}',
   };
 }
 

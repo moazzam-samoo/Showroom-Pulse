@@ -55,8 +55,11 @@ class LicenseCheck {
   bool get allowsWrites => allowsUse && state != LicenseState.readOnly;
 
   /// Last day before the app turns read-only.
-  DateTime? get graceEndsOn =>
-      data?.validUntil.add(const Duration(days: LicensePolicy.graceDays));
+  DateTime? get graceEndsOn => data == null
+      ? null
+      : data!.trial
+          ? data!.validUntil
+          : data!.validUntil.add(const Duration(days: LicensePolicy.graceDays));
 }
 
 class LicensePolicy {
@@ -92,7 +95,7 @@ class LicensePolicy {
         lastSeen != null && lastSeen.difference(now) > const Duration(days: 1);
     final effective =
         lastSeen != null && lastSeen.isAfter(now) ? lastSeen : now;
-    final dates = stateOn(data.validUntil, effective);
+    final dates = stateOn(data.validUntil, effective, trial: data.trial);
     return LicenseCheck(data.suspended ? LicenseState.readOnly : dates.state,
         data: data,
         daysLeft: dates.daysLeft,
@@ -102,8 +105,9 @@ class LicensePolicy {
 
   /// State of a license whose last valid day is [validUntil], on the
   /// calendar day of [now]. Used where only the date is known (admin tools).
+  /// A [trial] has no grace: read-only the day after [validUntil].
   static ({LicenseState state, int daysLeft, int graceDaysLeft}) stateOn(
-      DateTime validUntil, DateTime now) {
+      DateTime validUntil, DateTime now, {bool trial = false}) {
     final today = DateTime.utc(now.year, now.month, now.day);
     final until = DateTime.utc(validUntil.year, validUntil.month, validUntil.day);
     final daysLeft = until.difference(today).inDays;
@@ -113,7 +117,7 @@ class LicensePolicy {
     if (daysLeft >= 0) {
       return (state: LicenseState.expiringSoon, daysLeft: daysLeft, graceDaysLeft: 0);
     }
-    if (-daysLeft <= graceDays) {
+    if (!trial && -daysLeft <= graceDays) {
       return (
         state: LicenseState.grace,
         daysLeft: daysLeft,

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:license_admin/auth_admin.dart';
 import 'package:license_admin/license_admin.dart';
+import 'package:license_admin/license_request_repository.dart';
 import 'package:license_admin/payment_proof_repository.dart';
 import 'package:license_admin/plan_repository.dart';
 import 'package:license_admin/showroom_repository.dart';
@@ -24,8 +25,10 @@ class ManagerController extends ChangeNotifier {
     SubscriptionRepository? subscriptionRepository,
     TrialRequestRepository? trialRequestRepository,
     PaymentProofRepository? paymentProofRepository,
+    LicenseRequestRepository? licenseRequestRepository,
     this.publicKey = '',
   }) : _repo = repository,
+       _licenseRequests = licenseRequestRepository,
        _proofs = paymentProofRepository,
        _plans = planRepository,
        _subs = subscriptionRepository,
@@ -33,6 +36,17 @@ class ManagerController extends ChangeNotifier {
 
   TrialRequestRepository? _requests;
   PaymentProofRepository? _proofs;
+  LicenseRequestRepository? _licenseRequests;
+
+  /// LM01: trial, extension and Lifetime requests from the website (newest first).
+  List<LicenseRequest> licenseRequests = [];
+
+  /// Requests still to decide (shown as a count on the Requests tab).
+  int get openLicenseRequests => licenseRequests.where((r) => r.isOpen).length;
+
+  /// The showroom that already holds a request's PC (extend / Lifetime).
+  Showroom? showroomForPc(String pcId) =>
+      showrooms.where((s) => s.devices.contains(LicenseData.normalizeDevice(pcId))).firstOrNull;
 
   /// Payment proofs sent from Windows apps, waiting for a check.
   List<PaymentProof> payments = [];
@@ -163,6 +177,7 @@ class ManagerController extends ChangeNotifier {
       _subs = SubscriptionRepository(fs.store, _plans!, auth: auth);
       _requests = TrialRequestRepository(fs.store, _subs!, auth);
       _proofs = PaymentProofRepository(fs.store, _subs!);
+      _licenseRequests = LicenseRequestRepository(fs.store, _repo!);
       // Looks again once a day while open, so due deletes show up.
       _daily?.cancel();
       _daily = Timer.periodic(const Duration(hours: 24), (_) => refresh());
@@ -185,7 +200,7 @@ class ManagerController extends ChangeNotifier {
   Future<void> refresh() => _run(_reload);
 
   Future<void> _reload() async {
-    await Future.wait([_reloadShowrooms(), _reloadPlans(), _reloadOnline()]);
+    await Future.wait([_reloadShowrooms(), _reloadPlans(), _reloadOnline(), _reloadLicenseRequests()]);
   }
 
   Future<void> _reloadShowrooms() async {
@@ -220,6 +235,41 @@ class ManagerController extends ChangeNotifier {
     trialRequests = updatedRequests;
     payments = updatedPayments;
   }
+
+  Future<void> _reloadLicenseRequests() async {
+    final source = _licenseRequests;
+    if (source == null) return;
+    licenseRequests = await source.list();
+  }
+
+  /// [approvalId]: one per Approve dialog; the same id finishes an approval
+  /// that was cut off, and never issues or credits twice.
+  Future<Showroom> approveLicenseRequest(
+    LicenseRequest r, {
+    required String approvalId,
+    String? period,
+    int amountPkr = 0,
+    String method = '',
+    String tid = '',
+    String note = '',
+  }) => _change(() async {
+    try {
+      final s = await _licenseRequests!.approve(r,
+          approvalId: approvalId, period: period, amountPkr: amountPkr, method: method, tid: tid, note: note);
+      selectedId = s.id;
+      return s;
+    } finally {
+      await _refreshAfterChange(() async {
+        await _reloadLicenseRequests();
+        await _reloadShowrooms();
+      });
+    }
+  });
+
+  Future<void> rejectLicenseRequest(LicenseRequest r, String reason) => _change(() async {
+    await _licenseRequests!.reject(r, reason);
+    await _refreshAfterChange(_reloadLicenseRequests);
+  });
 
   Future<void> select(String? id) => _run(() async {
     selectedId = id;
