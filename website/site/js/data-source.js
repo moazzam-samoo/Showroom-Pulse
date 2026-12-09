@@ -49,6 +49,11 @@ export async function loadAndroid() {
   return { status: getAndroidStatus(), playUrl: SITE_INFO.playStoreUrl };
 }
 
+/** Text published from the Website Admin (site_public/<page>); preview keeps the page as written. */
+export async function loadPageContent(_slug) {
+  return null;
+}
+
 /**
  * Sends the contact flow. Resolves 'done' or 'duplicate'; throws an Error with
  * code 'offline' or 'error'.

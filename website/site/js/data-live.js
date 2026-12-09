@@ -260,6 +260,13 @@ export async function loadAndroid() {
   }
 }
 
+// ---- Page text published from the Website Admin (site_public/<page>) ----
+
+export async function loadPageContent(slug) {
+  if (!/^[a-z-]+$/.test(slug)) return null;
+  return getDoc(`site_public/${slug}`);
+}
+
 // ---- Contact flow ----
 
 let apiKeyPromise;

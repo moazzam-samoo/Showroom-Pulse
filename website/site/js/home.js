@@ -18,9 +18,15 @@ const prefersReducedMotion =
 
 if (heroHeadlineEl && !prefersReducedMotion) {
   let headlineIndex = 0;
-  setInterval(() => {
+  const timer = setInterval(() => {
+    // a headline published from the Website Admin stays as written
+    if (heroHeadlineEl.hasAttribute('data-cms-applied')) {
+      clearInterval(timer);
+      return;
+    }
     heroHeadlineEl.classList.add('sp-rotator-exit');
     setTimeout(() => {
+      if (heroHeadlineEl.hasAttribute('data-cms-applied')) return;
       headlineIndex = (headlineIndex + 1) % HERO_HEADLINES.length;
       heroHeadlineEl.innerHTML = HERO_HEADLINES[headlineIndex];
       heroHeadlineEl.classList.remove('sp-rotator-exit');

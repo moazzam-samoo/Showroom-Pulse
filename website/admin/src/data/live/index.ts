@@ -464,37 +464,73 @@ export const androidRepo: AndroidRepo = {
 
 // ---- Website content (site_drafts/<page> → site_public/<page>) ----
 
-const PAGES: Array<{ slug: string; title: string }> = [
-  { slug: 'home', title: 'Home page' },
-  { slug: 'features', title: 'Features' },
-  { slug: 'download', title: 'Download' },
-  { slug: 'help', title: 'Help center' },
-  { slug: 'terms', title: 'Terms of use' }
+const PAGES: Array<{ slug: string; title: string; path: string }> = [
+  { slug: 'home', title: 'Home page', path: '/' },
+  { slug: 'features', title: 'Features', path: '/features/' },
+  { slug: 'download', title: 'Download', path: '/download/' },
+  { slug: 'help', title: 'Help center', path: '/help/' },
+  { slug: 'terms', title: 'Terms of use', path: '/terms/' }
 ];
 
-function pageFrom(slug: string, d: DocumentData | undefined, status: ContentPage['status']): ContentPage {
+type PageFields = Pick<ContentPage, 'headline' | 'subLine' | 'primaryCta' | 'secondaryCta' | 'sections'>;
+
+// The text the page shows today, read from its HTML (data-cms tags): the editor's
+// starting point and the list of sections that can be edited.
+export async function pageDefaults(path: string): Promise<PageFields> {
+  const empty: PageFields = { headline: '', subLine: '', primaryCta: '', secondaryCta: '', sections: [] };
+  const res = await fetch(path, { cache: 'no-store' }).catch(() => null);
+  if (!res || !res.ok) return empty;
+  const html = new DOMParser().parseFromString(await res.text(), 'text/html');
+  const text = (sel: string) => (html.querySelector(sel)?.textContent || '').replace(/\s+/g, ' ').trim();
+  const ids = Array.from(new Set(Array.from(html.querySelectorAll('[data-cms-section]')).map((e) => e.getAttribute('data-cms-section') || '')));
+  return {
+    headline: text('[data-cms="headline"]'),
+    subLine: text('[data-cms="subLine"]'),
+    primaryCta: text('[data-cms="primaryCta"]'),
+    secondaryCta: text('[data-cms="secondaryCta"]'),
+    sections: ids.filter(Boolean).map((id) => ({
+      id,
+      heading: text(`[data-cms-section="${id}"][data-cms-part="heading"]`),
+      body: text(`[data-cms-section="${id}"][data-cms-part="body"]`)
+    }))
+  };
+}
+
+function pageFrom(slug: string, defaults: PageFields, d: DocumentData | undefined, status: ContentPage['status'], updatedAt: unknown): ContentPage {
   const meta = PAGES.find((p) => p.slug === slug);
+  const saved = new Map<string, { heading?: string; body?: string }>(
+    (Array.isArray(d?.sections) ? d!.sections : []).map((x: { id: string; heading?: string; body?: string }) => [x.id, x])
+  );
+  const pick = (key: 'headline' | 'subLine' | 'primaryCta' | 'secondaryCta') =>
+    typeof d?.[key] === 'string' && d[key].trim() ? String(d[key]) : defaults[key];
   return {
     slug,
     title: meta?.title || slug,
     status,
-    updatedAt: formatWhen(d?.updatedAt),
-    headline: String(d?.headline || ''),
-    subLine: String(d?.subLine || ''),
-    primaryCta: String(d?.primaryCta || ''),
-    secondaryCta: String(d?.secondaryCta || ''),
-    sections: Array.isArray(d?.sections) ? d!.sections : []
+    updatedAt: formatWhen(updatedAt),
+    headline: pick('headline'),
+    subLine: pick('subLine'),
+    primaryCta: pick('primaryCta'),
+    secondaryCta: pick('secondaryCta'),
+    // only the sections the page has can be shown; saved text wins over the page's own
+    sections: defaults.sections.map((sec) => ({
+      id: sec.id,
+      heading: saved.get(sec.id)?.heading?.trim() || sec.heading,
+      body: saved.get(sec.id)?.body?.trim() || sec.body
+    }))
   };
 }
 
 async function readPage(slug: string): Promise<ContentPage> {
   const store = await db();
-  const [draft, live] = await Promise.all([
+  const meta = PAGES.find((p) => p.slug === slug)!;
+  const [draft, live, defaults] = await Promise.all([
     getDoc(doc(store, 'site_drafts', slug)),
-    getDoc(doc(store, 'site_public', slug))
+    getDoc(doc(store, 'site_public', slug)),
+    pageDefaults(meta.path)
   ]);
-  if (draft.exists()) return pageFrom(slug, draft.data().fields || draft.data(), 'Draft');
-  return pageFrom(slug, live.data(), 'Published');
+  if (draft.exists()) return pageFrom(slug, defaults, draft.data().fields, 'Draft', draft.data().updatedAt);
+  return pageFrom(slug, defaults, live.data(), 'Published', live.data()?.updatedAt);
 }
 
 function pageFields(page: ContentPage) {

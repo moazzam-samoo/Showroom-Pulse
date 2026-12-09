@@ -40,7 +40,7 @@ const RELEASE_107 = {
 const RELEASE_106 = { ...RELEASE_107, version: '1.0.6', build: 6, summary: 'Older', url: 'https://github.com/example/old.exe' };
 const RELEASE_105_WITHDRAWN = { ...RELEASE_107, version: '1.0.5', build: 5, status: 'withdrawn', summary: 'Withdrawn one' };
 
-async function liveSite(page, { billing = BILLING, plans = PLANS, channel = { activeReleaseId: 'r-107', revision: 2 }, fail = false, commit } = {}) {
+async function liveSite(page, { billing = BILLING, plans = PLANS, channel = { activeReleaseId: 'r-107', revision: 2 }, fail = false, commit, pages = {} } = {}) {
   const calls = { commits: [], external: [] };
   await page.addInitScript(() => sessionStorage.clear());
   await page.route('**/js/data-source.js', (route) => route.fulfill({ path: LIVE_JS, contentType: 'application/javascript' }));
@@ -58,6 +58,9 @@ async function liveSite(page, { billing = BILLING, plans = PLANS, channel = { ac
     }
     if (p === 'billing/config') return billing ? route.fulfill({ json: docOf(p, billing) }) : route.fulfill({ status: 404, json: { error: { code: 404, status: 'NOT_FOUND' } } });
     if (p === 'plans') return route.fulfill({ json: { documents: Object.entries(plans).map(([id, d]) => docOf(`plans/${id}`, d)) } });
+    if (p.startsWith('site_public/') && pages[p.slice('site_public/'.length)]) {
+      return route.fulfill({ json: docOf(p, pages[p.slice('site_public/'.length)]) });
+    }
     if (p === 'windows_release_channels/stable-x64') return route.fulfill({ json: docOf(p, channel) });
     if (p === 'windows_releases') {
       return route.fulfill({ json: { documents: [
@@ -192,6 +195,32 @@ test('contact: Lifetime chip and Done slide use the live price and payment accou
   await expect(page.getByText('Rs 18,000').first()).toBeVisible();
   await expect(page.getByText('JazzCash · Coding District')).toBeVisible();
   await expect(page.locator('body')).not.toContainText('Sample');
+});
+
+test('pages: text published from the Website Admin replaces the page text (as plain text)', async ({ page }) => {
+  await liveSite(page, {
+    pages: {
+      home: {
+        headline: 'Sell more bikes <b>today</b>',
+        subLine: 'Stock, sales and installments in one place.',
+        sections: [{ id: 'built-for-daily-showroom-work', heading: 'Made for showroom days', body: '' }]
+      }
+    }
+  });
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await expect(page.locator('[data-cms="headline"]')).toHaveText('Sell more bikes <b>today</b>');
+  await expect(page.locator('[data-cms="subLine"]')).toHaveText('Stock, sales and installments in one place.');
+  await expect(page.locator('[data-cms-section="built-for-daily-showroom-work"][data-cms-part="heading"]')).toHaveText('Made for showroom days');
+  // an empty published field keeps the page's own text
+  await expect(page.locator('[data-cms-section="built-for-daily-showroom-work"][data-cms-part="body"]'))
+    .toHaveText('Every record stays organized by unit, customer, and payment schedule.');
+  await expect(page.locator('[data-cms="primaryCta"]')).toHaveText('Download for Windows');
+});
+
+test('pages: nothing published keeps the page as written', async ({ page }) => {
+  await liveSite(page);
+  await page.goto('/features/', { waitUntil: 'networkidle' });
+  await expect(page.locator('[data-cms="headline"]')).toHaveText('Features built for motorcycle showrooms');
 });
 
 // Authored by: Moazzam Samoo

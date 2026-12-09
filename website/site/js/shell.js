@@ -1,7 +1,7 @@
 /* Shared public website shell (header, mobile full-height drawer, footer, WEB14 error, skeletons) */
 
 import { initSharedUI, setWhatsAppNumber, WHATSAPP_DISPLAY } from '/shared/ui.js';
-import { loadSiteInfo } from './data-source.js';
+import { loadPageContent, loadSiteInfo } from './data-source.js';
 import { SITE_INFO } from './site-config.js';
 
 function getActiveNavSection(pathname) {
@@ -125,6 +125,34 @@ export function renderShell() {
 
   initSharedUI();
   applyLiveWhatsApp();
+  applyPublishedContent();
+}
+
+// Pages the Website Admin edits (WA12). Their HTML is the default text; a published
+// site_public/<page> replaces the tagged parts (data-cms / data-cms-section), as plain text.
+const CMS_PAGES = { '/': 'home', '/features/': 'features', '/download/': 'download', '/help/': 'help', '/terms/': 'terms' };
+
+export async function applyPublishedContent() {
+  const slug = CMS_PAGES[window.location.pathname.replace(/index\.html$/, '')];
+  if (!slug) return;
+  const content = await loadPageContent(slug).catch(() => null);
+  if (!content) return;
+  for (const key of ['headline', 'subLine', 'primaryCta', 'secondaryCta']) {
+    const value = typeof content[key] === 'string' ? content[key].trim() : '';
+    const el = document.querySelector(`[data-cms="${key}"]`);
+    if (value && el) {
+      el.textContent = value;
+      el.setAttribute('data-cms-applied', '');
+    }
+  }
+  for (const section of Array.isArray(content.sections) ? content.sections : []) {
+    if (!section || typeof section.id !== 'string') continue;
+    for (const part of ['heading', 'body']) {
+      const value = typeof section[part] === 'string' ? section[part].trim() : '';
+      const el = document.querySelector(`[data-cms-section="${CSS.escape(section.id)}"][data-cms-part="${part}"]`);
+      if (value && el) el.textContent = value;
+    }
+  }
 }
 
 // billing/config.whatsapp may hold a newer number than the one written in the pages.
