@@ -13,12 +13,17 @@ export function WA17Support() {
   const [filter, setFilter] = useState<'All' | SupportStatus>('All');
   const [selectedId, setSelectedId] = useState('');
 
+  const [failed, setFailed] = useState('');
+
   useEffect(() => {
-    supportRepo.list().then((list) => {
-      setTickets(list);
-      if (list[0]) setSelectedId(list[0].id);
-      setLoading(false);
-    });
+    supportRepo
+      .list()
+      .then((list) => {
+        setTickets(list);
+        if (list[0]) setSelectedId(list[0].id);
+      })
+      .catch((e) => setFailed(e instanceof Error ? e.message : 'unknown error'))
+      .finally(() => setLoading(false));
   }, []);
 
   async function setStatus(ticket: SupportTicket, status: SupportStatus) {
@@ -32,6 +37,13 @@ export function WA17Support() {
   }
 
   if (loading) return <SkeletonCard />;
+  if (failed) {
+    return (
+      <div className="p-5 rounded-card border border-border-subtle bg-white text-meta text-secondary">
+        The requests could not be loaded ({failed}). Sign out and in again, then open this page again.
+      </div>
+    );
+  }
 
   const filtered = filter === 'All' ? tickets : tickets.filter((t) => t.status === filter);
   const selected = filtered.find((t) => t.id === selectedId) || filtered[0] || null;

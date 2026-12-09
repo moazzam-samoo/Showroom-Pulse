@@ -215,6 +215,15 @@ describe('support inbox', () => {
     expect(await read(`license_request_locks/${pc}`)).toBeNull();
   });
 
+  it('activity lists requests received under Support', async () => {
+    await seed('license_requests/l-3', {
+      uid: 'anon-2', kind: 'trial', pcId: 'E5B8A756-64CE-40C9-9846-745D225D9E8C', pcSource: 'typed', name: 'Bilal',
+      showroom: 'Bilal Autos', phone: '923211234567', status: 'pending', createdAt: new Date()
+    });
+    const items = await live.activityRepo.list();
+    expect(items[0]).toMatchObject({ action: 'Support', title: 'Request received: Free 15-day trial (license request)', actor: 'Bilal (Bilal Autos)' });
+  });
+
   it('an approved license request cannot be reopened from the admin', async () => {
     await seed('license_requests/l-2', {
       uid: 'anon-2', kind: 'trial', pcId: 'E5B8A756-64CE-40C9-9846-745D225D9E8C', pcSource: 'app', name: 'Bilal',

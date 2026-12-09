@@ -4,6 +4,8 @@ import { activityRepo } from '../data';
 import type { ActivityItem } from '../data/types';
 
 const ACTIONS: Array<'All' | ActivityItem['action']> = ['All', 'Release', 'Android', 'Content', 'Media', 'Support', 'Session'];
+// Media and Session only show when something was recorded for them.
+const OPTIONAL: Array<ActivityItem['action']> = ['Media', 'Session'];
 
 export function WA15Activity() {
   const [loading, setLoading] = useState(true);
@@ -12,14 +14,25 @@ export function WA15Activity() {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<ActivityItem | null>(null);
 
+  const [failed, setFailed] = useState(false);
+
   useEffect(() => {
-    activityRepo.list().then((list) => {
-      setItems(list);
-      setLoading(false);
-    });
+    activityRepo
+      .list()
+      .then(setItems)
+      .catch(() => setFailed(true))
+      .finally(() => setLoading(false));
   }, []);
 
   if (loading) return <SkeletonCard />;
+  if (failed) {
+    return (
+      <div className="p-5 rounded-card border border-border-subtle bg-white text-meta text-secondary">
+        The activity could not be loaded. Check the internet connection and open this page again.
+      </div>
+    );
+  }
+  const tabs = ACTIONS.filter((a) => a === 'All' || !OPTIONAL.includes(a) || items.some((i) => i.action === a));
 
   const visible = items.filter((item) => {
     if (actionFilter !== 'All' && item.action !== actionFilter) return false;
@@ -37,7 +50,7 @@ export function WA15Activity() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1 border-b border-border-subtle">
-          {ACTIONS.map((a) => (
+          {tabs.map((a) => (
             <button
               key={a}
               type="button"

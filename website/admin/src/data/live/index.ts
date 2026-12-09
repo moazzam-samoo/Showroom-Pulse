@@ -668,21 +668,43 @@ function actionLabel(action: string): string {
 }
 
 export const activityRepo: ActivityRepo = {
+  // Publish events (site_publish_audit) and requests received (contact + license), newest first.
   async list() {
-    const snap = await getDocs(query(collection(await db(), 'site_publish_audit'), orderBy('at', 'desc'), limit(100)));
+    const store = await db();
     const me = (await firebase()).auth.currentUser;
-    return snap.docs.map((e): ActivityItem => {
+    const [audit, tickets] = await Promise.all([
+      getDocs(query(collection(store, 'site_publish_audit'), orderBy('at', 'desc'), limit(100))),
+      requestDocs(store)
+    ]);
+    const rows: Array<{ at: number; item: ActivityItem }> = audit.docs.map((e) => {
       const d = e.data();
       const action = String(d.action || '');
       return {
-        id: e.id,
-        action: action.startsWith('release') || action.startsWith('channel') ? 'Release' : action.startsWith('android') ? 'Android' : 'Content',
-        title: `${actionLabel(action)} ${d.target || ''}`.trim(),
-        actor: d.actor === me?.uid ? me?.email || 'You' : String(d.actor || ''),
-        at: formatWhen(d.at),
-        details: d.reason ? `Reason: ${d.reason}` : d.after ? `Now: ${d.after}` : ''
+        at: millis(d.at),
+        item: {
+          id: e.id,
+          action: action.startsWith('release') || action.startsWith('channel') ? 'Release' : action.startsWith('android') ? 'Android' : 'Content',
+          title: `${actionLabel(action)} ${d.target || ''}`.trim(),
+          actor: d.actor === me?.uid ? me?.email || 'You' : String(d.actor || ''),
+          at: formatWhen(d.at),
+          details: d.reason ? `Reason: ${d.reason}` : d.after ? `Now: ${d.after}` : ''
+        }
       };
     });
+    for (const r of tickets) {
+      rows.push({
+        at: r.at,
+        item: {
+          id: `request-${r.t.id}`,
+          action: 'Support',
+          title: `Request received: ${r.t.topic}`,
+          actor: `${r.t.name}${r.t.showroom ? ` (${r.t.showroom})` : ''}`,
+          at: r.t.createdAt,
+          details: [`WhatsApp ${r.t.whatsapp}`, r.t.pcId ? `PC ID ${r.t.pcId}` : '', `Status: ${r.t.status}`].filter(Boolean).join(' · ')
+        }
+      });
+    }
+    return rows.sort((a, b) => b.at - a.at).map((r) => r.item);
   }
 };
 
@@ -748,18 +770,20 @@ function millis(v: unknown): number {
   return v && typeof (v as { toMillis?: () => number }).toMillis === 'function' ? (v as { toMillis: () => number }).toMillis() : 0;
 }
 
+async function requestDocs(store: Awaited<ReturnType<typeof db>>) {
+  const [contacts, licenses] = await Promise.all([
+    getDocs(query(collection(store, 'contact_requests'), orderBy('createdAt', 'desc'), limit(200))),
+    getDocs(query(collection(store, 'license_requests'), orderBy('createdAt', 'desc'), limit(200)))
+  ]);
+  return [
+    ...contacts.docs.map((d) => ({ at: millis(d.data().createdAt), t: { ...ticketFrom(d.id, d.data()), source: 'contact' as const } })),
+    ...licenses.docs.map((d) => ({ at: millis(d.data().createdAt), t: licenseTicketFrom(d.id, d.data()) }))
+  ].sort((a, b) => b.at - a.at);
+}
+
 export const supportRepo: SupportRepo = {
   async list() {
-    const store = await db();
-    const [contacts, licenses] = await Promise.all([
-      getDocs(query(collection(store, 'contact_requests'), orderBy('createdAt', 'desc'), limit(200))),
-      getDocs(query(collection(store, 'license_requests'), orderBy('createdAt', 'desc'), limit(200)))
-    ]);
-    const rows = [
-      ...contacts.docs.map((d) => ({ at: millis(d.data().createdAt), t: { ...ticketFrom(d.id, d.data()), source: 'contact' as const } })),
-      ...licenses.docs.map((d) => ({ at: millis(d.data().createdAt), t: licenseTicketFrom(d.id, d.data()) }))
-    ];
-    return rows.sort((a, b) => b.at - a.at).map((r) => r.t);
+    return (await requestDocs(await db())).map((r) => r.t);
   },
   // Closing frees the WhatsApp number (or the PC) for a new request (its lock goes in the same batch).
   async updateStatus(ticketId, status) {
