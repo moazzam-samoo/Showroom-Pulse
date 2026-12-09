@@ -51,6 +51,7 @@ The app's code is in `lib/` and its tests are in `test/`. Start with [`../README
 - [TASK_TRACKER.md](project/TASK_TRACKER.md): task checklist per phase
 
 **plans/**
+- [Website, Admin and Windows Updates](plans/website-admin-windows-updates.md) covers the public download site, Firebase plans, release publishing, in-app installer updates and testing.
 - [dynamic-device-licensing.md](plans/dynamic-device-licensing.md): Firestore device licensing
 - [export-size-analysis.md](plans/export-size-analysis.md) and [export-storage-fix.md](plans/export-storage-fix.md): why backups were 400+ MB, and the fix
 - [settings-refinements.md](plans/settings-refinements.md): profile and settings changes
