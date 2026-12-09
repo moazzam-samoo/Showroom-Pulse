@@ -4,6 +4,8 @@ import path from 'node:path';
 
 const WEBSITE_DIR = path.resolve(import.meta.dirname, '..');
 const PORT = Number(process.env.PORT || 4173);
+// HOST=0.0.0.0 lets a phone on the same Wi-Fi open it (manual testing); default stays local only.
+const HOST = process.env.HOST || '127.0.0.1';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -108,7 +110,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`Showroom Pulse dev server listening on http://127.0.0.1:${PORT}`);
+server.listen(PORT, HOST, () => {
+  console.log(`Showroom Pulse dev server listening on http://${HOST}:${PORT}`);
   console.log(`Gallery URL: http://127.0.0.1:${PORT}/shared/gallery/`);
 });
