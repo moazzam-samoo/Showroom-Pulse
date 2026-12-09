@@ -32,7 +32,7 @@ class CloudSettingsView extends StatelessWidget {
     if (Get.isRegistered<UpgradeCloudController>()) return Get.find<UpgradeCloudController>()..load(open: true);
     return Get.put(UpgradeCloudController(
       source: FirestorePlanSource(),
-      isLifetime: () => SignedLicense.current.value?.data?.plan == LicensePlan.offline,
+      isLifetime: () => SignedLicense.current.value?.data?.isLifetime ?? false,
       onGoOnline: CloudPane.goOnline,
       checkStatus: () async => (await _account().status()).step,
     ));
@@ -95,7 +95,7 @@ class CloudSettingsView extends StatelessWidget {
       phonesTimer: Timer.periodic,
       phoneLimit: PairPhoneBinding.phoneLimit,
       loadOffer: () => CloudOffer.load(FirestorePlanSource()),
-      isLifetime: () => SignedLicense.current.value?.data?.plan == LicensePlan.offline,
+      isLifetime: () => SignedLicense.current.value?.data?.isLifetime ?? false,
       onUpgrade: CloudPane.pay,
     ));
   }

@@ -18,7 +18,7 @@ class PayBinding {
         loadOffer: () => CloudOffer.load(FirestorePlanSource()),
         store: CloudConnection.paymentProofs(),
         workspace: CloudAccount.savedWorkspace,
-        isLifetime: () => SignedLicense.current.value?.data?.plan == LicensePlan.offline,
+        isLifetime: () => SignedLicense.current.value?.data?.isLifetime ?? false,
         pickImage: pickReceipt,
         initialPlanId: planId,
         initialPeriod: period,

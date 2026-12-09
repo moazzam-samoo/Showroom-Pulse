@@ -38,6 +38,13 @@ class LicenseData {
   /// Last calendar day the license is valid (inclusive).
   final DateTime validUntil;
 
+  /// The end date of a Lifetime license (License Manager → Lifetime).
+  static final lifetimeUntil = DateTime.utc(2099, 12, 31);
+
+  /// A one-time (Lifetime) license: offline plan running to [lifetimeUntil].
+  /// A trial or a fixed period with the offline plan is not Lifetime.
+  bool get isLifetime => plan == LicensePlan.offline && !validUntil.isBefore(lifetimeUntil);
+
   /// Switched off by the provider (License Manager → Disable): read-only at
   /// once, while [validUntil] keeps the date the client paid for.
   final bool suspended;

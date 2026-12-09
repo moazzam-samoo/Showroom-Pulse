@@ -7,6 +7,10 @@ import 'package:showroom_license/showroom_license.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('parseUntil: lifetime is the lifetime date', () {
+    expect(parseUntil('lifetime', DateTime(2026, 12, 9)), LicenseData.lifetimeUntil);
+  });
+
   late Directory tmp;
   setUp(() => tmp = Directory.systemTemp.createTempSync('license_admin_'));
   tearDown(() => tmp.deleteSync(recursive: true));

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:license_admin/license_admin.dart';
 import 'package:license_admin/showroom_repository.dart';
 
-/// License length: fixed periods (1 month to 5 years) or a chosen end date,
+/// License length: fixed periods (1 month to 5 years), Lifetime or a chosen end date,
 /// with a preview of the end date. [period] uses the `parseUntil` format
 /// (`+<n>m`, `+<n>d` or `YYYY-MM-DD`); periods count from [base].
 class PeriodPicker extends StatelessWidget {
@@ -37,7 +37,10 @@ class PeriodPicker extends StatelessWidget {
     ('+60m', '5 years'),
   ];
 
-  bool get _custom => !period.startsWith('+');
+  bool get _custom => !period.startsWith('+') && period != lifetime;
+
+  /// The Lifetime period (`parseUntil('lifetime')`): offline plan, no end.
+  static const lifetime = 'lifetime';
 
   DateTime get until => parseUntil(period, base);
 
@@ -52,7 +55,7 @@ class PeriodPicker extends StatelessWidget {
   }
 
   Widget _chip(String value, String label) => ChoiceChip(
-        key: Key('p-${value.substring(1)}'),
+        key: Key('p-${value.startsWith('+') ? value.substring(1) : value}'),
         label: Text(label),
         selected: period == value,
         onSelected: (_) => onChanged(value),
@@ -67,6 +70,7 @@ class PeriodPicker extends StatelessWidget {
           Wrap(spacing: 8, runSpacing: 8, children: [
             if (trial) _chip('+15d', '15 days (trial)'),
             for (final (value, label) in options) _chip(value, label),
+            _chip(lifetime, 'Lifetime'),
             ChoiceChip(
               key: const Key('p-custom'),
               avatar: const Icon(Icons.event, size: 18),
@@ -85,7 +89,7 @@ class PeriodPicker extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
-              'Valid until ${formatDisplayDate(until)}'
+              '${period == lifetime ? 'Lifetime: offline plan, no end date' : 'Valid until ${formatDisplayDate(until)}'}'
               '${note == null ? '' : '\n$note'}',
             ),
           ),

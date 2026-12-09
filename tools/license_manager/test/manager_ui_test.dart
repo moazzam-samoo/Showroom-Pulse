@@ -130,6 +130,23 @@ void main() {
     expect(LicenseToken.verify(token, keys.publicKey).validUntil, DateTime.utc(2029, 12, 4));
   });
 
+  testWidgets('Lifetime: offline plan to the lifetime date; the Plan menu says Lifetime', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.byKey(const Key('newShowroom')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('f-name')), 'Forever Motors');
+    await tester.enterText(find.byKey(const Key('f-devices')), 'PC-F');
+    await tester.tap(find.byKey(const Key('p-lifetime')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byKey(const Key('p-preview')), matching: find.textContaining('Lifetime')),
+        findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('f-plan')), matching: find.text('Offline')), findsOneWidget,
+        reason: 'Lifetime switched the plan to offline');
+    await tapAndWait(tester, find.byKey(const Key('f-save')));
+    final data = LicenseToken.verify(store.docs['licenses/PC-F']!['token'] as String, keys.publicKey);
+    expect((data.plan, data.validUntil, data.isLifetime), (LicensePlan.offline, LicenseData.lifetimeUntil, true));
+  });
+
   testWidgets('a new showroom can end on a chosen date', (tester) async {
     await pumpApp(tester);
     await tester.tap(find.byKey(const Key('newShowroom')));

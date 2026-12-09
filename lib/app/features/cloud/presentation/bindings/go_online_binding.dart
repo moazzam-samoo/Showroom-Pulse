@@ -65,12 +65,12 @@ class GoOnlineBinding {
               email: ''),
       loadTrialDays: cloudTrialDays,
       loadOffer: () => CloudOffer.load(FirestorePlanSource()),
-      isLifetime: () => SignedLicense.current.value?.data?.plan == LicensePlan.offline,
+      isLifetime: () => SignedLicense.current.value?.data?.isLifetime ?? false,
       makePay: (store, planId, period) => PayController(
         loadOffer: () => CloudOffer.load(FirestorePlanSource()),
         store: store,
         workspace: () async => 'request', // no workspace before approval
-        isLifetime: () => SignedLicense.current.value?.data?.plan == LicensePlan.offline,
+        isLifetime: () => SignedLicense.current.value?.data?.isLifetime ?? false,
         pickImage: PayBinding.pickReceipt,
         initialPlanId: planId,
         initialPeriod: period,

@@ -26,6 +26,15 @@ LicenseData sample({
     );
 
 void main() {
+  group('lifetime', () {
+    test('only an offline license running to the lifetime date is Lifetime', () {
+      expect(sample(until: LicenseData.lifetimeUntil).isLifetime, isTrue);
+      expect(sample(until: DateTime.utc(2026, 12, 24)).isLifetime, isFalse, reason: 'a 15-day trial');
+      expect(sample(until: DateTime.utc(2031, 12, 4)).isLifetime, isFalse, reason: '5 years is not lifetime');
+      expect(sample(until: LicenseData.lifetimeUntil, plan: LicensePlan.online).isLifetime, isFalse);
+    });
+  });
+
   final keys = LicenseKeys.generate();
   final other = LicenseKeys.generate();
 

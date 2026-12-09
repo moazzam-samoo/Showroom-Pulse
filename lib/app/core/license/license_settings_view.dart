@@ -24,10 +24,11 @@ class LicenseSettingsView extends StatelessWidget {
         LicenseState.none => 'No license code',
       };
 
-  /// A license that works offline is the one-time (Lifetime) license.
-  static String planLabel(LicensePlan plan, int branches) =>
-      '${plan == LicensePlan.online ? 'Online' : 'Lifetime (works offline)'} · '
-      '$branches branch${branches == 1 ? '' : 'es'}';
+  /// Lifetime only for a real Lifetime license; a trial or a fixed period
+  /// shows its plan, and Valid until shows how long it runs.
+  static String planLabel(LicenseData d) =>
+      '${d.isLifetime ? 'Lifetime (works offline)' : d.plan == LicensePlan.online ? 'Online' : 'Offline'} · '
+      '${d.branches} branch${d.branches == 1 ? '' : 'es'}';
 
   /// The Cloud plan next to the license, once the PC is online.
   static String? cloudLabel(CloudPlanStatus? s) => s == null ? null : '${s.title} · ${s.untilText}';
@@ -95,7 +96,7 @@ class LicenseSettingsView extends StatelessWidget {
           if (data != null) ...[
             row('Showroom', data.showroom),
             row('License', data.licenseId),
-            row('Plan', planLabel(data.plan, data.branches)),
+            row('Plan', planLabel(data)),
             if (cloud != null) row('Cloud', cloud, key: const Key('license.cloud')),
             if (data.features.isNotEmpty)
               row('Extra features', data.features.join(', ')),

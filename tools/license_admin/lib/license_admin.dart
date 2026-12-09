@@ -28,6 +28,7 @@ DateTime _utcDate(DateTime d) => DateTime.utc(d.year, d.month, d.day);
 
 /// [until] is `YYYY-MM-DD`, `+<n>d` (days) or `+<n>m` (months) from [today].
 DateTime parseUntil(String until, DateTime today) {
+  if (until.trim() == 'lifetime') return LicenseData.lifetimeUntil;
   final base = _utcDate(today);
   final rel = RegExp(r'^\+(\d+)([dm])$').firstMatch(until.trim());
   if (rel != null) {
@@ -41,7 +42,7 @@ DateTime parseUntil(String until, DateTime today) {
   }
   final abs = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(until.trim());
   if (abs == null) {
-    throw ArgumentError('Use YYYY-MM-DD, +<days>d or +<months>m for --until (got "$until").');
+    throw ArgumentError('Use YYYY-MM-DD, +<days>d, +<months>m or lifetime for --until (got "$until").');
   }
   return DateTime.utc(int.parse(abs.group(1)!), int.parse(abs.group(2)!),
       int.parse(abs.group(3)!));

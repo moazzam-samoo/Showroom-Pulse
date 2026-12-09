@@ -141,8 +141,11 @@ class _ShowroomFormState extends State<ShowroomForm> {
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 12),
-                    child: DropdownButtonFormField<LicensePlan>(
-                      key: const Key('f-plan'),
+                    // Rebuilt when Lifetime switches the plan to offline.
+                    child: KeyedSubtree(
+                      key: ValueKey(plan),
+                      child: DropdownButtonFormField<LicensePlan>(
+                        key: const Key('f-plan'),
                       initialValue: plan,
                       decoration: const InputDecoration(
                           labelText: 'Plan', border: OutlineInputBorder()),
@@ -150,7 +153,8 @@ class _ShowroomFormState extends State<ShowroomForm> {
                         DropdownMenuItem(value: LicensePlan.offline, child: Text('Offline')),
                         DropdownMenuItem(value: LicensePlan.online, child: Text('Online (sync, branches)')),
                       ],
-                      onChanged: (v) => setState(() => plan = v ?? plan),
+                        onChanged: (v) => setState(() => plan = v ?? plan),
+                      ),
                     ),
                   ),
                 ),
@@ -170,7 +174,11 @@ class _ShowroomFormState extends State<ShowroomForm> {
                   base: widget.controller.repo.today,
                   today: widget.controller.repo.today,
                   trial: true,
-                  onChanged: (v) => setState(() => period = v),
+                  onChanged: (v) => setState(() {
+                    period = v;
+                    // A Lifetime license is the offline (one-time) plan.
+                    if (v == PeriodPicker.lifetime) plan = LicensePlan.offline;
+                  }),
                 ),
                 const SizedBox(height: 12),
                 _field('f-amount', 'Payment received (Rs)', amount,
