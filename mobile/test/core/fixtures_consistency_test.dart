@@ -114,7 +114,7 @@ void main() {
     for (final kind in CloudPlanKind.values) {
       final info = SampleFixtures.subscriptionPreset(kind);
       expect(info.kind, kind);
-      expect(info.renewalGuidance, 'Renew on your Windows PC: Settings → Cloud');
+      expect(info.renewalGuidance, 'Cloud plan is managed on your Windows PC: Settings → Cloud');
       final combined = '${info.title} ${info.statusBadge} ${info.untilText} '
           '${info.bannerText ?? ''} ${info.renewalGuidance}';
       expect(combined.contains('Rs '), isFalse);

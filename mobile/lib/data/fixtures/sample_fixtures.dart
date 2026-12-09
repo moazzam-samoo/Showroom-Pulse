@@ -64,7 +64,7 @@ abstract final class SampleFixtures {
           phonesLimit: 1,
           syncing: false,
           bannerText:
-              'Updates have stopped. Renew within 5 days to keep your online copy.',
+              'Updates have stopped. Check Settings → Cloud on your PC within 5 days to keep your online copy.',
         );
       case CloudPlanKind.paymentPending:
         return const SubscriptionInfo(
@@ -97,7 +97,7 @@ abstract final class SampleFixtures {
           kind: CloudPlanKind.grace,
           planName: 'Max',
           period: BillingPeriod.sixMonths,
-          statusBadge: 'Renewal Reminder',
+          statusBadge: 'Plan reminder',
           untilText: 'Ended 05 Dec 2026, updates until 19 Dec 2026',
           daysLeft: 9,
           phonesUsed: 1,

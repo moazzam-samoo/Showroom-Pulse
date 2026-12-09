@@ -82,6 +82,6 @@ class SubscriptionInfo {
 
   String get phonesUsageLabel => '$phonesUsed / $phonesLimit';
 
-  String get renewalGuidance => 'Renew on your Windows PC: Settings → Cloud';
+  String get renewalGuidance => 'Cloud plan is managed on your Windows PC: Settings → Cloud';
 }
 // Authored by: Moazzam Samoo

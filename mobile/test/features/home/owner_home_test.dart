@@ -206,7 +206,7 @@ void main() {
     controller.setCloudPlanKind(CloudPlanKind.grace);
     await tester.pump();
     expect(
-      find.textContaining('Renew on your Windows PC: Settings → Cloud'),
+      find.textContaining('Cloud plan is managed on your Windows PC: Settings → Cloud'),
       findsOneWidget,
     );
     controller.setCloudPlanKind(CloudPlanKind.active);

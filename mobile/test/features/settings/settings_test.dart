@@ -111,7 +111,7 @@ void main() {
           .abs(),
       lessThanOrEqualTo(1.0),
     );
-    expect(find.text('Renew on your Windows PC: Settings → Cloud'),
+    expect(find.text('Cloud plan is managed on your Windows PC: Settings → Cloud'),
         findsOneWidget);
 
     // Store-safe: zero prices or Pay links
